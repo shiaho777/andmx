@@ -202,22 +202,10 @@ class AgentEngine(
      *   adapter clamps it to the spec range
      */
     private fun reasoningFor(settings: ProviderSettings, ctx: TurnContext): String? {
-        val e = ctx.reasoningOverride ?: settings.reasoningEffort
-        if (e.isBlank()) return null
         val reasoning = ctx.modelMeta?.reasoning ?: return null
-        if (reasoning.levels.isNotEmpty()) {
-            // Data-driven catalog: pass the user value through (or the model's
-            // default); the adapters' ReasoningRulesApplier resolves it onto
-            // the wire, and "off" strips everything downstream.
-            return if (e == "off") "off" else reasoning.resolveLevelId(e) ?: e
-        }
-        if (e == "off") return null
-        return when (reasoning.style) {
-            com.andmx.llm.provider.ReasoningStyle.NONE -> null
-            com.andmx.llm.provider.ReasoningStyle.EFFORT ->
-                if (e in reasoning.effortLevels) e else reasoning.defaultEffort
-            com.andmx.llm.provider.ReasoningStyle.THINKING -> e
-        }
+        val selected = reasoning.selectedLevel(ctx.reasoningOverride ?: settings.reasoningEffort)
+        if (reasoning.levels.isNotEmpty()) return selected
+        return selected.takeUnless { it == "off" }
     }
 
     private var turnMemoryFragment: String = ""

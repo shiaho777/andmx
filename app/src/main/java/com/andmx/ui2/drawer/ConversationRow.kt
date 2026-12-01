@@ -325,6 +325,7 @@ fun ConversationRow(
                         )
                         DropdownMenuItem(
                             text = { Text(tr("归档任务")) },
+                            enabled = !streaming && !awaitingApproval,
                             leadingIcon = { Icon(Icons.Outlined.Archive, null) },
                             onClick = {
                                 menuOpen = false

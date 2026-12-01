@@ -187,6 +187,7 @@ object ChatActionBus {
         data object OpenTerminal : Action()
         data object OpenSessionImport : Action()
         data class OpenUrl(val url: String) : Action()
+        data object OpenModelMenu : Action()
         data object OpenSettings : Action()
         data object OpenSkillsSettings : Action()
         data object OpenPluginsSettings : Action()
@@ -231,6 +232,8 @@ object ChatActionBus {
     fun openUrl(url: String) {
         if (url.isNotBlank()) _actions.tryEmit(Action.OpenUrl(url))
     }
+
+    fun openModelMenu() = _actions.tryEmit(Action.OpenModelMenu)
 
     fun openSettings() {
         _actions.tryEmit(Action.OpenSettings)

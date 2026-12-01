@@ -3,6 +3,7 @@ package com.andmx.llm
 import com.andmx.llm.provider.ModelDefinition
 import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.llm.provider.ProviderKind
+import com.andmx.llm.provider.ReasoningLevel
 import com.andmx.llm.provider.ReasoningConfig
 import com.andmx.llm.provider.ReasoningStyle
 import com.andmx.llm.wire.AnthropicMessagesAdapter
@@ -39,6 +40,29 @@ class ReasoningStyleTest {
             "gpt-4o" to ModelDefinition(contextWindow = 128_000, maxOutputTokens = 16_384),
         ),
     )
+
+    @Test
+    fun catalogLevelsDriveSelectionEvenWithoutALegacyStyle() {
+        val levels = listOf("low", "high", "max")
+        val config = ReasoningConfig(levels = levels.map { ReasoningLevel(it) })
+        assertEquals(levels, config.selectableLevels)
+        assertEquals("max", config.selectedLevel(""))
+        assertEquals("high", config.selectedLevel("HIGH"))
+        assertEquals("max", config.selectedLevel("medium"))
+        assertEquals("off", config.selectedLevel("off"))
+        assertEquals("off", ReasoningConfig().selectedLevel(""))
+        assertEquals("8192", ReasoningConfig.ANTHROPIC_THINKING.selectedLevel("8192"))
+    }
+
+    @Test
+    fun legacyEffortDefaultAdvertisedByThePickerIsSentOnTheWire() {
+        val config = ReasoningConfig(style = ReasoningStyle.EFFORT, defaultEffort = "low")
+        val provider = openaiProvider.copy(models = mapOf("legacy" to ModelDefinition(reasoning = config)))
+        assertEquals(listOf("off", "low"), config.selectableLevels)
+        val req = ChatRequest(model = "legacy", messages = emptyList(), reasoningEffort = config.selectedLevel(""))
+        val body = json.parseToJsonElement(OpenAiChatAdapter.encodeRequest(req, provider)).jsonObject
+        assertEquals("low", body["reasoning_effort"]?.jsonPrimitive?.content)
+    }
 
     @Test
     fun openaiEmitsAcceptedEffortLevel() {

@@ -105,6 +105,18 @@ class SessionControlToolsTest {
     }
 
     @Test
+    fun selectingPermissionDuringPlanKeepsPlanActiveUntilExit() {
+        val state = PlanModeState(ExecMode.BUILD)
+        state.enter()
+        state.selectPermission(ExecMode.GUARDED)
+        assertEquals(ExecMode.PLAN, state.mode)
+        val restored = PlanModeState.fromStored(state.stored)
+        assertEquals(ExecMode.PLAN, restored.mode)
+        assertEquals(ExecMode.GUARDED, restored.exit())
+        assertEquals(ExecMode.GUARDED, restored.mode)
+    }
+
+    @Test
     fun exitPlanRestoresCapturedNonPlanMode() = runTest {
         val state = PlanModeState(ExecMode.YOLO)
         val seen = mutableListOf<ExecMode>()

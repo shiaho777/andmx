@@ -20,11 +20,12 @@ object TaskAutoArchive {
         val days = settings.taskAutoArchiveDays.coerceIn(1, 365)
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(days.toLong())
         val dao = AndmxDatabase.get(context).dao()
+        val controller = com.andmx.ui2.chat.ChatController.get(context)
         withContext(Dispatchers.IO) {
             val active = dao.conversationsByArchived(false)
             active.forEach { conv ->
                 if (!eligible(conv, cutoff, dao.messageCount(conv.id))) return@forEach
-                dao.setArchived(conv.id, true)
+                if (!controller.isTurnRunning(conv.id)) dao.setArchived(conv.id, true)
             }
         }
     }

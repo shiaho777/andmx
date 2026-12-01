@@ -36,7 +36,7 @@ data class ProviderSettings(
     /** persona/tone, e.g. "务实" | "友好" | "简洁" | "幽默" */
     val persona: String = "务实",
     /** reasoning effort for capable models: "off" | "low" | "medium" | "high" */
-    val reasoningEffort: String = "off",
+    val reasoningEffort: String = "",
     /** newline list of MCP servers as "name|command". */
     val mcpServers: String = "",
 
@@ -291,6 +291,10 @@ class SettingsStore(
             p[embeddedSearchKey] = settings.embeddedSearch
             p[bashShellRuntimeKey] = settings.bashShellRuntime
         }
+    }
+
+    suspend fun setApprovalMode(mode: String) {
+        context.dataStore.edit { it[approvalKey] = mode }
     }
 
     suspend fun legacyProvider(): LegacyProvider? {

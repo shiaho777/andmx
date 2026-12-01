@@ -394,44 +394,71 @@ class ChatController private constructor(private val context: Context) {
     val tokenUsage: StateFlow<TokenUsageUi> = _tokenUsage.asStateFlow()
 
     private val _goal = MutableStateFlow(ConversationGoal())
+    private val pendingGoalStates = java.util.concurrent.ConcurrentHashMap<Long, GoalToolState>()
     val goal: StateFlow<ConversationGoal> = _goal.asStateFlow()
 
     @Volatile private var focusedConversationId: Long = 0L
-    private val _planOverlayActive = MutableStateFlow(false)
-    val planOverlayActive: StateFlow<Boolean> = _planOverlayActive.asStateFlow()
+    private val pendingModeStates = java.util.concurrent.ConcurrentHashMap<Long, PlanModeState>()
+    private val _activeExecutionMode = MutableStateFlow<ActiveExecutionMode?>(null)
+    internal val activeExecutionMode = _activeExecutionMode.asStateFlow()
 
-    private fun syncPlanOverlay() {
+    private fun syncExecutionMode() {
         val id = focusedConversationId
-        _planOverlayActive.value =
-            sessions[id]?.approvalMode?.collaboration == com.andmx.agent.permission.CollaborationMode.PLAN
+        _activeExecutionMode.value = executionMode(id)
     }
 
-    /** PLAN is a session collaboration mode. Non-plan selections replace it. */
-    fun currentExecMode(conversationId: Long): ExecMode? = sessions[conversationId]?.approvalMode
+    internal fun executionMode(conversationId: Long): ActiveExecutionMode? {
+        val state = sessions[conversationId]?.planModeState ?: pendingModeStates[conversationId]
+            ?: restoreExecutionMode(conversationId) ?: return null
+        return ActiveExecutionMode(conversationId, state.previous, state.mode == ExecMode.PLAN)
+    }
 
-    fun applyExecMode(mode: ExecMode, conversationId: Long) {
+    private fun effectiveExecMode(conversationId: Long, storedMode: String?): ExecMode =
+        sessions[conversationId]?.approvalMode ?: pendingModeStates[conversationId]?.mode
+            ?: restoreExecutionMode(conversationId)?.mode ?: ExecMode.from(storedMode.orEmpty())
+
+    private fun restoreExecutionMode(conversationId: Long): PlanModeState? {
+        if (conversationId <= 0L) return null
+        return repo.executionMode(conversationId)?.let { PlanModeState.fromStored(it) }
+    }
+
+    private fun saveExecutionMode(conversationId: Long, state: PlanModeState) {
+        if (conversationId <= 0L) return
+        repo.setExecutionMode(conversationId, state.stored)
+    }
+
+    internal fun moveDraftExecutionMode(conversationId: Long) {
+        pendingModeStates.remove(0L)?.let {
+            pendingModeStates[conversationId] = it
+            saveExecutionMode(conversationId, it)
+        }
+        focusedConversationId = conversationId
+        syncExecutionMode()
+    }
+
+    internal fun applyExecMode(mode: ExecMode, conversationId: Long, selectPermission: Boolean = false) {
         val session = sessions[conversationId]
-        val state = session?.planModeState
-        if (mode.collaboration == com.andmx.agent.permission.CollaborationMode.PLAN) {
-            val from = session?.approvalMode?.takeIf {
-                it.collaboration != com.andmx.agent.permission.CollaborationMode.PLAN
-            } ?: ExecMode.BUILD
-            state?.enter(from)
+        val default = ExecMode.from(settingsSnapshot.approvalMode)
+        val state = session?.planModeState ?: pendingModeStates.computeIfAbsent(conversationId) {
+            restoreExecutionMode(conversationId) ?: PlanModeState(default)
+        }
+        if (mode == ExecMode.PLAN) {
+            state.enter()
+        } else if (selectPermission) {
+            state.selectPermission(mode)
         } else {
-            state?.adopt(mode)
+            state.adopt(mode)
         }
-        if (session != null) session.approvalMode = state?.mode ?: mode
-        controllerScope.launch {
-            runCatching {
-                val s = settingsStore.settings.firstOrNull() ?: return@runCatching
-                settingsStore.update(s.copy(approvalMode = mode.id))
-            }
+        if (session != null) session.approvalMode = state.mode
+        saveExecutionMode(conversationId, state)
+        syncExecutionMode()
+        if (mode != ExecMode.PLAN && (selectPermission || default == ExecMode.PLAN)) {
+            controllerScope.launch { runCatching { settingsStore.setApprovalMode(mode.id) } }
         }
-        syncPlanOverlay()
     }
 
     fun exitPlan(conversationId: Long) {
-        val back = sessions[conversationId]?.planModeState?.previous ?: ExecMode.BUILD
+        val back = executionMode(conversationId)?.permission ?: ExecMode.BUILD
         applyExecMode(back, conversationId)
     }
 
@@ -489,6 +516,10 @@ class ChatController private constructor(private val context: Context) {
         return startTurnJob(conversationId) {
             runInTaskWorkspace(conversationId) {
                 sendMessage(conversationId, text, images, videos).collect { ev ->
+                    if (ev is ChatEvent.Error) {
+                        repo.setTaskStatus(conversationId, "failed")
+                        if (goalFor(conversationId).isActivelyPursued) setGoalStatus(conversationId, GoalStatus.PAUSED, ev.message)
+                    }
                     sessionControl.emitLiveEvent(conversationId, ev)
                 }
             }
@@ -522,6 +553,10 @@ class ChatController private constructor(private val context: Context) {
     }
 
     fun cancelTurn(conversationId: Long) {
+        val state = sessions[conversationId]?.goalState ?: pendingGoalStates[conversationId]
+        if (state?.goal?.status == GoalStatus.ACTIVE) {
+            controllerScope.launch { setGoalStatus(conversationId, GoalStatus.PAUSED) }
+        }
         sessionControl.cancelTurnJob(conversationId)
         stopTurn(conversationId)
     }
@@ -792,7 +827,7 @@ class ChatController private constructor(private val context: Context) {
             systemPrompt = systemPrompt,
             approve = { tool, args ->
                 if (convId > 0L) {
-                    val mode = sessions[convId]?.approvalMode ?: ExecMode.from(settings.approvalMode)
+                    val mode = effectiveExecMode(convId, settings.approvalMode)
                     approveTool(convId, mode, tool, args)
                 } else {
                     ApprovalOutcome.Rejected("Workflow run has no conversation to approve tools")
@@ -898,7 +933,7 @@ class ChatController private constructor(private val context: Context) {
                 if (tool.risk == ToolRisk.WRITE || tool.risk == ToolRisk.EXECUTE) {
                     dynamicWorkflowHost.markMutating(request.runId, request.siteId, request.ordinal)
                 }
-                val mode = sessions[convId]?.approvalMode ?: ExecMode.from(settings.approvalMode)
+                val mode = effectiveExecMode(convId, settings.approvalMode)
                 approveTool(convId, mode, tool, args)
             },
         )
@@ -1393,7 +1428,7 @@ class ChatController private constructor(private val context: Context) {
     }
 
     fun clearSession(conversationId: Long) {
-        sessions.remove(conversationId)
+        sessions.remove(conversationId)?.planModeState?.let { pendingModeStates[conversationId] = it }
         toolSearchRegistries.remove(conversationId)
         runCatching { mcpManager.closeSession(conversationId.toString()) }
         orchestrators.remove(conversationId)?.shutdown()
@@ -1460,14 +1495,14 @@ class ChatController private constructor(private val context: Context) {
         val existing = sessions[conversationId]
         refreshSubAgents(conversationId)
         refreshTokenUsage(conversationId)
-        syncPlanOverlay()
+        syncExecutionMode()
         if (existing != null) {
             _planSteps.value = existing.planTool.state.value
-            _goal.value = existing.goalState.goal
+            if (focusedConversationId == conversationId) _goal.value = existing.goalState.goal
             touchSession(conversationId)
             return
         }
-        val restored = restoreGoalFromDb(conversationId)
+        val restored = goalFor(conversationId)
         kotlin.coroutines.coroutineContext.ensureActive()
         if (focusedConversationId != conversationId) return
         _goal.value = restored
@@ -1551,7 +1586,7 @@ class ChatController private constructor(private val context: Context) {
             ""
         }
         session.engine.setTurnMemoryFragment(memoryRecall)
-        _planSteps.value = session.planTool.state.value
+        if (focusedConversationId == conversationId) _planSteps.value = session.planTool.state.value
         var modelInput = text
         if (hookSystem.hasHooksFor(HookSystem.HookEvent.USER_PROMPT_SUBMIT)) {
             val hookResult = runCatching {
@@ -1591,7 +1626,7 @@ class ChatController private constructor(private val context: Context) {
                     cwd = access.guestCwd(),
                     currentDate = java.time.LocalDate.now().toString(),
                     timezone = java.util.TimeZone.getDefault().id,
-                    approvalPolicy = ExecMode.from(settings.approvalMode).id,
+                    approvalPolicy = session.approvalMode.id,
                     sandboxPolicy = if (projectManager.isRemote) "remote-ssh" else "workspace-write",
                     model = settings.model,
                     personality = settings.persona,
@@ -1672,7 +1707,7 @@ class ChatController private constructor(private val context: Context) {
                     videos = event.videos,
                 )
                 if (event.name == "update_plan") {
-                    _planSteps.value = session.planTool.state.value
+                    if (focusedConversationId == conversationId) _planSteps.value = session.planTool.state.value
                     emit(
                         ChatEvent.PlanUpdated(
                             session.planTool.state.value.map {
@@ -1765,7 +1800,7 @@ class ChatController private constructor(private val context: Context) {
                 if (focusedConversationId != conversationId) {
                     runCatching { repo.setUnreadAt(conversationId, System.currentTimeMillis()) }
                 }
-                _goal.value = session.goalState.goal
+                if (focusedConversationId == conversationId) _goal.value = session.goalState.goal
                 persistGoal(conversationId, session.goalState.goal)
                 refreshAmbient(conversationId, session)
                 runCatching { writer.flush() }
@@ -1799,7 +1834,7 @@ class ChatController private constructor(private val context: Context) {
                     cwd = access.guestCwd(),
                     currentDate = java.time.LocalDate.now().toString(),
                     timezone = java.util.TimeZone.getDefault().id,
-                    approvalPolicy = ExecMode.from(settings.approvalMode).id,
+                    approvalPolicy = session.approvalMode.id,
                     sandboxPolicy = if (projectManager.isRemote) "remote-ssh" else "workspace-write",
                     model = settings.model,
                     personality = settings.persona,
@@ -1912,7 +1947,7 @@ class ChatController private constructor(private val context: Context) {
             appendLine("会话 #${conversationId}")
             appendLine("标题：${conv?.title ?: "新任务"}")
             appendLine("模型：${settings?.model.orEmpty().ifBlank { conv?.model.orEmpty() }}")
-            appendLine("执行模式：${ExecMode.from(settings?.approvalMode.orEmpty()).label}")
+            appendLine("执行模式：${effectiveExecMode(conversationId, settings?.approvalMode).label}")
             appendLine("工作区：${access.displayCwd()}")
             appendLine("估算上下文：~$tokens tokens")
             if (usage != null && (usage.inputTokens > 0 || usage.outputTokens > 0)) {
@@ -1931,7 +1966,7 @@ class ChatController private constructor(private val context: Context) {
             if (hooks.isNotEmpty()) {
                 appendLine("Hooks：${hooks.size}")
             }
-            val g = session?.goalState?.goal ?: _goal.value
+            val g = goalFor(conversationId)
             if (g.hasGoal) {
                 appendLine("目标：${g.text.take(80)} · ${g.status.label}")
                 if (g.tokenBudget > 0) appendLine("目标预算：${g.tokensUsed}/${g.tokenBudget}")
@@ -2100,12 +2135,6 @@ class ChatController private constructor(private val context: Context) {
             existing.providerId == provider.id &&
             existing.model == settings.model
         ) {
-            if (existing.planModeState.collaboration == com.andmx.agent.permission.CollaborationMode.PLAN) {
-                existing.approvalMode = existing.planModeState.mode
-            } else {
-                existing.planModeState.syncTo(execMode)
-                existing.approvalMode = existing.planModeState.mode
-            }
             val (systemBlocks, metaUser) = buildZCodePromptParts(settings, provider)
             existing.engine.setSystemBlocks(systemBlocks)
             existing.engine.setMetaUserContext(metaUser)
@@ -2148,7 +2177,7 @@ class ChatController private constructor(private val context: Context) {
             } else {
                 refreshSubAgents(conversationId)
             }
-            _goal.value = existing.goalState.goal
+            if (focusedConversationId == conversationId) _goal.value = existing.goalState.goal
             touchSession(conversationId)
             trimSessionCache(conversationId)
             return existing
@@ -2156,19 +2185,19 @@ class ChatController private constructor(private val context: Context) {
 
         ensureHooksLoaded()
         val planTool = existing?.planTool ?: UpdatePlanTool()
-        val goalState = existing?.goalState ?: GoalToolState()
+        val goalState = existing?.goalState ?: pendingGoalStates.computeIfAbsent(conversationId) { GoalToolState() }
         val todoState = existing?.todoState ?: TodoState()
-        val planModeState = existing?.planModeState ?: PlanModeState()
+        val planModeState = existing?.planModeState ?: pendingModeStates.computeIfAbsent(conversationId) {
+            restoreExecutionMode(conversationId) ?: PlanModeState(execMode)
+        }
         if (!goalState.goal.hasGoal) {
             val fromDb = restoreGoalFromDb(conversationId)
-            if (fromDb.hasGoal) {
+            if (!goalState.goal.hasGoal && fromDb.hasGoal) {
                 goalState.setGoal(fromDb)
-            } else if (_goal.value.hasGoal) {
-                goalState.setGoal(_goal.value)
             }
         }
         goalState.onGoalChange = { g ->
-            if (sessions[conversationId]?.goalState === goalState) {
+            if (focusedConversationId == conversationId && sessions[conversationId]?.goalState === goalState) {
                 _goal.value = g
             }
             controllerScope.launch {
@@ -2208,7 +2237,7 @@ class ChatController private constructor(private val context: Context) {
             shellEnvProvider = { access.guestCwd() },
             planFileReminderProvider = { planFileReminderBody(conversationId) },
             approve = { tool, args ->
-                val liveMode = sessions[conversationId]?.approvalMode ?: execMode
+                val liveMode = effectiveExecMode(conversationId, settings.approvalMode)
                 approveTool(conversationId, liveMode, tool, args)
             },
             hiddenTools = {
@@ -2269,9 +2298,10 @@ class ChatController private constructor(private val context: Context) {
         engine.seed(history)
         injectPlanFileReminderIfPresent(conversationId, engine)
         restorePlanFromHistory(conversationId, planTool)
-        _planSteps.value = planTool.state.value
+        if (focusedConversationId == conversationId) _planSteps.value = planTool.state.value
         watchSubAgents(conversationId, orch)
 
+        val permissions = restorePermissionGrants(conversationId)
         val session = Session(
             conversationId = conversationId,
             engine = engine,
@@ -2281,14 +2311,15 @@ class ChatController private constructor(private val context: Context) {
             goalState = goalState,
             todoState = todoState,
             planModeState = planModeState,
-            approvalMode = execMode,
-            permissions = restorePermissionGrants(conversationId),
+            approvalMode = planModeState.mode,
+            permissions = permissions,
         )
-        planModeState.syncTo(execMode)
-        _goal.value = goalState.goal
+        if (focusedConversationId == conversationId) _goal.value = goalState.goal
         sessions[conversationId] = session
+        pendingGoalStates.remove(conversationId, goalState)
+        pendingModeStates.remove(conversationId, planModeState)
         if (focusedConversationId == 0L) focusedConversationId = conversationId
-        syncPlanOverlay()
+        syncExecutionMode()
         touchSession(conversationId)
         trimSessionCache(conversationId)
         if (hookSystem.hasHooksFor(HookSystem.HookEvent.SESSION_START)) {
@@ -2939,7 +2970,7 @@ class ChatController private constructor(private val context: Context) {
         tool: Tool,
         args: JsonObject,
     ): ApprovalOutcome {
-        val parentMode = sessions[conversationId]?.approvalMode ?: ExecMode.from(settingsSnapshot.approvalMode)
+        val parentMode = effectiveExecMode(conversationId, settingsSnapshot.approvalMode)
         val parentPlan = parentMode.collaboration == com.andmx.agent.permission.CollaborationMode.PLAN
         val declared = com.andmx.agent.permission.CollaborationMode.fromSubagentPermissionMode(permissionMode)
         val collaboration = when {
@@ -3373,7 +3404,7 @@ class ChatController private constructor(private val context: Context) {
         val settings = settingsStore.settings.firstOrNull()
         val conv = repo.conversation(conversationId)
         val session = sessions[conversationId]
-        val goal = session?.goalState?.goal ?: _goal.value
+        val goal = goalFor(conversationId)
         val tools = session?.turnToolOutputs.orEmpty()
         val plan = session?.planTool?.state?.value.orEmpty()
         val git = runCatching {
@@ -3390,7 +3421,7 @@ class ChatController private constructor(private val context: Context) {
             ThreadHandoffContext(
                 project = access.displayCwd(),
                 model = settings?.model.orEmpty().ifBlank { conv?.model.orEmpty() },
-                approvalModeLabel = ExecMode.from(settings?.approvalMode.orEmpty()).label,
+                approvalModeLabel = effectiveExecMode(conversationId, settings?.approvalMode).label,
                 goalText = goal.text,
                 goalPhaseLabel = goal.status.label,
                 goalNote = goal.note,
@@ -3472,37 +3503,28 @@ class ChatController private constructor(private val context: Context) {
         return "已生成交接检查点并压缩历史。\n\n$summary"
     }
 
-    fun setGoalText(conversationId: Long, text: String) {
+    suspend fun goalFor(conversationId: Long): ConversationGoal =
+        sessions[conversationId]?.goalState?.goal ?: pendingGoalStates[conversationId]?.goal ?: restoreGoalFromDb(conversationId)
+
+    suspend fun setGoalText(conversationId: Long, text: String) {
         val now = System.currentTimeMillis()
-        val session = sessions[conversationId]
-        val next = if (session != null) {
-            val cur = session.goalState.goal
-            ConversationGoal(
-                text = text,
-                status = if (text.isBlank()) GoalStatus.EMPTY else GoalStatus.ACTIVE,
-                phase = if (text.isBlank()) GoalPhase.EMPTY else GoalPhase.RUNNING,
-                tokenBudget = cur.tokenBudget,
-                tokensUsed = cur.tokensUsed,
-                startedAt = cur.startedAt.takeIf { it > 0 } ?: now,
-                updatedAt = now,
-            ).also { session.goalState.setGoal(it) }
-        } else {
-            ConversationGoal(
-                text = text,
-                status = if (text.isBlank()) GoalStatus.EMPTY else GoalStatus.ACTIVE,
-                phase = if (text.isBlank()) GoalPhase.EMPTY else GoalPhase.RUNNING,
-                startedAt = now,
-                updatedAt = now,
-            )
-        }
-        _goal.value = next
-        controllerScope.launch { persistGoal(conversationId, next) }
+        val next = if (text.isBlank()) ConversationGoal(updatedAt = now) else ConversationGoal(
+            text = text,
+            status = GoalStatus.ACTIVE,
+            phase = GoalPhase.RUNNING,
+            startedAt = now,
+            updatedAt = now,
+        )
+        val state = sessions[conversationId]?.goalState ?: pendingGoalStates.computeIfAbsent(conversationId) { GoalToolState() }
+        state.setGoal(next)
+        if (focusedConversationId == conversationId) _goal.value = next
+        persistGoal(conversationId, next)
     }
 
 
-    fun setGoalStatus(conversationId: Long, status: GoalStatus, note: String = "") {
+    suspend fun setGoalStatus(conversationId: Long, status: GoalStatus, note: String = "") {
         val session = sessions[conversationId]
-        val cur = session?.goalState?.goal ?: _goal.value
+        val cur = goalFor(conversationId)
         if (!cur.hasGoal && status != GoalStatus.EMPTY) return
         val now = System.currentTimeMillis()
         val phase = when (status) {
@@ -3518,9 +3540,10 @@ class ChatController private constructor(private val context: Context) {
             updatedAt = now,
             note = note.ifBlank { cur.note },
         )
-        session?.goalState?.setGoal(next)
-        _goal.value = next
-        controllerScope.launch { persistGoal(conversationId, next) }
+        val state = session?.goalState ?: pendingGoalStates.computeIfAbsent(conversationId) { GoalToolState() }
+        state.setGoal(next)
+        if (focusedConversationId == conversationId) _goal.value = next
+        persistGoal(conversationId, next)
     }
 
 
@@ -3605,7 +3628,7 @@ class ChatController private constructor(private val context: Context) {
         if (text.isBlank()) return ConversationGoal()
         val rawPhase = runCatching { GoalPhase.valueOf(entity.goalPhase) }.getOrDefault(GoalPhase.READY)
         val phase = when (rawPhase) {
-            GoalPhase.RUNNING, GoalPhase.WAITING_APPROVAL -> GoalPhase.READY
+            GoalPhase.RUNNING, GoalPhase.WAITING_APPROVAL -> GoalPhase.PAUSED
             else -> rawPhase
         }
         val status = when (phase) {

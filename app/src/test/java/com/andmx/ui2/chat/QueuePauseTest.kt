@@ -12,6 +12,15 @@ import org.junit.Test
 class QueuePauseTest {
 
     @Test
+    fun queuedGoalIsDistinctFromUserTextAfterRestore() {
+        val raw = """["/goal old message",{"text":"/goal with image","images":["image"]},{"text":"/goal replace next","goalCommand":true}]"""
+        val items = QueuedMessage.decode(raw)
+        assertEquals(listOf(false, false, true), items.map { it.goalCommand })
+        assertEquals("/goal replace next", items.last().text)
+        assertEquals(listOf("image"), items[1].images)
+    }
+
+    @Test
     fun pauseReasonsAreDistinct() {
         val values = ChatViewModel.QueuePause.entries
         assertEquals(3, values.size)

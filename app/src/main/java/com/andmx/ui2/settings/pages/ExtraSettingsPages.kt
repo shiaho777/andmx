@@ -635,7 +635,7 @@ fun ShortcutsPage(onBack: () -> Unit) {
     val shown = SessionShortcuts.commands.filter { item ->
         val binding = overrides[item.id] ?: item.defaultBinding
         query.isBlank() ||
-            item.label.contains(query, ignoreCase = true) ||
+            tr(item.label).contains(query, ignoreCase = true) ||
             binding.contains(query, ignoreCase = true)
     }
     fun save(next: Map<String, String>) {
@@ -658,7 +658,14 @@ fun ShortcutsPage(onBack: () -> Unit) {
                         recording = null
                         return@onPreviewKeyEvent true
                     }
-                    save(overrides + (id to combo))
+                    if (combo == "Backspace") {
+                        save(overrides - id)
+                    } else {
+                        if (SessionShortcuts.commands.any { it.id == id && it.scope == "全局" } && '+' !in combo) {
+                            return@onPreviewKeyEvent true
+                        }
+                        save(overrides + (id to combo))
+                    }
                     recording = null
                     true
                 },
@@ -689,7 +696,7 @@ fun ShortcutsPage(onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(tr(item.label), style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (recording == item.id) tr("请按键…") else "$binding · ${item.scope}",
+                            if (recording == item.id) tr("请按键…") else "$binding · ${tr(item.scope)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

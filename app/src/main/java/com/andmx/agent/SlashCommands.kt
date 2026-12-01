@@ -54,12 +54,13 @@ object SlashCommands {
         Spec("/compact", "压缩当前上下文", aliases = listOf("/compress", "/summarize"), keywords = listOf("压缩", "摘要")),
         Spec("/goal", "查看或设置会话目标", aliases = listOf("/target", "/objective"), keywords = listOf("目标")),
         Spec("/stop", "停止当前任务", aliases = listOf("/cancel"), keywords = listOf("停止", "取消")),
-        Spec("/model", "打开模型设置", aliases = listOf("/settings"), keywords = listOf("模型", "设置")),
+        Spec("/model", "选择模型", keywords = listOf("模型")),
+        Spec("/settings", "打开设置", keywords = listOf("设置")),
         Spec("/status", "显示会话状态", keywords = listOf("状态")),
         Spec("/help", "显示可用命令", aliases = listOf("/?"), keywords = listOf("帮助")),
         Spec("/full", "授权:完全访问", keywords = listOf("full access", "完全访问")),
         Spec("/ask", "授权:按需批准", keywords = listOf("approval", "批准")),
-        Spec("/readonly", "授权:只读", aliases = listOf("/read"), keywords = listOf("只读", "sandbox")),
+        Spec("/plan", "进入计划模式", aliases = listOf("/readonly", "/read"), keywords = listOf("只读", "sandbox")),
         Spec("/tools", "显示工具能力", aliases = listOf("/capabilities"), keywords = listOf("工具")),
         Spec("/handoff", "生成交接摘要", aliases = listOf("/summary"), keywords = listOf("交接")),
         Spec("/export", "导出当前对话", keywords = listOf("导出")),
@@ -96,7 +97,7 @@ object SlashCommands {
         val rawQuery = trimmed.substringBefore(' ')
         val q = rawQuery.lowercase()
         val needle = q.removePrefix("/")
-        val pool = list + extras
+        val pool = (list + extras).distinctBy { it.name.lowercase() }
         if (needle.isBlank()) return pool.take(limit)
         return pool.mapIndexedNotNull { index, spec ->
             spec.matchScore(q, needle)?.let { score -> Triple(spec, score, index) }
@@ -132,12 +133,10 @@ object SlashCommands {
             "/checkpoint", "/handoff-checkpoint" -> SlashResult.Checkpoint
             "/regen", "/retry", "/regenerate" -> SlashResult.Regenerate
             "/stop", "/cancel" -> SlashResult.Stop
-            "/build", "/ask" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.BUILD)
-            "/edit" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.EDIT)
+            "/build", "/ask", "/edit" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.BUILD)
             "/plan", "/readonly", "/read" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.PLAN)
             "/yolo", "/full" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.YOLO)
-            "/guarded" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.GUARDED)
-            "/auto" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.AUTO)
+            "/guarded", "/auto" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.GUARDED)
             "/model" -> SlashResult.ModelSwitch(
                 t.substringAfter(' ', missingDelimiterValue = "").trim(),
             )
@@ -190,9 +189,9 @@ object SlashCommands {
             "pause", "paused", "stop", "暂停" -> SlashResult.Goal(GoalAction.PAUSE)
             "resume", "continue", "run", "恢复", "继续" -> SlashResult.Goal(GoalAction.RESUME)
             "clear", "delete", "reset", "清除", "删除", "重置" -> SlashResult.Goal(GoalAction.CLEAR)
-            "edit", "change", "修改", "编辑" -> {
-                val rest = args.substringAfter(' ').trim()
-                SlashResult.Goal(GoalAction.EDIT, rest.ifBlank { args })
+            "replace", "edit", "change", "修改", "编辑" -> {
+                val rest = args.substringAfter(' ', "").trim()
+                SlashResult.Goal(if (rest.isBlank()) GoalAction.SHOW else GoalAction.EDIT, rest)
             }
             "show", "status", "view", "查看", "状态" -> SlashResult.Goal(GoalAction.SHOW)
             else -> SlashResult.Goal(GoalAction.SET, args)

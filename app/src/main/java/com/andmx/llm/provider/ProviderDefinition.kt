@@ -71,6 +71,24 @@ data class ReasoningConfig(
     /** Which level id applies when reasoning is on but the user gave no level. */
     val defaultLevel: String = "",
 ) {
+    val selectableLevels: List<String>
+        get() = when {
+            levels.isNotEmpty() -> levels.map { it.id }
+            style == ReasoningStyle.EFFORT -> (listOf("off") + effortLevels.ifEmpty { listOf(defaultEffort) }).distinct()
+            style == ReasoningStyle.THINKING -> listOf("off", "enabled")
+            else -> emptyList()
+        }
+
+    fun selectedLevel(stored: String): String {
+        val options = selectableLevels
+        options.firstOrNull { it.equals(stored, ignoreCase = true) }?.let { return it }
+        if (stored.lowercase() in setOf("off", "disabled", "none")) {
+            return options.firstOrNull { it in setOf("off", "disabled", "none") } ?: "off"
+        }
+        if (levels.isEmpty() && style == ReasoningStyle.THINKING && stored.toIntOrNull() != null) return stored
+        return options.lastOrNull() ?: "off"
+    }
+
     fun level(id: String): ReasoningLevel? = levels.firstOrNull { it.id == id }
 
     /** Resolve the effective level id for a user-selected value (null = send nothing). */
@@ -126,7 +144,7 @@ data class ModelDefinition(
 ) {
     val supportsVision: Boolean get() = "image" in inputModalities
     /** Convenience: does this model accept any reasoning parameter at all. */
-    val supportsReasoning: Boolean get() = reasoning?.style != null && reasoning.style != ReasoningStyle.NONE
+    val supportsReasoning: Boolean get() = reasoning?.selectableLevels?.isNotEmpty() == true
 }
 
 /**

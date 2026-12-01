@@ -105,6 +105,9 @@ class PlanModeState(initial: ExecMode = ExecMode.BUILD) {
     val collaboration: CollaborationMode
         get() = mode.collaboration
 
+    internal val stored: String
+        get() = if (mode == ExecMode.PLAN) "plan:${previous.id}" else mode.id
+
     fun enter(from: ExecMode? = null) {
         if (collaboration == CollaborationMode.PLAN) {
             if (!captured) {
@@ -137,12 +140,20 @@ class PlanModeState(initial: ExecMode = ExecMode.BUILD) {
         captured = false
     }
 
-    fun syncTo(next: ExecMode) {
-        if (next.collaboration == CollaborationMode.PLAN) {
-            if (collaboration != CollaborationMode.PLAN) enter(ExecMode.BUILD)
+    fun selectPermission(next: ExecMode) {
+        require(next != ExecMode.PLAN)
+        if (mode == ExecMode.PLAN) {
+            previous = next
         } else {
             adopt(next)
         }
+    }
+
+    internal companion object {
+        fun fromStored(value: String): PlanModeState =
+            PlanModeState(ExecMode.from(value.substringAfter(':'))).apply {
+                if (value.startsWith("plan:")) enter()
+            }
     }
 }
 

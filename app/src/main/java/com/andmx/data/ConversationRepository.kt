@@ -11,6 +11,7 @@ class ConversationRepository(context: Context) {
     private val appContext = context.applicationContext
     private val database = AndmxDatabase.get(context)
     private val dao = database.dao()
+    private val executionModePrefs by lazy { appContext.getSharedPreferences("andmx_execution_modes", Context.MODE_PRIVATE) }
 
     fun observeConversations(): Flow<List<ConversationEntity>> = dao.observeConversations()
 
@@ -29,6 +30,12 @@ class ConversationRepository(context: Context) {
     }
 
     suspend fun setBrowserUrl(id: Long, url: String) = dao.setBrowserUrl(id, url)
+
+    internal fun executionMode(id: Long): String? = executionModePrefs.getString(id.toString(), null)
+
+    internal fun setExecutionMode(id: Long, mode: String) {
+        executionModePrefs.edit().putString(id.toString(), mode).apply()
+    }
 
     suspend fun conversation(id: Long): ConversationEntity? = dao.getConversation(id)
 
@@ -171,6 +178,7 @@ class ConversationRepository(context: Context) {
     }
 
     suspend fun purgeSessionArtifacts(session: ConversationEntity) {
+        executionModePrefs.edit().remove(session.id.toString()).apply()
         purgePathsFor(appContext.filesDir, session).forEach { runCatching { it.delete() } }
         if (session.sessionId.isNotBlank()) {
             runCatching {

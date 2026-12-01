@@ -583,12 +583,17 @@ fun ConversationDrawer(
     deleteBlockedTarget?.let {
         DeleteBlockedDialog(onDismiss = { deleteBlockedTarget = null })
     }
-    archiveTarget?.let { target ->
+    LaunchedEffect(streamingConversationIds, approvalConversationIds) {
+        if (archiveTarget?.id in streamingConversationIds || archiveTarget?.id in approvalConversationIds) archiveTarget = null
+    }
+    archiveTarget?.takeUnless { it.id in streamingConversationIds || it.id in approvalConversationIds }?.let { target ->
         ArchiveConfirmDialog(
             title = target.title.ifBlank { tr("新任务") },
             onDismiss = { archiveTarget = null },
             onConfirm = {
-                scope.launch { dao.setArchived(target.id, true) }
+                scope.launch {
+                    if (!com.andmx.ui2.chat.ChatController.get(context).isTurnRunning(target.id)) dao.setArchived(target.id, true)
+                }
                 archiveTarget = null
             },
         )
