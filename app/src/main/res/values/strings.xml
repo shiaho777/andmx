@@ -561,7 +561,7 @@
     <string name="str_0558">"有未保存的修改"</string>
     <string name="str_0559">"内容超过 100 KB，Agent 会截断；请先精简再保存。"</string>
     <string name="str_0560">"启用完全访问？"</string>
-    <string name="str_0561">"YOLO 模式会跳过权限确认，Agent 可以直接修改或删除文件、运行命令、访问网络和应用，可能导致数据丢失或泄露。仅在你信任当前任务内容时启用，可随时切回其他权限模式。"</string>
+    <string name="str_0561">"完全访问会跳过权限确认，Agent 可以直接修改或删除文件、运行命令、访问网络和应用，可能导致数据丢失或泄露。仅在你信任当前任务内容时启用，可随时切回其他权限模式。"</string>
     <string name="str_0562">"我已了解风险，并对自己的数据安全负责。"</string>
     <string name="str_0563">"确认启用"</string>
     <string name="str_0564">"只读直接执行，改文件和跑命令前要确认"</string>
@@ -1426,4 +1426,15 @@
     <string name="str_attachment_video_format">"不支持此视频格式。"</string>
     <string name="str_attachment_video_importing">"正在添加视频，请稍后发送。"</string>
     <string name="str_attachment_video_expired">"视频附件已失效，请重新添加。"</string>
+    <string name="str_execution_mode_confirm">"变更前确认"</string>
+    <string name="str_execution_mode_confirm_details">"改文件或执行命令前先确认"</string>
+    <string name="str_execution_mode_plan_details">"先制定计划，确认后开始编辑"</string>
+    <string name="str_execution_mode_full_access_details">"减少操作确认次数"</string>
+    <string name="str_execution_mode_autonomous">"自主模式"</string>
+    <string name="str_execution_mode_autonomous_details">"遇到有风险的操作时询问"</string>
+    <string name="str_reasoning_extra_high">"超高"</string>
+    <string name="str_goal_exit_plan">"请先退出计划模式，再启动或恢复目标。"</string>
+    <string name="str_goal_pause_button">"暂停目标"</string>
+    <string name="str_goal_resume_button">"继续目标"</string>
+    <string name="str_goal_resume_paused_only">"只有已暂停的目标可以继续。"</string>
 </resources>

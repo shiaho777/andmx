@@ -3,6 +3,8 @@ package com.andmx.ui2.chat
 import com.andmx.ui2.settings.tr
 
 import com.andmx.agent.CustomCommandExpander
+import com.andmx.agent.GoalAction
+import com.andmx.agent.GoalStatus
 import com.andmx.agent.SlashCommands
 import com.andmx.agent.SlashResult
 import com.andmx.agent.WorkflowPrompt
@@ -99,7 +101,8 @@ class ChatViewModel @Inject constructor(
 
     private val _compactNotice = MutableStateFlow<CompactNotice?>(null)
     val compactNotice: StateFlow<CompactNotice?> = _compactNotice.asStateFlow()
-    private var compactJob: Job? = null
+    private val compactJobs = mutableMapOf<Long, Job>()
+    private val compactJob get() = compactJobs[_currentConversationId.value]
     val runningConversationIds: StateFlow<Set<Long>> = controller.runningIds
 
     private val _subAgentItems = MutableStateFlow<List<SubAgentItem>>(emptyList())
@@ -149,6 +152,8 @@ class ChatViewModel @Inject constructor(
     /** 队列暂停原因（ZCode 对齐：停止/出错后队列不丢，等用户手动继续）。 */
     enum class QueuePause { NONE, STOPPED, ERROR }
 
+    private data class TaskQueue(val items: List<QueuedMessage>, val pause: QueuePause)
+    private val backgroundQueues = java.util.concurrent.ConcurrentHashMap<Long, TaskQueue>()
     private val _queuePaused = MutableStateFlow(QueuePause.NONE)
     val queuePaused: StateFlow<QueuePause> = _queuePaused.asStateFlow()
 
@@ -157,6 +162,12 @@ class ChatViewModel @Inject constructor(
     val steeringMessage: StateFlow<String?> = _steeringMessage.asStateFlow()
 
     /** 输入区上下文 chips（@ / # 等）。 */
+    private val referenceDrafts = mutableMapOf<Long, List<ContextChip>>()
+    private val attachmentDrafts = mutableMapOf<Long, androidx.compose.runtime.MutableState<List<Attachment>>>()
+    internal fun attachmentDraft(id: Long) = attachmentDrafts.getOrPut(id) {
+        androidx.compose.runtime.mutableStateOf(emptyList())
+    }
+
     private val _contextChips = MutableStateFlow<List<ContextChip>>(emptyList())
     val contextChips: StateFlow<List<ContextChip>> = _contextChips.asStateFlow()
 
@@ -201,7 +212,7 @@ class ChatViewModel @Inject constructor(
             get() {
                 val mid = settings.model
                 if (mid.isBlank()) return ""
-                val p = primary ?: providers.firstOrNull { it.id == settings.activeProviderId }
+                val p = providers.firstOrNull { it.enabled && it.id == settings.activeProviderId } ?: primary
                 val display = p?.models?.get(mid)?.displayName?.takeIf { it.isNotBlank() }
                 return display ?: mid
             }
@@ -209,11 +220,13 @@ class ChatViewModel @Inject constructor(
         val reasoning: ReasoningConfig?
             get() {
                 val mid = settings.model
-                val p = primary
-                    ?: providers.firstOrNull { it.id == settings.activeProviderId }
+                val p = providers.firstOrNull { it.enabled && it.id == settings.activeProviderId }
+                    ?: primary
                     ?: providers.firstOrNull { it.models.containsKey(mid) }
                 return p?.models?.get(mid)?.reasoning
             }
+
+        val reasoningEffort: String get() = reasoning?.selectedLevel(settings.reasoningEffort) ?: "off"
 
         val execMode: ExecMode get() = ExecMode.from(settings.approvalMode)
 
@@ -232,7 +245,7 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    val planOverlayActive: StateFlow<Boolean> = controller.planOverlayActive
+    internal val activeExecutionMode = controller.activeExecutionMode
 
     val composerConfig: StateFlow<ComposerConfig> =
         combine(
@@ -309,16 +322,22 @@ class ChatViewModel @Inject constructor(
 
     fun switchToConversation(id: Long) {
         if (id == _currentConversationId.value) return
+        cancelYoloMode()
+        val oldId = _currentConversationId.value
+        if (_contextChips.value.isNotEmpty()) referenceDrafts[oldId] = _contextChips.value
+        _contextChips.value = referenceDrafts.remove(id).orEmpty()
+        if (attachmentDrafts[oldId]?.value.isNullOrEmpty()) attachmentDrafts.remove(oldId)
         // 队列属于当前 task；切走前落盘，切回时再从该 task 读取。
-        if (!_restoringConversation.value) persistQueue()
+        if (_queue.value.isNotEmpty()) backgroundQueues[oldId] = TaskQueue(_queue.value, _queuePaused.value)
+        val savedQueue = backgroundQueues.remove(id)
         conversationLoadJob?.cancel()
         _restoringConversation.value = true
         _fileRewindOpen.value = false
         _rewindResult.value = null
-        _queue.value = emptyList()
+        _queue.value = savedQueue?.items.orEmpty()
         _recoverableQueue.value = emptyList()
         _steeringMessage.value = null
-        _queuePaused.value = QueuePause.NONE
+        _queuePaused.value = savedQueue?.pause ?: QueuePause.NONE
         _compactNotice.value = null
         _currentConversationId.value = id
         com.andmx.workspace.ChangeTracker.load(id)
@@ -340,7 +359,7 @@ class ChatViewModel @Inject constructor(
         _error.value = null
         conversationLoadJob = viewModelScope.launch {
             try {
-                loadQueueFor(id)
+                if (savedQueue == null) loadQueueFor(id)
                 val history = runCatching { repo.messages(id) }.getOrDefault(emptyList())
                 ensureActive()
                 val msgs = mutableListOf<ChatMessage>()
@@ -446,6 +465,7 @@ class ChatViewModel @Inject constructor(
         val project = projectManager.hostPath.value
             ?: projectManager.guestMountPath
         val id = repo.createConversation(project = project, title = tr("新任务"))
+        controller.moveDraftExecutionMode(id)
         _currentConversationId.value = id
         return id
     }
@@ -466,11 +486,23 @@ class ChatViewModel @Inject constructor(
             var previous = emptySet<Long>()
             controller.runningIds.collect { ids ->
                 val current = _currentConversationId.value
-                val wasRunning = current in previous
-                val running = current in ids
+                val finished = previous - ids
                 previous = ids
-                _isLoading.value = running
-                if (wasRunning && !running && _queuePaused.value == QueuePause.NONE) drainQueue()
+                _isLoading.value = current in ids
+                for (id in finished) {
+                    if ((id == current && _queue.value.isNotEmpty()) || backgroundQueues.containsKey(id)) {
+                        viewModelScope.launch {
+                            if (repo.conversation(id)?.taskStatus == "completed") drainQueue(id)
+                            else if (id == _currentConversationId.value && _queuePaused.value == QueuePause.NONE) {
+                                pauseQueue(QueuePause.ERROR)
+                            } else {
+                                backgroundQueues.computeIfPresent(id) { _, queue ->
+                                    if (queue.pause == QueuePause.NONE) queue.copy(pause = QueuePause.ERROR) else queue
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -478,7 +510,7 @@ class ChatViewModel @Inject constructor(
         }
         controller.setQueuedConversationIdsProvider {
             val id = _currentConversationId.value
-            if (id > 0L && _queue.value.isNotEmpty()) setOf(id) else emptySet()
+            backgroundQueues.keys.toSet() + listOfNotNull(id.takeIf { it > 0L && _queue.value.isNotEmpty() })
         }
         viewModelScope.launch {
             _queue.collect { items ->
@@ -554,8 +586,6 @@ class ChatViewModel @Inject constructor(
             }.onFailure {
                 _skills.value = runCatching { skillInstaller.listInstalled() }.getOrDefault(emptyList())
             }
-            // ZCode 对齐：模型支持推理时，首次默认选「最高」
-            applyDefaultReasoningIfNeeded()
         }
         // 工作区变化时刷新 git 信息（分支指示器）
         viewModelScope.launch {
@@ -981,21 +1011,6 @@ class ChatViewModel @Inject constructor(
         projectManager.currentRemoteSpec() ?: remoteStore.activeRemote
 
 
-    /**
-     * 若用户从未设置过 reasoningEffort（仍是旧默认 "off"）且当前模型支持推理，
-     * 自动切到该模型的最高可用档，对齐 ZCode 默认「最高」。
-     */
-    private suspend fun applyDefaultReasoningIfNeeded() {
-        val settings = settingsStore.settings.firstOrNull() ?: return
-        if (settings.reasoningEffort.isNotBlank() && settings.reasoningEffort != "off") return
-        val cfg = composerConfig.firstOrNull() ?: return
-        val reasoning = cfg.reasoning ?: return
-        val target = com.andmx.ui2.chat.defaultEffortFor(reasoning)
-        if (target != "off" && target != settings.reasoningEffort) {
-            settingsStore.update(settings.copy(reasoningEffort = target))
-        }
-    }
-
     fun sendMessage(text: String, attachments: List<Attachment> = emptyList()) {
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { submitMessage(text, attachments) }
     }
@@ -1017,19 +1032,18 @@ class ChatViewModel @Inject constructor(
             return
         }
         val withContext = com.andmx.ui.conversation.Attachments.augmentText(preparedText, resolvedAttachments.filterNotNull())
-        if (attachments.isEmpty()) {
-            val slashText = when {
-                trimmed.startsWith("/") -> trimmed
-                trimmed.isEmpty() &&
-                    _contextChips.value.size == 1 &&
-                    _contextChips.value.first().kind == ContextChipKind.COMMAND ->
-                    withContext.trim()
-                else -> null
+        val chips = _contextChips.value
+        val slashText = if (attachments.isEmpty()) {
+            when {
+                chips.isEmpty() -> trimmed
+                chips.singleOrNull()?.kind == ContextChipKind.COMMAND -> withContext.trim()
+                else -> ""
             }
-            if (slashText != null && handleSlash(slashText)) {
-                _contextChips.value = emptyList()
-                return
-            }
+        } else ""
+        if (slashText.startsWith("/") || slashText.startsWith("／") || slashText.startsWith("、")) {
+            val command = "/" + slashText.drop(1)
+            if (chips.isNotEmpty()) _contextChips.value = emptyList()
+            if (handleSlash(command)) return
         }
         val images = resolvedAttachments.mapNotNull { it?.imageDataUrl } +
             attachments.mapNotNull { it.uri.takeIf { uri -> uri.startsWith("data:image") } }
@@ -1039,6 +1053,7 @@ class ChatViewModel @Inject constructor(
             return
         }
         val pending = QueuedMessage(withContext, images, videos)
+        _contextChips.value = emptyList()
         if (compactJob?.isActive == true) {
             _queue.value = _queue.value + pending
             persistQueue()
@@ -1053,7 +1068,6 @@ class ChatViewModel @Inject constructor(
             }
             return
         }
-        _contextChips.value = emptyList()
         val editId = pendingEditMessageId
         pendingEditMessageId = null
         _editingMessageId.value = null
@@ -1157,8 +1171,7 @@ class ChatViewModel @Inject constructor(
             }
             is SlashResult.Mode -> {
                 val mode = cmd.mode
-                setExecMode(mode)
-                appendLocalAssistant("已切换执行模式：${mode.label}")
+                if (requestExecMode(mode)) appendLocalAssistant("已切换执行模式：${mode.label}")
                 return true
             }
             SlashResult.OpenModel -> {
@@ -1199,14 +1212,25 @@ class ChatViewModel @Inject constructor(
                     viewModelScope.launch { sendMessage(prompt) }
                     return true
                 }
+                val owner = _currentConversationId.value
                 viewModelScope.launch {
                     val custom = settingsStore.customCommands.firstOrNull()
                         ?.firstOrNull { it.name.removePrefix("/").equals(name, ignoreCase = true) }
-                    if (custom != null) {
-                        val args = text.substringAfter(' ', missingDelimiterValue = "").trim()
-                        sendMessage(CustomCommandExpander.expand(custom.prompt, args))
-                    } else {
-                        appendLocalAssistant("未知命令：${cmd.name}。输入 /help 查看可用命令。")
+                    if (_currentConversationId.value != owner) return@launch
+                    val args = text.substringAfter(' ', missingDelimiterValue = "").trim()
+                    val skill = skills.value.firstOrNull { it.hasSkillMd && it.name.equals(name, true) }
+                    val agent = subAgentCatalog.value.firstOrNull { it.enabled && it.name.equals(name, true) }
+                    when {
+                        custom != null -> sendMessage(CustomCommandExpander.expand(custom.prompt, args))
+                        skill != null -> {
+                            addSkillByName(skill.name, skill.path)
+                            if (args.isNotBlank()) sendMessage(args)
+                        }
+                        agent != null -> {
+                            addAgentContext(agent.name)
+                            if (args.isNotBlank()) sendMessage(args)
+                        }
+                        else -> appendLocalAssistant("未知命令：${cmd.name}。输入 /help 查看可用命令。")
                     }
                 }
                 return true
@@ -1378,11 +1402,16 @@ class ChatViewModel @Inject constructor(
                 return true
             }
             is SlashResult.ExecModeSwitch -> {
-                val cur = composerConfig.value.execMode
+                val active = controller.executionMode(_currentConversationId.value)
+                val cur = when {
+                    active == null -> composerConfig.value.execMode
+                    active.planEnabled -> ExecMode.PLAN
+                    else -> active.permission
+                }
+                val options = ExecMode.permissionOptions.joinToString(" / ") { "`${it.id}`" }
                 if (cmd.args.isBlank()) {
                     appendLocalAssistant(
-                        "当前执行模式：`${cur.id}`（${cur.label}）\n可选：" +
-                            ExecMode.entries.joinToString(" / ") { "`${it.id}`" } +
+                        "当前执行模式：`${cur.id}`（${cur.label}）\n可选：$options" +
                             tr("\n用法 `/mode <id>`"),
                     )
                 } else {
@@ -1396,12 +1425,8 @@ class ChatViewModel @Inject constructor(
                             )
                     }
                     if (target == null) {
-                        appendLocalAssistant(
-                            "未知模式 `${cmd.args}`，可选：" +
-                                ExecMode.entries.joinToString(" / ") { "`${it.id}`" },
-                        )
-                    } else {
-                        setExecMode(target)
+                        appendLocalAssistant("未知模式 `${cmd.args}`，可选：$options")
+                    } else if (requestExecMode(target)) {
                         appendLocalAssistant("已切换执行模式：${target.label}")
                     }
                 }
@@ -1431,43 +1456,13 @@ class ChatViewModel @Inject constructor(
                 return true
             }
             is SlashResult.Goal -> {
-                viewModelScope.launch {
-                    val id = ensureConversationReady()
-                    when (cmd.action) {
-                        com.andmx.agent.GoalAction.SHOW -> {
-                            val g = controller.goal.value
-                            appendLocalAssistant(
-                                if (!g.hasGoal) tr("当前没有目标。用法：/goal <目标文本>")
-                                else "目标：${g.text}\n状态：${g.status.label}\n预算：${g.tokensUsed}/${g.tokenBudget}",
-                            )
-                        }
-                        com.andmx.agent.GoalAction.SET, com.andmx.agent.GoalAction.EDIT -> {
-                            controller.setGoalText(id, cmd.text)
-                            appendLocalAssistant("已设置目标：${cmd.text}")
-                        }
-                        com.andmx.agent.GoalAction.CLEAR -> {
-                            controller.setGoalText(id, "")
-                            appendLocalAssistant(tr("已清除目标"))
-                        }
-                        com.andmx.agent.GoalAction.PAUSE -> {
-                            val g = controller.goal.value
-                            if (!g.hasGoal) {
-                                appendLocalAssistant(tr("当前没有目标可暂停。"))
-                            } else {
-                                controller.setGoalStatus(id, com.andmx.agent.GoalStatus.PAUSED, "由 /goal 暂停")
-                                appendLocalAssistant("已暂停目标：${g.text}")
-                            }
-                        }
-                        com.andmx.agent.GoalAction.RESUME -> {
-                            val g = controller.goal.value
-                            if (!g.hasGoal) {
-                                appendLocalAssistant(tr("当前没有目标可恢复。"))
-                            } else {
-                                controller.setGoalStatus(id, com.andmx.agent.GoalStatus.ACTIVE, "由 /goal 恢复")
-                                appendLocalAssistant("已恢复目标：${g.text}")
-                            }
-                        }
-                    }
+                if (cmd.action in setOf(GoalAction.SET, GoalAction.EDIT, GoalAction.RESUME) &&
+                    (_isLoading.value || controller.isTurnRunning(_currentConversationId.value) || compactJob?.isActive == true)
+                ) {
+                    _queue.value = _queue.value + QueuedMessage(text, goalCommand = true)
+                    persistQueue()
+                } else {
+                    viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { applyGoalCommand(cmd, ensureConversationReady()) }
                 }
                 return true
             }
@@ -1476,6 +1471,55 @@ class ChatViewModel @Inject constructor(
                 return true
             }
         }
+    }
+
+    fun pauseGoal() {
+        if (controller.isTurnRunning(_currentConversationId.value)) stop() else handleSlash("/goal pause")
+    }
+
+    fun resumeGoal() {
+        handleSlash("/goal resume")
+    }
+
+    private suspend fun applyGoalCommand(cmd: SlashResult.Goal, id: Long): Boolean {
+        fun show(text: String) {
+            if (id == _currentConversationId.value) appendLocalAssistant(text)
+        }
+        val goal = controller.goalFor(id)
+        val startsTurn = cmd.action in setOf(GoalAction.SET, GoalAction.EDIT, GoalAction.RESUME)
+        val planning = controller.executionMode(id)?.planEnabled ?: (composerConfig.value.execMode == ExecMode.PLAN)
+        if (startsTurn && planning) {
+            show(tr("请先退出计划模式，再启动或恢复目标。"))
+            return false
+        }
+        when (cmd.action) {
+            GoalAction.SHOW -> show(
+                if (!goal.hasGoal) tr("当前没有目标。用法：/goal <目标文本>")
+                else "目标：${goal.text}\n状态：${goal.status.label}\n预算：${goal.tokensUsed}/${goal.tokenBudget}",
+            )
+            GoalAction.CLEAR -> {
+                controller.setGoalText(id, "")
+                show(tr("已清除目标"))
+            }
+            GoalAction.PAUSE, GoalAction.RESUME -> {
+                if (!goal.hasGoal) {
+                    show(tr("当前没有目标。用法：/goal <目标文本>"))
+                    return false
+                }
+                if (cmd.action == GoalAction.RESUME && goal.status != GoalStatus.PAUSED) {
+                    show(tr("只有已暂停的目标可以继续。"))
+                    return false
+                }
+                val status = if (cmd.action == GoalAction.PAUSE) GoalStatus.PAUSED else GoalStatus.ACTIVE
+                controller.setGoalStatus(id, status)
+            }
+            GoalAction.SET, GoalAction.EDIT -> controller.setGoalText(id, cmd.text)
+        }
+        if (startsTurn) {
+            val objective = if (cmd.action == GoalAction.RESUME) goal.text else cmd.text
+            runTurn(objective, owner = id)
+        }
+        return startsTurn
     }
 
     private fun pruneSubAgentItems(list: List<SubAgentItem>): List<SubAgentItem> {
@@ -1956,21 +2000,24 @@ class ChatViewModel @Inject constructor(
         images: List<String> = emptyList(),
         editMessageId: Long? = null,
         videos: List<com.andmx.llm.VideoAttachment> = emptyList(),
+        owner: Long = _currentConversationId.value,
     ) {
         viewModelScope.launch {
-            _error.value = null
-            turnStartedAtMs = 0L
-            turnFirstTokenAtMs = 0L
-            turnEndedAtMs = 0L
-            turnUsageBaselineOutput = 0
-            turnUsageBaselineTotal = 0
-            val conversationId = ensureConversationReady()
+            val conversationId = owner.takeIf { it > 0 } ?: ensureConversationReady()
+            if (conversationId == _currentConversationId.value) {
+                _error.value = null
+                turnStartedAtMs = 0L
+                turnFirstTokenAtMs = 0L
+                turnEndedAtMs = 0L
+                turnUsageBaselineOutput = 0
+                turnUsageBaselineTotal = 0
+                _isLoading.value = true
+            }
             runCatching { repo.setTaskStatus(conversationId, "running") }
             runCatching { repo.setUnreadAt(conversationId, null) }
             if (editMessageId != null) {
                 truncateFromUserMessage(conversationId, editMessageId)
             }
-            _isLoading.value = true
             controller.launchTurn(conversationId, text, images, videos)
         }
     }
@@ -2032,23 +2079,28 @@ class ChatViewModel @Inject constructor(
             _compactNotice.value = CompactNotice(running = false, text = tr("运行中不能压缩上下文，请等待当前任务结束。"))
             return
         }
-        compactJob = viewModelScope.launch {
+        viewModelScope.launch {
+            val id = _currentConversationId.value.takeIf { it > 0 } ?: ensureConversationReady()
+            if (compactJobs[id]?.isActive == true) return@launch
+            compactJobs[id] = currentCoroutineContext()[Job]!!
             _compactNotice.value = CompactNotice(running = true, text = tr("正在压缩上下文"))
             try {
-                val id = ensureConversationReady()
-                val raw = controller.compactConversation(id, instructions)
-                val label = compactOutcome(raw)
-                _compactNotice.value = CompactNotice(running = false, text = label)
+                val label = compactOutcome(controller.compactConversation(id, instructions))
                 appendCompactMarker(id, label)
-                refreshContextUsage()
+                if (_currentConversationId.value == id) {
+                    _compactNotice.value = CompactNotice(running = false, text = label)
+                    refreshContextUsage()
+                }
             } catch (c: kotlinx.coroutines.CancellationException) {
-                _compactNotice.value = CompactNotice(running = false, text = tr("上下文压缩已中断"))
+                if (_currentConversationId.value == id) _compactNotice.value = CompactNotice(false, tr("上下文压缩已中断"))
                 throw c
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 val label = tr("上下文压缩失败")
-                _compactNotice.value = CompactNotice(running = false, text = label)
-                val id = _currentConversationId.value
-                if (id > 0L) appendCompactMarker(id, label)
+                if (_currentConversationId.value == id) _compactNotice.value = CompactNotice(false, label)
+                appendCompactMarker(id, label)
+            } finally {
+                compactJobs.remove(id)
+                if (isActive) drainQueue(id)
             }
         }
     }
@@ -2565,14 +2617,16 @@ class ChatViewModel @Inject constructor(
 
     /** /model [list|provider/model|modelId]：上游语义——空/list 列可选，带参直切。 */
     private suspend fun handleModelSlash(args: String) {
-        val providers = providerStore.providers.firstOrNull().orEmpty().filter { it.enabled }
         if (args.isBlank()) {
-            ChatActionBus.openSettings()
+            ChatActionBus.openModelMenu()
             return
         }
+        val providers = providerStore.providers.first().filter { it.enabled }
+        val settings = settingsStore.settings.first()
+        val current = providers.firstOrNull { it.id == settings.activeProviderId } ?: providerStore.primary.first()
         if (args.equals("list", true)) {
-            val curProvider = providerStore.primary.firstOrNull()
-            val curModel = settingsStore.settings.firstOrNull()?.model.orEmpty()
+            val curProvider = current
+            val curModel = settings.model
             val body = buildString {
                 appendLine("当前：`${curProvider?.id ?: "-"}/${curModel.ifBlank { "-" }}`")
                 appendLine(tr("可选模型："))
@@ -2592,7 +2646,7 @@ class ChatViewModel @Inject constructor(
             val mid = args.substringAfter('/').trim()
             providers.firstOrNull { it.id.equals(pid, true) }?.let { p -> p to mid }
         } else {
-            providers.firstNotNullOfOrNull { p ->
+            (listOfNotNull(current) + providers).firstNotNullOfOrNull { p ->
                 if (args in p.models) p to args else null
             }
         }
@@ -2645,13 +2699,41 @@ class ChatViewModel @Inject constructor(
 
     fun cancelSwitchModel() { _modelSwitchGuard.value = null }
 
-    private fun drainQueue() {
-        _steeringMessage.value = null
-        val next = _queue.value.firstOrNull() ?: return
-        if (pauseForVideoError(next)) return
-        _queue.value = _queue.value.drop(1)
-        persistQueue()
-        runTurn(next.text, next.images, videos = next.videos)
+    private fun drainQueue(owner: Long = _currentConversationId.value) {
+        if (controller.isTurnRunning(owner) || compactJobs[owner]?.isActive == true) return
+        if (owner == _currentConversationId.value) {
+            if (_queuePaused.value != QueuePause.NONE) return
+            _steeringMessage.value = null
+            val next = _queue.value.firstOrNull() ?: return
+            if (pauseForVideoError(next)) return
+            _queue.value = _queue.value.drop(1)
+            persistQueue()
+            dispatchQueued(next, owner)
+            return
+        }
+        val queue = backgroundQueues[owner] ?: return
+        if (queue.pause != QueuePause.NONE) return
+        val next = queue.items.firstOrNull() ?: return
+        if (composerConfig.value.videoError(next.videos) != null) {
+            backgroundQueues[owner] = queue.copy(pause = QueuePause.ERROR)
+            return
+        }
+        val remaining = queue.items.drop(1)
+        if (remaining.isEmpty()) backgroundQueues.remove(owner)
+        else backgroundQueues[owner] = queue.copy(items = remaining)
+        persistQueue(owner, remaining)
+        dispatchQueued(next, owner)
+    }
+
+    private fun dispatchQueued(item: QueuedMessage, owner: Long = _currentConversationId.value) {
+        val cmd = if (item.goalCommand) SlashCommands.parse(item.text) as? SlashResult.Goal else null
+        if (cmd == null) {
+            runTurn(item.text, item.images, videos = item.videos, owner = owner)
+        } else {
+            viewModelScope.launch {
+                if (!applyGoalCommand(cmd, owner)) drainQueue(owner)
+            }
+        }
     }
 
     /** ZCode 对齐：stop 后队列不丢，进入暂停态等用户手动继续。 */
@@ -2690,7 +2772,7 @@ class ChatViewModel @Inject constructor(
         if (pauseForVideoError(item)) return
         val id = _currentConversationId.value
         if (compactJob?.isActive == true || (_isLoading.value || controller.isTurnRunning(id)) &&
-            (item.images.isNotEmpty() || item.videos.isNotEmpty())
+            (item.goalCommand || item.images.isNotEmpty() || item.videos.isNotEmpty())
         ) {
             moveQueued(index, -index)
             return
@@ -2705,7 +2787,7 @@ class ChatViewModel @Inject constructor(
                 persistQueue()
             }
         } else {
-            runTurn(item.text, item.images, videos = item.videos)
+            dispatchQueued(item)
         }
     }
 
@@ -2730,10 +2812,9 @@ class ChatViewModel @Inject constructor(
     }
 
     /** busy 期排队输入落盘：进程重启后经 PendingCommandRecoveryBanner 恢复。 */
-    private fun persistQueue() {
-        val id = _currentConversationId.value
+    private fun persistQueue(id: Long = _currentConversationId.value, items: List<QueuedMessage> = _queue.value) {
         if (id <= 0L) return
-        val json = if (_queue.value.isEmpty()) "" else kotlinx.serialization.json.Json.encodeToString(_queue.value)
+        val json = if (items.isEmpty()) "" else kotlinx.serialization.json.Json.encodeToString(items)
         viewModelScope.launch {
             runCatching { repo.setPendingQueue(id, json) }
         }
@@ -2797,43 +2878,25 @@ class ChatViewModel @Inject constructor(
     }
 
     private suspend fun handleEffortSlash(args: String) {
-        val settings = settingsStore.settings.firstOrNull() ?: ProviderSettings()
-        val cfg = composerConfig.first().reasoning
-        val levels = when {
-            cfg == null -> emptyList()
-            cfg.levels.isNotEmpty() -> cfg.levels.map { it.id }
-            cfg.effortLevels.isNotEmpty() -> cfg.effortLevels
-            cfg.style == com.andmx.llm.provider.ReasoningStyle.EFFORT ->
-                listOf("minimal", "low", "medium", "high")
-            cfg.style == com.andmx.llm.provider.ReasoningStyle.THINKING ->
-                listOf("low", "medium", "high")
-            else -> emptyList()
-        }
-        if (cfg == null || cfg.style == com.andmx.llm.provider.ReasoningStyle.NONE && levels.isEmpty()) {
+        val config = composerConfig.value
+        val levels = config.reasoning?.selectableLevels.orEmpty()
+        if (levels.isEmpty()) {
             appendLocalAssistant(tr("当前模型不支持推理档位。"))
             return
         }
         val arg = args.trim()
         if (arg.isEmpty() || arg.equals("list", true)) {
-            val cur = settings.reasoningEffort.ifBlank { "off" }
-            val body = buildString {
-                appendLine(tr("推理强度："))
-                (listOf("off") + levels).distinct().forEach {
-                    appendLine(if (it == cur) "- $it  [current]" else "- $it")
-                }
-            }.trim()
-            appendLocalAssistant(body)
+            val body = levels.joinToString("\n") { if (it == config.reasoningEffort) "- $it  [current]" else "- $it" }
+            appendLocalAssistant(tr("推理强度：") + "\n" + body)
             return
         }
-        val target = if (arg.equals("off", true) || arg.equals("on", true)) {
-            if (arg.equals("on", true)) cfg.defaultLevel.ifBlank { cfg.defaultEffort } else "off"
-        } else {
-            cfg.levels.firstOrNull { it.id.equals(arg, true) }?.id
-                ?: levels.firstOrNull { it.equals(arg, true) }
+        val target = levels.firstOrNull { it.equals(arg, true) } ?: when {
+            isThoughtOff(arg) -> levels.firstOrNull(::isThoughtOff)
+            arg.equals("on", true) -> levels.lastOrNull { !isThoughtOff(it) }
+            else -> null
         }
         if (target == null) {
-            val options = (listOf("off") + levels).distinct().joinToString("、")
-            appendLocalAssistant("未知推理档位「$arg」。可选：$options")
+            appendLocalAssistant("未知推理档位「$arg」。可选：" + levels.joinToString("、"))
             return
         }
         setReasoningEffort(target)
@@ -2873,45 +2936,32 @@ class ChatViewModel @Inject constructor(
     }
 
     fun setExecMode(mode: ExecMode) {
+        requestExecMode(mode)
+    }
+
+    private fun requestExecMode(mode: ExecMode): Boolean {
         val id = _currentConversationId.value
-        val current = if (id > 0L) {
-            controller.currentExecMode(id) ?: ExecMode.from(composerConfig.value.settings.approvalMode)
-        } else {
-            ExecMode.from(composerConfig.value.settings.approvalMode)
-        }
+        val current = controller.executionMode(id)?.permission ?: composerConfig.value.execMode
         if (requiresYoloConfirmation(current, mode)) {
             _pendingYoloConfirmation.value = true
-            return
+            return false
         }
-        applyExecMode(mode, id)
+        controller.applyExecMode(mode, id, selectPermission = true)
+        return true
     }
 
     fun confirmYoloMode() {
         if (!_pendingYoloConfirmation.value) return
         _pendingYoloConfirmation.value = false
-        applyExecMode(ExecMode.YOLO, _currentConversationId.value)
+        controller.applyExecMode(ExecMode.YOLO, _currentConversationId.value, selectPermission = true)
     }
 
     fun cancelYoloMode() {
         _pendingYoloConfirmation.value = false
     }
 
-    private fun applyExecMode(mode: ExecMode, id: Long) {
-        if (id > 0L) {
-            controller.applyExecMode(mode, id)
-        } else if (mode != ExecMode.PLAN) {
-            viewModelScope.launch {
-                val cur = settingsStore.settings.firstOrNull() ?: ProviderSettings()
-                settingsStore.update(cur.copy(approvalMode = mode.id))
-            }
-        }
-    }
-
-    /** Leave the plan overlay for the current session, back to the baseline mode. */
     fun exitPlanMode() {
-        val id = _currentConversationId.value
-        if (id <= 0L) return
-        controller.exitPlan(id)
+        controller.exitPlan(_currentConversationId.value)
     }
 
     // ── 上下文 chips ───────────────────────────────────────────────────────

@@ -15,6 +15,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
@@ -44,6 +49,7 @@ import com.andmx.ui2.chat.rememberConversationViewport
 import com.andmx.ui2.markdown.MarkdownView
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.AndMX2Theme
+import com.andmx.agent.SlashCommands
 import com.andmx.agent.ToolRisk
 import com.andmx.workspace.FileChange
 import org.junit.Assert.assertEquals
@@ -55,6 +61,51 @@ import org.junit.runner.RunWith
 class WorkbenchRenderingTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun keyboardCompletesACommandAndSubmitsItsArguments() {
+        var sent = ""
+        compose.setContent {
+            val draft = remember { mutableStateOf("") }
+            val suggestions = if (draft.value == "/go") SlashCommands.suggestions(draft.value) else emptyList()
+            AndMX2Theme {
+                Composer(
+                    value = draft.value,
+                    onValueChange = { draft.value = it },
+                    onSend = { sent = draft.value },
+                    isLoading = false,
+                    onStop = {},
+                    modelLabel = "",
+                    selectedModel = "",
+                    activeProviderId = "",
+                    providers = emptyList(),
+                    onSwitchModel = { _, _ -> },
+                    reasoningEffort = "",
+                    reasoning = null,
+                    onReasoningSelected = {},
+                    execMode = ExecMode.from("confirm"),
+                    onExecModeSelected = {},
+                    slashSuggestions = suggestions,
+                    onPickSlash = { draft.value = SlashCommands.complete(it) },
+                )
+            }
+        }
+        val input = compose.onNode(hasSetTextAction())
+        input.performClick().performTextInput("/go")
+        compose.onNodeWithText("/goal").assertIsDisplayed()
+        input.performKeyInput { pressKey(Key.Tab) }
+        input.performTextInput("replace check")
+        input.performKeyInput {
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.Enter)
+            keyUp(Key.ShiftLeft)
+        }
+        compose.runOnIdle { assertEquals("", sent) }
+        input.performTextInput("fixtures")
+        input.performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle { assertEquals("/goal replace check\nfixtures", sent) }
+    }
 
     @Test
     fun runningTaskKeepsStopAndQueueActionsAvailableForADraft() {

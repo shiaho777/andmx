@@ -78,6 +78,10 @@ class SlashCommandsTest {
 
     @Test
     fun recognizesApprovalModes() {
+        assertEquals(com.andmx.ui2.chat.ExecMode.BUILD, (SlashCommands.parse("/edit") as SlashResult.Mode).mode)
+        assertEquals(com.andmx.ui2.chat.ExecMode.GUARDED, (SlashCommands.parse("/auto") as SlashResult.Mode).mode)
+        assertEquals(com.andmx.ui2.chat.ExecMode.BUILD, com.andmx.ui2.chat.ExecMode.from("auto_edit"))
+        assertEquals(com.andmx.ui2.chat.ExecMode.GUARDED, com.andmx.ui2.chat.ExecMode.from("auto"))
         assertEquals(com.andmx.ui2.chat.ExecMode.YOLO, (SlashCommands.parse("/full") as SlashResult.Mode).mode)
         assertEquals(com.andmx.ui2.chat.ExecMode.BUILD, (SlashCommands.parse("/ask") as SlashResult.Mode).mode)
         assertEquals(com.andmx.ui2.chat.ExecMode.PLAN, (SlashCommands.parse("/readonly") as SlashResult.Mode).mode)
@@ -108,6 +112,8 @@ class SlashCommandsTest {
         val edit = SlashCommands.parse("/goal edit 换个目标") as SlashResult.Goal
         assertEquals(GoalAction.EDIT, edit.action)
         assertEquals("换个目标", edit.text)
+        assertEquals(edit, SlashCommands.parse("/goal replace 换个目标"))
+        assertEquals(GoalAction.SHOW, (SlashCommands.parse("/goal replace") as SlashResult.Goal).action)
     }
 
     @Test
@@ -143,8 +149,8 @@ class SlashCommandsTest {
         assertEquals("/goal", SlashCommands.suggestions("/objective").first().name)
         assertEquals("/goal", SlashCommands.suggestions("/target").first().name)
         assertEquals("/stop", SlashCommands.suggestions("/cancel").first().name)
-        assertEquals("/model", SlashCommands.suggestions("/settings").first().name)
-        assertEquals("/readonly", SlashCommands.suggestions("/read").first().name)
+        assertEquals("/settings", SlashCommands.suggestions("/settings").first().name)
+        assertEquals("/plan", SlashCommands.suggestions("/read").first().name)
         assertEquals("/regen", SlashCommands.suggestions("/retry").first().name)
         assertEquals("/handoff", SlashCommands.suggestions("/summary").first().name)
         assertEquals("/checkpoint", SlashCommands.suggestions("/handoff-checkpoint").first().name)

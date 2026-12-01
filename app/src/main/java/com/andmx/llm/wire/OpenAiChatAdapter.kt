@@ -51,7 +51,7 @@ object OpenAiChatAdapter : WireAdapter {
             req.reasoningEffort == null ||
                 req.reasoningEffort.lowercase() in setOf("off", "disabled", "none") -> null
             level != null && !writesEffort -> null
-            req.reasoningEffort in reasoning.effortLevels -> req.reasoningEffort
+            req.reasoningEffort in reasoning.selectableLevels -> req.reasoningEffort
             else -> null
         }
         val toEncode = if (safeEffort == null && req.reasoningEffort != null) req.copy(reasoningEffort = null) else req

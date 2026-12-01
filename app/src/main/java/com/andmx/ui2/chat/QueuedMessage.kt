@@ -12,6 +12,7 @@ data class QueuedMessage(
     val text: String,
     val images: List<String> = emptyList(),
     val videos: List<VideoAttachment> = emptyList(),
+    val goalCommand: Boolean = false,
 ) {
     companion object {
         fun decode(raw: String): List<QueuedMessage> = runCatching {

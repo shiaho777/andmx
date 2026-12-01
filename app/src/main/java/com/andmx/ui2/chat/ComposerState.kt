@@ -3,13 +3,8 @@ package com.andmx.ui2.chat
 import com.andmx.llm.provider.ModelDefinition
 import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.llm.provider.ReasoningConfig
-import com.andmx.llm.provider.ReasoningStyle
 import com.andmx.ui2.settings.tr
 
-/**
- * 持久化到 [com.andmx.settings.ProviderSettings.approvalMode]。
- * 六个值与 ZCode CollaborationMode 相同。
- */
 enum class ExecMode(
     val id: String,
     val collaboration: com.andmx.agent.permission.CollaborationMode,
@@ -19,50 +14,64 @@ enum class ExecMode(
     BUILD(
         id = "build",
         collaboration = com.andmx.agent.permission.CollaborationMode.BUILD,
-        labelText = tr("构建"),
-        descriptionText = tr("只读直接执行，改文件和跑命令前要确认"),
+        labelText = "变更前确认",
+        descriptionText = "改文件或执行命令前先确认",
     ),
     EDIT(
         id = "edit",
         collaboration = com.andmx.agent.permission.CollaborationMode.EDIT,
-        labelText = tr("编辑"),
-        descriptionText = tr("工作区文件编辑直接应用，其它副作用仍要确认"),
+        labelText = "编辑",
+        descriptionText = "工作区文件编辑直接应用，其它副作用仍要确认",
     ),
     PLAN(
         id = "plan",
         collaboration = com.andmx.agent.permission.CollaborationMode.PLAN,
-        labelText = tr("计划"),
-        descriptionText = tr("只做只读探索，不改文件、不跑有副作用的命令"),
+        labelText = "计划模式",
+        descriptionText = "先制定计划，确认后开始编辑",
     ),
     YOLO(
         id = "yolo",
         collaboration = com.andmx.agent.permission.CollaborationMode.YOLO,
-        labelText = "Yolo",
-        descriptionText = tr("跳过权限确认，直接执行"),
+        labelText = "完全访问",
+        descriptionText = "减少操作确认次数",
     ),
     GUARDED(
         id = "guarded",
         collaboration = com.andmx.agent.permission.CollaborationMode.GUARDED,
-        labelText = "Guarded",
-        descriptionText = tr("默认直接执行，危险命令仍要单独确认一次"),
+        labelText = "自主模式",
+        descriptionText = "遇到有风险的操作时询问",
     ),
     AUTO(
         id = "auto",
         collaboration = com.andmx.agent.permission.CollaborationMode.AUTO,
-        labelText = tr("自动"),
-        descriptionText = tr("低/中风险直接执行，高风险与破坏性操作仍要确认"),
+        labelText = "自动",
+        descriptionText = "低/中风险直接执行，高风险与破坏性操作仍要确认",
     );
 
-    val label: String get() = com.andmx.ui2.settings.tr(labelText)
-    val description: String get() = com.andmx.ui2.settings.tr(descriptionText)
+    val label: String get() = tr(labelText)
+    val description: String get() = tr(descriptionText)
+
+    fun nextPermission(): ExecMode = permissionOptions[(permissionOptions.indexOf(this) + 1) % permissionOptions.size]
 
     companion object {
+        val permissionOptions = listOf(BUILD, GUARDED, YOLO)
+
         fun from(stored: String): ExecMode {
             val mode = com.andmx.agent.permission.CollaborationMode.fromWire(stored)
-            return entries.first { it.collaboration == mode }
+            return when (mode) {
+                com.andmx.agent.permission.CollaborationMode.EDIT -> BUILD
+                com.andmx.agent.permission.CollaborationMode.AUTO -> GUARDED
+                else -> entries.first { it.collaboration == mode }
+            }
         }
     }
 }
+
+internal data class ActiveExecutionMode(
+    val conversationId: Long,
+    val permission: ExecMode,
+    val planEnabled: Boolean,
+)
 
 fun requiresYoloConfirmation(current: ExecMode, target: ExecMode): Boolean =
     target == ExecMode.YOLO && current != ExecMode.YOLO
@@ -144,69 +153,23 @@ private val THOUGHT_OFF = setOf("off", "disabled", "none")
 
 fun isThoughtOff(value: String): Boolean = value.trim().lowercase() in THOUGHT_OFF
 
-/** 根据当前模型的 [ReasoningConfig] 生成可选思考级别；NONE 时返回空。 */
-fun thoughtOptionsFor(reasoning: ReasoningConfig?): List<ThoughtOption> {
-    if (reasoning == null || reasoning.style == ReasoningStyle.NONE) return emptyList()
-    return when (reasoning.style) {
-        ReasoningStyle.NONE -> emptyList()
-        ReasoningStyle.EFFORT -> {
-            val levels = reasoning.effortLevels.ifEmpty {
-                listOf("low", "medium", "high")
-            }
-            val offWire = levels.firstOrNull { isThoughtOff(it) } ?: "off"
-            buildList {
-                add(ThoughtOption(offWire, effortLabel("off")))
-                levels.forEach { lv ->
-                    if (isThoughtOff(lv)) return@forEach
-                    add(ThoughtOption(lv, effortLabel(lv)))
-                }
-            }.distinctBy { it.wireValue.lowercase() }
-        }
-        ReasoningStyle.THINKING -> listOf(
-            ThoughtOption("off", effortLabel("off")),
-            ThoughtOption("high", effortLabel("high")),
-            ThoughtOption("max", effortLabel("max")),
-        )
-    }
-}
+fun thoughtOptionsFor(reasoning: ReasoningConfig?): List<ThoughtOption> =
+    reasoning?.selectableLevels.orEmpty().map { ThoughtOption(it, effortLabel(it)) }
 
-internal fun effortLabel(level: String): String = com.andmx.ui2.settings.tr(when (level.lowercase()) {
-    "off", "disabled", "none" -> tr("关闭")
+internal fun effortLabel(level: String): String = when (level.lowercase()) {
+    "", "off", "disabled", "none" -> tr("关闭")
     "enabled", "on" -> tr("开启")
     "minimal", "min" -> tr("最低")
     "low" -> tr("低")
     "medium", "med" -> tr("中")
     "high" -> tr("高")
-    "max", "xhigh", "extra_high" -> tr("最高")
+    "xhigh", "extra_high" -> tr("超高")
+    "max" -> tr("最高")
     else -> level.replaceFirstChar { it.uppercase() }
-})
+}
 
 fun thoughtLabel(effort: String, options: List<ThoughtOption>): String =
-    options.firstOrNull { it.wireValue.equals(effort, ignoreCase = true) }?.label
-        ?: options.firstOrNull { isThoughtOff(it.wireValue) && isThoughtOff(effort) }?.label
-        ?: com.andmx.ui2.settings.tr(when (effort.lowercase()) {
-            "", "off", "disabled", "none" -> tr("关闭")
-            "enabled", "on" -> tr("开启")
-            "minimal", "min" -> tr("最低")
-            "low" -> tr("低")
-            "medium", "med" -> tr("中")
-            "high" -> tr("高")
-            "max", "xhigh", "extra_high" -> tr("最高")
-            else -> effort.replaceFirstChar { it.uppercase() }
-        })
-
-/**
- * ZCode 默认「最高」：模型支持推理时，首次默认选最高可用档。
- * THINKING → max；EFFORT → 该模型声明的 defaultEffort（通常 high），或最高可用档。
- */
-fun defaultEffortFor(reasoning: ReasoningConfig?): String {
-    if (reasoning == null || reasoning.style == ReasoningStyle.NONE) return "off"
-    val options = thoughtOptionsFor(reasoning)
-    // 优先选 "max"，其次 "high"，再次最后一个非 off 选项；都找不到才 off。
-    return options.lastOrNull { !isThoughtOff(it.wireValue) }?.wireValue
-        ?: options.firstOrNull()?.wireValue
-        ?: "off"
-}
+    options.firstOrNull { it.wireValue.equals(effort, ignoreCase = true) }?.label ?: effortLabel(effort)
 
 /** 模型选择器行。 */
 data class ModelPick(

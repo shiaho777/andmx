@@ -34,7 +34,7 @@ fun YoloModeConfirmDialog(
             Column {
                 Text(
                     tr(
-                        "YOLO 模式会跳过权限确认，Agent 可以直接修改或删除文件、运行命令、访问网络和应用，可能导致数据丢失或泄露。仅在你信任当前任务内容时启用，可随时切回其他权限模式。",
+                        "完全访问会跳过权限确认，Agent 可以直接修改或删除文件、运行命令、访问网络和应用，可能导致数据丢失或泄露。仅在你信任当前任务内容时启用，可随时切回其他权限模式。",
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

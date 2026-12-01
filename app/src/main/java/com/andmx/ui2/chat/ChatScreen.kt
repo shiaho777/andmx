@@ -211,7 +211,10 @@ fun ChatScreen(
     val queuePaused by viewModel.queuePaused.collectAsState()
     val steeringMessage by viewModel.steeringMessage.collectAsState()
     val config by viewModel.composerConfig.collectAsState()
-    val planOverlay by viewModel.planOverlayActive.collectAsState()
+    val activeExecutionMode by viewModel.activeExecutionMode.collectAsState()
+    val executionMode = activeExecutionMode?.takeIf { it.conversationId == currentConversationId }
+    val permissionMode = executionMode?.permission ?: config.execMode.takeUnless { it == ExecMode.PLAN } ?: ExecMode.BUILD
+    val planOverlay = executionMode?.planEnabled ?: (config.execMode == ExecMode.PLAN)
     val fileChanges by viewModel.fileChanges.collectAsState()
     val changedPaths = remember(fileChanges) { fileChanges.map { it.path } }
     val rewindResult by viewModel.rewindResult.collectAsState()
@@ -355,17 +358,16 @@ fun ChatScreen(
 
     var drawerOpen by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
-    var attachments by remember { mutableStateOf<List<Attachment>>(emptyList()) }
+    var attachments by viewModel.attachmentDraft(currentConversationId)
     var draftOwner by remember { mutableStateOf(0L) }
     val videoImportScope = rememberCoroutineScope()
     var importingVideo by remember { mutableStateOf(false) }
-    var filePickerOwner by remember { mutableStateOf(0L) }
+    var filePickerOwner by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0L) }
 
     LaunchedEffect(currentConversationId) {
         if (draftOwner != 0L && draftOwner != currentConversationId) {
             draftStore.save(draftOwner, inputText)
         }
-        if (draftOwner != currentConversationId) attachments = attachments.filter { it.video == null }
         if (currentConversationId > 0L) {
             inputText = draftStore.load(currentConversationId)
         }
@@ -384,7 +386,8 @@ fun ChatScreen(
                     inputText = if (inputText.isBlank()) event.text else "$inputText\n${event.text}"
                 }
                 is InboundBus.Event.Image -> {
-                    attachments = attachments + Attachment(event.name, event.uri)
+                    val draft = viewModel.attachmentDraft(viewModel.currentConversationId.value)
+                    draft.value = draft.value + Attachment(event.name, event.uri)
                 }
                 is InboundBus.Event.OpenConversation -> {
                     drawerOpen = false
@@ -460,6 +463,7 @@ fun ChatScreen(
                 is ChatActionBus.Action.OpenUrl -> {
                     browserUrl(action.url)?.let { browserTarget = it }
                 }
+                ChatActionBus.Action.OpenModelMenu -> modelMenuToken++
                 ChatActionBus.Action.OpenSettings -> {
                     settingsInitialPage = SettingsPage.HOME
                     showSettings = true
@@ -496,7 +500,8 @@ fun ChatScreen(
         androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) {
-            attachments = attachments + Attachment(name = attachmentDisplayName(context, uri), uri = uri.toString())
+            val draft = viewModel.attachmentDraft(filePickerOwner)
+            draft.value = draft.value + Attachment(name = attachmentDisplayName(context, uri), uri = uri.toString())
         }
     }
 
@@ -586,7 +591,7 @@ fun ChatScreen(
     }
 
     // ── 输入触发：/ 与 # 建议 ──
-    val slashSuggestions by remember(inputText, pluginSlashSpecs, customSlashSpecs) {
+    val slashSuggestions by remember(inputText, pluginSlashSpecs, customSlashSpecs, skills, subAgentCatalog) {
         derivedStateOf {
             val t = inputText
             // ZCode 对齐：中文 IME 的 、/／ 归一为 / 触发斜杠命令联想。
@@ -596,7 +601,9 @@ fun ChatScreen(
                 else -> null
             }
             if (normalized != null && !normalized.contains(' ')) {
-                SlashCommands.suggestions(normalized, 8, extras = pluginSlashSpecs + customSlashSpecs)
+                val skillCommands = skills.filter { it.hasSkillMd }.map { SlashCommands.Spec("/${it.name}", it.description.ifBlank { tr("技能") }) }
+                val agentCommands = subAgentCatalog.filter { it.enabled }.map { SlashCommands.Spec("/${it.name}", it.description) }
+                SlashCommands.suggestions(normalized, 8, extras = pluginSlashSpecs + customSlashSpecs + skillCommands + agentCommands)
             } else emptyList()
         }
     }
@@ -608,33 +615,20 @@ fun ChatScreen(
             val cmd = m.groupValues[1].lowercase()
             val q = m.groupValues[2].lowercase()
             val all: List<ArgSuggestion> = when (cmd) {
-                "mode" -> ExecMode.entries.map {
+                "mode" -> ExecMode.permissionOptions.map {
                     ArgSuggestion(it.id, "${it.id} · ${it.label}", it.description)
                 }
                 "model" -> {
-                    val p = config.primary
-                        ?: config.providers.firstOrNull { it.id == config.settings.activeProviderId }
+                    val p = config.providers.firstOrNull { it.enabled && it.id == config.settings.activeProviderId }
+                        ?: config.primary
                         ?: config.providers.firstOrNull()
                     p?.models?.map { (id, def) ->
                         ArgSuggestion(id, def.displayName?.ifBlank { id } ?: id, p.name)
                     }.orEmpty()
                 }
                 "effort", "variant" -> {
-                    val cfg = config.reasoning
-                    val levels = when {
-                        cfg == null -> emptyList()
-                        cfg.levels.isNotEmpty() -> cfg.levels.map { it.id }
-                        cfg.effortLevels.isNotEmpty() -> cfg.effortLevels
-                        cfg.style == com.andmx.llm.provider.ReasoningStyle.EFFORT ->
-                            listOf("minimal", "low", "medium", "high")
-                        cfg.style == com.andmx.llm.provider.ReasoningStyle.THINKING ->
-                            listOf("low", "medium", "high")
-                        else -> emptyList()
-                    }
-                    val options = thoughtOptionsFor(cfg).ifEmpty {
-                        (listOf("off") + levels).distinct().map { ThoughtOption(it, effortLabel(it)) }
-                    }
-                    val cur = config.settings.reasoningEffort.ifBlank { "off" }
+                    val options = thoughtOptionsFor(config.reasoning)
+                    val cur = config.reasoningEffort
                     options.map { opt ->
                         val current = opt.wireValue.equals(cur, ignoreCase = true) ||
                             (isThoughtOff(opt.wireValue) && isThoughtOff(cur))
@@ -911,16 +905,13 @@ fun ChatScreen(
                             true
                         }
                         SessionShortcuts.CYCLE_MODE -> {
-                            val order = listOf("confirm", "auto_edit", "plan", "full", "auto")
-                            val cur = config.settings.approvalMode.ifBlank { "confirm" }
-                            val idx = order.indexOf(cur).let { if (it < 0) 0 else it }
-                            viewModel.setExecMode(ExecMode.from(order[(idx + 1) % order.size]))
+                            viewModel.setExecMode(permissionMode.nextPermission())
                             true
                         }
                         SessionShortcuts.CYCLE_THOUGHT -> {
                             val options = thoughtOptionsFor(config.reasoning)
                             if (options.isEmpty()) return@onPreviewKeyEvent false
-                            val cur = config.settings.reasoningEffort.ifBlank { "off" }
+                            val cur = config.reasoningEffort
                             val idx = options.indexOfFirst {
                                 it.wireValue.equals(cur, ignoreCase = true) ||
                                     (isThoughtOff(it.wireValue) && isThoughtOff(cur))
@@ -1028,10 +1019,10 @@ fun ChatScreen(
                         .ifBlank { config.primary?.id.orEmpty() },
                     providers = config.providers,
                     onSwitchModel = { pid, mid -> viewModel.requestSwitchModel(pid, mid) },
-                    reasoningEffort = config.settings.reasoningEffort,
+                    reasoningEffort = config.reasoningEffort,
                     reasoning = config.reasoning,
                     onReasoningSelected = { viewModel.setReasoningEffort(it) },
-                    execMode = if (planOverlay) ExecMode.PLAN else config.execMode,
+                    execMode = permissionMode,
                     onExecModeSelected = { viewModel.setExecMode(it) },
                     planOverlayActive = planOverlay,
                     onExitPlanMode = { viewModel.exitPlanMode() },
@@ -1041,7 +1032,10 @@ fun ChatScreen(
                     onRemoveAttachment = { i ->
                         attachments = attachments.filterIndexed { idx, _ -> idx != i }
                     },
-                    onAddAttachment = { imagePicker.launch("image/*") },
+                    onAddAttachment = {
+                        filePickerOwner = currentConversationId
+                        imagePicker.launch("image/*")
+                    },
                     onAddDocument = {
                         filePickerOwner = currentConversationId
                         documentPicker.launch("*/*")
@@ -1068,20 +1062,10 @@ fun ChatScreen(
                     argSuggestions = argSuggestions,
                     onPickArg = { sug ->
                         inputText = Regex("""^[/、／](\S+)\s+\S*$""").replace(inputText) { mr ->
-                            "/${mr.groupValues[1]} ${sug.value}"
+                            "/${mr.groupValues[1]} ${sug.value} "
                         }
                     },
-                    onPickSlash = { spec ->
-                        val raw = spec.name.trim()
-                        val bare = raw.removePrefix("/")
-                        inputText = Regex("""^[/、／]\S*$""").replace(inputText, "").trimEnd()
-                        val skill = skills.firstOrNull { it.name.equals(bare, ignoreCase = true) }
-                        if (skill != null) {
-                            viewModel.addSkillByName(skill.name, skill.path)
-                        } else {
-                            viewModel.addCommandByName(raw)
-                        }
-                    },
+                    onPickSlash = { spec -> inputText = SlashCommands.complete(spec) },
                     conversationSuggestions = conversationSuggestions,
                     onPickConversation = { pick ->
                         inputText = Regex("""(?:^|\s)#[^\s#]*$""").replace(inputText) { mr ->
@@ -1663,6 +1647,8 @@ fun ChatScreen(
                 }
                 StatusCapsule(
                     goal = goal,
+                    onPauseGoal = viewModel::pauseGoal,
+                    onResumeGoal = viewModel::resumeGoal,
                     planSteps = planSteps,
                     workflows = workflowRuns,
                     onOpenWorkflows = { viewModel.openWorkflows() },

@@ -561,7 +561,7 @@
     <string name="str_0558">"Unsaved changes"</string>
     <string name="str_0559">"Content exceeds 100 KB and the agent will truncate it. Shorten it before saving."</string>
     <string name="str_0560">"Enable full access?"</string>
-    <string name="str_0561">"YOLO mode skips permission checks. The agent can change or delete files, run commands, and access the network and apps, which can lead to data loss or exposure. Enable it only when you trust this task, and switch back at any time."</string>
+    <string name="str_0561">"Full Access skips permission checks. The agent can change or delete files, run commands, and access the network and apps, which can lead to data loss or exposure. Enable it only when you trust this task, and switch back at any time."</string>
     <string name="str_0562">"I understand the risks and take responsibility for my data security."</string>
     <string name="str_0563">"Confirm"</string>
     <string name="str_0564">"Run read-only actions directly; ask before file changes and commands"</string>
@@ -1426,4 +1426,15 @@
     <string name="str_attachment_video_format">"This video format is not supported."</string>
     <string name="str_attachment_video_importing">"Still adding the video. Wait a moment before sending."</string>
     <string name="str_attachment_video_expired">"This video attachment is no longer available. Add it again."</string>
+    <string name="str_execution_mode_confirm">"Confirm before changes"</string>
+    <string name="str_execution_mode_confirm_details">"Ask before editing files or running commands"</string>
+    <string name="str_execution_mode_plan_details">"Make a plan and get approval before editing"</string>
+    <string name="str_execution_mode_full_access_details">"Ask for confirmation less often"</string>
+    <string name="str_execution_mode_autonomous">"Autonomous mode"</string>
+    <string name="str_execution_mode_autonomous_details">"Ask when an action is risky"</string>
+    <string name="str_reasoning_extra_high">"Extra high"</string>
+    <string name="str_goal_exit_plan">"Exit Plan mode before starting or resuming a goal."</string>
+    <string name="str_goal_pause_button">"Pause goal"</string>
+    <string name="str_goal_resume_button">"Resume goal"</string>
+    <string name="str_goal_resume_paused_only">"Only a paused goal can be resumed."</string>
 </resources>

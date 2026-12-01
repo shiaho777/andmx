@@ -1,5 +1,10 @@
 package com.andmx.ui2.chat
 
+import kotlin.math.roundToInt
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isAltPressed
 import com.andmx.ui2.settings.tr
 
 import androidx.compose.animation.AnimatedContent
@@ -63,6 +68,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -91,7 +99,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -190,6 +201,9 @@ fun Composer(
         if (modelMenuToken > 0) modelMenuOpen = true
     }
     var inputFocused by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val fieldValue = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
+    SideEffect { if (editing != fieldValue) editing = fieldValue }
     val focusAmount by animateFloatAsState(
         targetValue = if (inputFocused) 1f else 0f,
         animationSpec = motion.fastEffects,
@@ -197,9 +211,34 @@ fun Composer(
     )
     val borderColor = lerp(MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.outline, focusAmount)
     var historyBrowse by remember { mutableStateOf<HistoryBrowseState?>(null) }
-    val suggestionsOpen = slashSuggestions.isNotEmpty() ||
-        mentionSuggestions.isNotEmpty() ||
-        skillSuggestions.isNotEmpty()
+    val suggestions = when {
+        slashSuggestions.isNotEmpty() -> slashSuggestions.map {
+            ComposerSuggestion(it.name, tr(it.desc), Icons.Outlined.Terminal) { onPickSlash(it) }
+        }
+        argSuggestions.isNotEmpty() -> argSuggestions.map {
+            ComposerSuggestion(it.label, it.desc, null) { onPickArg(it) }
+        }
+        conversationSuggestions.isNotEmpty() -> conversationSuggestions.map {
+            ComposerSuggestion("#${it.title}", it.subtitle, Icons.AutoMirrored.Outlined.Chat) { onPickConversation(it) }
+        }
+        skillSuggestions.isNotEmpty() -> skillSuggestions.map {
+            ComposerSuggestion("\$${it.name}", "", Icons.Outlined.Bolt) { onPickSkill(it) }
+        }
+        else -> mentionSuggestions.map {
+            val icon = when (it.kind) {
+                MentionKind.AGENT -> Icons.Outlined.Psychology
+                MentionKind.PLUGIN -> Icons.Outlined.Terminal
+                MentionKind.SESSION -> Icons.AutoMirrored.Outlined.Chat
+                else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+            }
+            val label = if (it.kind == MentionKind.FILE_BROWSER) it.label else "@${it.label.removePrefix("@")}"
+            ComposerSuggestion(label, it.subtitle, icon) { onPickMention(it) }
+        }
+    }
+    var dismissed by remember(value) { mutableStateOf(false) }
+    var selectedIndex by remember(value) { mutableStateOf(0) }
+    val suggestionsOpen = !dismissed && suggestions.isNotEmpty()
+    val selectedSuggestion = selectedIndex.coerceIn(0, suggestions.lastIndex.coerceAtLeast(0))
 
     LaunchedEffect(inputHistory) { historyBrowse = null }
     LaunchedEffect(value) {
@@ -241,28 +280,36 @@ fun Composer(
         }
     }
 
-    // ZCode 快捷键：Shift+Tab 循环切换执行模式
-    fun cycleExecMode() {
-        val next = ExecMode.entries.let { all ->
-            val idx = all.indexOf(execMode)
-            all[(idx + 1) % all.size]
-        }
-        onExecModeSelected(next)
-    }
-
     Column(
         modifier
             .onPreviewKeyEvent { event ->
+                if (!inputFocused) return@onPreviewKeyEvent false
+                if (suggestionsOpen && event.type == KeyEventType.KeyDown && !event.isShiftPressed &&
+                    !event.isCtrlPressed && !event.isAltPressed
+                ) {
+                    when (event.key) {
+                        Key.DirectionUp -> selectedIndex = (selectedSuggestion - 1 + suggestions.size) % suggestions.size
+                        Key.DirectionDown -> selectedIndex = (selectedSuggestion + 1) % suggestions.size
+                        Key.Enter, Key.NumPadEnter, Key.Tab -> {
+                            dismissed = true
+                            suggestions[selectedSuggestion].pick()
+                        }
+                        Key.Escape -> dismissed = true
+                        else -> Unit
+                    }
+                    if (event.key in listOf(Key.DirectionUp, Key.DirectionDown, Key.Enter, Key.NumPadEnter, Key.Tab, Key.Escape)) {
+                        return@onPreviewKeyEvent true
+                    }
+                }
                 when (
                     SessionShortcuts.composerAction(
                         event,
                         isLoading = isLoading,
-                        inputEmpty = value.isBlank(),
                         suggestionsEmpty = !suggestionsOpen,
                     )
                 ) {
                     SessionShortcuts.CYCLE_MODE -> {
-                        cycleExecMode()
+                        onExecModeSelected(execMode.nextPermission())
                         true
                     }
                     SessionShortcuts.STOP -> {
@@ -276,7 +323,10 @@ fun Composer(
                     }
                     SessionShortcuts.NEWLINE -> {
                         historyBrowse = null
-                        onValueChange(value + "\n")
+                        val start = fieldValue.selection.min
+                        val next = value.replaceRange(start, fieldValue.selection.max, "\n")
+                        editing = TextFieldValue(next, TextRange(start + 1))
+                        onValueChange(next)
                         true
                     }
                     else -> {
@@ -318,146 +368,23 @@ fun Composer(
                 }
             },
     ) {
-        AnimatedVisibility(visible = slashSuggestions.isNotEmpty(), enter = motion.riseIn(), exit = motion.riseOut()) {
+        if (suggestionsOpen) {
             SuggestionPanel {
-                slashSuggestions.forEach { spec ->
+                suggestions.forEachIndexed { index, item ->
                     SuggestionRow(
+                        selected = index == selectedSuggestion,
                         leading = {
-                            Text(
-                                spec.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontFamily = FontFamily.Monospace,
-                            )
+                            item.icon?.let {
+                                Icon(it, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
-                        trailing = spec.desc,
-                        onClick = { onPickSlash(spec) },
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(
-            visible = argSuggestions.isNotEmpty() && slashSuggestions.isEmpty(),
-            enter = motion.riseIn(),
-            exit = motion.riseOut(),
-        ) {
-            SuggestionPanel {
-                argSuggestions.forEach { sug ->
-                    SuggestionRow(
-                        leading = {
-                            Text(
-                                sug.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        trailing = item.detail,
+                        onClick = {
+                            dismissed = true
+                            item.pick()
                         },
-                        trailing = sug.desc,
-                        onClick = { onPickArg(sug) },
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(
-            visible = conversationSuggestions.isNotEmpty() && slashSuggestions.isEmpty() && argSuggestions.isEmpty(),
-            enter = motion.riseIn(),
-            exit = motion.riseOut(),
-        ) {
-            SuggestionPanel {
-                conversationSuggestions.forEach { pick ->
-                    SuggestionRow(
-                        leading = {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.Chat,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "#${pick.title}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailing = pick.subtitle,
-                        onClick = { onPickConversation(pick) },
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(
-            visible = mentionSuggestions.isNotEmpty() && slashSuggestions.isEmpty() &&
-                conversationSuggestions.isEmpty() && skillSuggestions.isEmpty(),
-            enter = motion.riseIn(),
-            exit = motion.riseOut(),
-        ) {
-            SuggestionPanel {
-                mentionSuggestions.forEach { m ->
-                    SuggestionRow(
-                        leading = {
-                            Icon(
-                                when (m.kind) {
-                                    MentionKind.AGENT -> Icons.Outlined.Psychology
-                                    MentionKind.SESSION -> Icons.AutoMirrored.Outlined.Chat
-                                    MentionKind.PLUGIN -> Icons.Outlined.Terminal
-                                    MentionKind.FILE -> Icons.AutoMirrored.Outlined.InsertDriveFile
-                                    MentionKind.FILE_BROWSER -> Icons.AutoMirrored.Outlined.InsertDriveFile
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                when (m.kind) {
-                                    MentionKind.AGENT -> "@${m.label}"
-                                    MentionKind.SESSION -> "#${m.label}"
-                                    MentionKind.FILE -> "@${m.label}"
-                                    else -> m.label
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailing = m.subtitle,
-                        onClick = { onPickMention(m) },
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(
-            visible = skillSuggestions.isNotEmpty() && slashSuggestions.isEmpty() && conversationSuggestions.isEmpty(),
-            enter = motion.riseIn(),
-            exit = motion.riseOut(),
-        ) {
-            SuggestionPanel {
-                skillSuggestions.forEach { skill ->
-                    SuggestionRow(
-                        leading = {
-                            Icon(
-                                Icons.Outlined.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "\$${skill.name}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailing = "",
-                        onClick = { onPickSkill(skill) },
                     )
                 }
             }
@@ -528,10 +455,13 @@ fun Composer(
                             )
                         }
                         BasicTextField(
-                            value = value,
+                            value = fieldValue,
                             onValueChange = {
-                                historyBrowse = null
-                                onValueChange(it)
+                                editing = it
+                                if (it.text != value) {
+                                    historyBrowse = null
+                                    onValueChange(it.text)
+                                }
                             },
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -575,7 +505,12 @@ fun Composer(
                     }
                 }
                 val modelActions: @Composable RowScope.() -> Unit = {
-                    ExecModePill(mode = execMode, onSelect = onExecModeSelected)
+                    ExecModePill(
+                        mode = execMode,
+                        planEnabled = planOverlayActive,
+                        onSelect = onExecModeSelected,
+                        onExitPlan = onExitPlanMode,
+                    )
                     if (planOverlayActive) {
                         PlanOverlayChip(onExit = onExitPlanMode)
                     }
@@ -588,13 +523,10 @@ fun Composer(
                         expanded = modelMenuOpen,
                         onExpandedChange = { modelMenuOpen = it },
                         onManageModels = onManageModels,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThoughtPill(
-                        effort = reasoningEffort,
                         reasoning = reasoning,
-                        onSelect = onReasoningSelected,
-                        showLabel = false,
+                        effort = reasoningEffort,
+                        onSelectEffort = onReasoningSelected,
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 val sendActions: @Composable RowScope.() -> Unit = {
@@ -610,7 +542,6 @@ fun Composer(
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val minToolbarWidth = 326.dp +
                         (if (inputHistory.isNotEmpty()) 44.dp else 0.dp) +
-                        (if (reasoning != null) 40.dp else 0.dp) +
                         (if (isLoading && canSend) 44.dp else 0.dp)
                     if (maxWidth >= minToolbarWidth && !planOverlayActive) {
                         Row(
@@ -836,9 +767,12 @@ private fun PlusMenuItem(
 @Composable
 private fun ExecModePill(
     mode: ExecMode,
+    planEnabled: Boolean,
     onSelect: (ExecMode) -> Unit,
+    onExitPlan: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val modeColor = if (mode == ExecMode.YOLO) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
     Box {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -851,14 +785,14 @@ private fun ExecModePill(
             Icon(
                 mode.icon(),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
+                tint = modeColor,
                 modifier = Modifier.size(15.dp),
             )
             Spacer(Modifier.width(4.dp))
             Text(
                 mode.label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.tertiary,
+                color = modeColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 72.dp),
@@ -866,14 +800,19 @@ private fun ExecModePill(
             Icon(
                 Icons.Outlined.KeyboardArrowDown,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
+                tint = modeColor,
                 modifier = Modifier.size(14.dp),
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ExecMode.entries.forEach { option ->
-                val selected = option == mode
+            (listOf(ExecMode.PLAN) + ExecMode.permissionOptions).forEach { option ->
+                if (option == ExecMode.BUILD) HorizontalDivider()
+                val selected = if (option == ExecMode.PLAN) planEnabled else option == mode
                 DropdownMenuItem(
+                    modifier = Modifier.semantics {
+                        if (option == ExecMode.PLAN) toggleableState = ToggleableState(selected)
+                        else this.selected = selected
+                    },
                     text = {
                         Column {
                             Text(option.label, style = MaterialTheme.typography.bodyMedium)
@@ -906,7 +845,7 @@ private fun ExecModePill(
                     },
                     onClick = {
                         expanded = false
-                        onSelect(option)
+                        if (option == ExecMode.PLAN && planEnabled) onExitPlan() else onSelect(option)
                     },
                 )
             }
@@ -955,6 +894,9 @@ private fun ModelPill(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onManageModels: (() -> Unit)?,
+    reasoning: ReasoningConfig?,
+    effort: String,
+    onSelectEffort: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val enabledProviders = providers.filter { it.enabled }
@@ -1167,6 +1109,7 @@ private fun ModelPill(
                                 }
                             }
                         }
+                        ModelEffortControl(reasoning, effort, onSelectEffort)
                         if (onManageModels != null) {
                             HorizontalDivider()
                             DropdownMenuItem(
@@ -1216,71 +1159,23 @@ private class ComposerMenuPosition(
 }
 
 @Composable
-private fun ThoughtPill(
-    effort: String,
-    reasoning: ReasoningConfig?,
-    onSelect: (String) -> Unit,
-    showLabel: Boolean,
-) {
-    val options = remember(reasoning) { thoughtOptionsFor(reasoning) }
+private fun ModelEffortControl(reasoning: ReasoningConfig?, effort: String, onSelect: (String) -> Unit) {
+    val options = thoughtOptionsFor(reasoning)
     if (options.isEmpty()) return
-
-    var expanded by remember { mutableStateOf(false) }
-    val label = thoughtLabel(effort, options)
-
-    Box {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { expanded = true }
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-        ) {
-            Icon(
-                Icons.Outlined.Psychology,
-                contentDescription = "${tr("思考级别")} $label",
-                tint = if (effort.equals("off", true) || effort.isBlank()) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-                modifier = Modifier.size(18.dp),
+    val index = options.indexOfFirst { it.wireValue == effort }.coerceAtLeast(0)
+    HorizontalDivider()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Text("${tr("思考级别")} · ${thoughtLabel(effort, options)}", style = MaterialTheme.typography.labelMedium)
+        if (options.size > 1) {
+            var position by remember(reasoning, effort) { mutableStateOf(index.toFloat()) }
+            androidx.compose.material3.Slider(
+                value = position,
+                onValueChange = { position = it },
+                onValueChangeFinished = { onSelect(options[position.roundToInt()].wireValue) },
+                valueRange = 0f..options.lastIndex.toFloat(),
+                steps = options.size - 2,
+                modifier = Modifier.semantics { contentDescription = tr("思考级别") },
             )
-            if (showLabel) {
-                Spacer(Modifier.width(2.dp))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 52.dp),
-                )
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { opt ->
-                val selected = opt.wireValue.equals(effort, ignoreCase = true) ||
-                    (effort.isBlank() && opt.wireValue == "off")
-                DropdownMenuItem(
-                    text = { Text(opt.label) },
-                    leadingIcon = {
-                        if (selected) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        } else {
-                            Spacer(Modifier.size(16.dp))
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(opt.wireValue)
-                    },
-                )
-            }
         }
     }
 }
@@ -1479,6 +1374,8 @@ private fun MentionChipView(
     }
 }
 
+private data class ComposerSuggestion(val label: String, val detail: String, val icon: ImageVector?, val pick: () -> Unit)
+
 @Composable
 private fun SuggestionPanel(content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
@@ -1501,15 +1398,22 @@ private fun SuggestionPanel(content: @Composable () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SuggestionRow(
+    selected: Boolean,
     leading: @Composable () -> Unit,
     trailing: String,
     onClick: () -> Unit,
 ) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) { if (selected) requester.bringIntoView() }
     Row(
         Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(requester)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .semantics { this.selected = selected }
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -73,6 +73,8 @@ internal fun activeWorkflowRuns(
 @Composable
 fun StatusCapsule(
     goal: ConversationGoal,
+    onPauseGoal: () -> Unit,
+    onResumeGoal: () -> Unit,
     planSteps: List<UpdatePlanTool.PlanStep>,
     workflows: List<WorkflowStore.RunListItem> = emptyList(),
     onOpenWorkflows: () -> Unit = {},
@@ -251,7 +253,7 @@ fun StatusCapsule(
                 if (activeWorkflows.isNotEmpty()) {
                     WorkflowSection(activeWorkflows, onOpenWorkflows)
                 }
-                if (goal.hasGoal) GoalSection(goal)
+                if (goal.hasGoal) GoalSection(goal, onPauseGoal, onResumeGoal)
                 if (hasSteps) ProgressSection(planSteps)
                 if (subAgents.isNotEmpty()) AgentsSection(runningAgents, doneAgents, subAgents)
                 if (gitInfo?.branch?.isNotBlank() == true) GitSection(gitInfo)
@@ -287,12 +289,18 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun GoalSection(goal: ConversationGoal) {
+private fun GoalSection(goal: ConversationGoal, onPause: () -> Unit, onResume: () -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Flag, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.width(6.dp))
             SectionLabel(tr("目标"))
+            Spacer(Modifier.weight(1f))
+            when (goal.status) {
+                GoalStatus.ACTIVE -> androidx.compose.material3.TextButton(onClick = onPause) { Text(tr("暂停目标")) }
+                GoalStatus.PAUSED -> androidx.compose.material3.TextButton(onClick = onResume) { Text(tr("继续目标")) }
+                else -> Text(goal.status.label, style = MaterialTheme.typography.labelSmall)
+            }
         }
         Spacer(Modifier.height(3.dp))
         Text(
