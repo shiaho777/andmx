@@ -336,6 +336,9 @@ fun ChatScreen(
     var showWorkspacePicker by remember { mutableStateOf(false) }
     var showGitActions by remember { mutableStateOf(false) }
     var showConflictResolver by remember { mutableStateOf(false) }
+    var showProjectImport by remember(currentConversationId) { mutableStateOf(false) }
+    var reviewApprovals by remember { mutableStateOf(false) }
+    var showCollaboration by remember { mutableStateOf(false) }
     var showRemoteDialog by remember { mutableStateOf(false) }
     var dirtyFilesCache by remember { mutableStateOf<List<com.andmx.workspace.GitBaseline.ChangedFile>>(emptyList()) }
 
@@ -1639,6 +1642,13 @@ fun ChatScreen(
                     }
                 }
 
+                val otherRequests = pendingApprovals.size - if (pendingApproval == null) 0 else 1
+                if (otherRequests > 0) {
+                    androidx.compose.material3.TextButton(onClick = {
+                        reviewApprovals = true
+                        showCollaboration = true
+                    }) { Text("其他任务有 $otherRequests 项待确认 · 查看审批") }
+                }
                 if (compactNotice?.running == true) {
                     CompactMarkerRow(compactNotice?.text ?: tr("正在压缩上下文"))
                 }
@@ -1835,6 +1845,8 @@ fun ChatScreen(
 
             if (workflowsOpen) {
                 WorkflowsDialog(
+                    onProjectImport = { viewModel.dismissWorkflows(); showProjectImport = true },
+                    onCollaborate = { viewModel.dismissWorkflows(); showCollaboration = true },
                     defs = workflowDefs,
                     runs = workflowRuns,
                     onPickRun = { viewModel.openWorkflowDetail(it) },
@@ -2060,13 +2072,22 @@ fun ChatScreen(
             )
         }
 
+        if (showProjectImport) ProjectImportDialog(currentConversationId) { showProjectImport = false }
+        if (showCollaboration && !showRemoteDialog) {
+            com.andmx.collaboration.CollaborationPanel(viewModel, { showRemoteDialog = true }, {
+                showCollaboration = false
+                reviewApprovals = false
+            }, reviewApprovals)
+        }
+
         if (showRemoteDialog) {
             val remoteProfiles by viewModel.remoteProfiles.collectAsState()
             val activeRemoteId by viewModel.activeRemoteId.collectAsState()
             RemoteWorkspaceDialog(
                 profiles = remoteProfiles,
                 activeRemoteId = activeRemoteId,
-                onSave = { viewModel.saveRemoteProfile(it) },
+                onCollaborate = { showRemoteDialog = false; showCollaboration = true },
+                onTrust = viewModel::trustRemote,
                 onDelete = { viewModel.deleteRemoteProfile(it) },
                 onConnect = { spec, cb -> viewModel.connectRemote(spec, cb) },
                 onListDir = { spec, path, cb -> viewModel.listRemoteDir(spec, path, cb) },

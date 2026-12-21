@@ -6,9 +6,10 @@ import com.andmx.exec.alpine.AlpineProcess
 import com.andmx.exec.alpine.AlpineVm
 import com.andmx.workspace.WorkspaceAccess
 import kotlinx.coroutines.runInterruptible
-import com.andmx.exec.pty.PtyProcess
+import com.andmx.workspace.DeviceSsh
+import com.andmx.workspace.shellWord
 import com.andmx.workspace.ProjectManager
-import com.andmx.workspace.RemoteWorkspaceStore
+import com.andmx.workspace.RemoteWorkspaceSpec
 import com.andmx.workspace.WorkspaceKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -26,11 +27,32 @@ class TerminalSession(
     private val context: Context,
     private val worktree: com.andmx.workspace.LocalWorktree? = null,
     private val alpineNetwork: Boolean? = null,
+    private val remote: RemoteWorkspaceSpec? = if (worktree == null) ProjectManager(context).currentRemoteSpec() else null,
+    restoredId: String? = null,
 ) {
-    val sessionId: String = java.util.UUID.randomUUID().toString()
+    val sessionId: String = restoredId ?: java.util.UUID.randomUUID().toString()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val buffer = TerminalEmulator(rows = 24, cols = 80)
-    private var process: PtyProcess? = null
+    private var buffer = TerminalEmulator(rows = 24, cols = 80)
+    @Volatile private var channel: com.jcraft.jsch.ChannelExec? = null
+    @Volatile private var remoteInput: java.io.OutputStream? = null
+    @Volatile private var attached = restoredId != null
+    @Volatile private var connecting = false
+    @Volatile private var disposed = false
+    private val fingerprint = remote?.let { DeviceSsh.pin(context, it) }
+    private fun matchesWorkspace(): Boolean {
+        val spec = remote ?: return true
+        return fingerprint != null && DeviceSsh.pin(context, spec) == fingerprint &&
+            ProjectManager(context).currentRemoteSpec() == spec
+    }
+    private val key get() = RemotePane.storageKey(remote?.workspaceUri.orEmpty(), fingerprint.orEmpty())
+    private fun rememberTerminal(add: Boolean) {
+        val prefs = context.getSharedPreferences("ssh_terminals", Context.MODE_PRIVATE)
+        synchronized(TerminalSession::class.java) {
+            if (disposed && add) return
+            val ids = prefs.getStringSet(key, emptySet()).orEmpty()
+            prefs.edit().putStringSet(key, if (add) ids + sessionId else ids - sessionId).apply()
+        }
+    }
     @Volatile private var alpineProcess: AlpineProcess? = null
     private var started = false
 
@@ -45,6 +67,9 @@ class TerminalSession(
     data class SessionState(
         val revision: Long = 0,
         val running: Boolean = false,
+        val reconnecting: Boolean = false,
+        val ended: Boolean = false,
+        val snapshot: String = "",
         val exitCode: Int? = null,
         val status: String = "",
         val screenText: String = "",
@@ -58,9 +83,8 @@ class TerminalSession(
         if (started) return
         started = true
         scope.launch(worktree?.context() ?: kotlin.coroutines.EmptyCoroutineContext) {
-            val projectManager = ProjectManager(context)
-            if (worktree == null && projectManager.workspaceKind.value == WorkspaceKind.REMOTE) {
-                startRemoteSsh(projectManager)
+            if (remote != null) {
+                reconnect()
             } else {
                 startAlpine()
             }
@@ -105,99 +129,105 @@ class TerminalSession(
         }
     }
 
-    private suspend fun startRemoteSsh(projectManager: ProjectManager) {
-        emit(status = "准备 SSH 远程终端…")
-        val spec = projectManager.currentRemoteSpec()
-        if (spec == null) {
-            emit(status = "✗ 未找到远程工作区配置")
-            return
-        }
-        val store = RemoteWorkspaceStore(context)
-        if (store.findSshBinary() == null) {
-            emit(status = "✗ 当前环境没有可用的 ssh 客户端")
-            return
-        }
-        val remotePath = spec.remotePath.ifBlank { "~" }
-        val remoteCmd = "cd " + shellQuote(remotePath) + " 2>/dev/null || cd ~; exec " + 36.toChar() + "SHELL -l"
-        val argvList = try {
-            store.buildSshArgv(spec, remoteCmd, batchMode = false).toMutableList()
-        } catch (t: Throwable) {
-            emit(status = "✗ ${t.message}")
-            return
-        }
-        val sshIndex = argvList.indexOfFirst { it == "ssh" || it.endsWith("/ssh") }
-        if (sshIndex >= 0 && "-tt" !in argvList) {
-            argvList.add(sshIndex + 1, "-tt")
-        }
-        val banner = buildString {
-            append(27.toChar())
-            append("[36mSSH ")
-            append(spec.username)
-            append('@')
-            append(spec.host)
-            append(':')
-            append(spec.port)
-            append("  ")
-            append(remotePath)
-            append(27.toChar())
-            append("[0m")
-            append("\r\n")
-        }
-        feed(banner)
-        val p = try {
-            PtyProcess.start(
-                command = argvList.first(),
-                argv = argvList.toTypedArray(),
-                envp = emptyArray(),
-                cwd = context.filesDir.path,
-                rows = rows,
-                cols = cols,
-            )
-        } catch (t: Throwable) {
-            emit(status = "✗ SSH 启动失败: ${t.message}")
-            return
-        }
-        process = p
-        emit(running = true, status = "远程 SSH · pid=${p.pid}")
-        readLoop(p)
-    }
-
-    private fun shellQuote(value: String): String {
-        val q = 39.toChar()
-        return buildString {
-            append(q)
-            value.forEach { ch ->
-                if (ch == q) {
-                    append(q)
-                    append(92.toChar())
-                    append(q)
-                    append(q)
+    @Synchronized fun reconnect() {
+        val spec = remote ?: return
+        if (disposed || connecting || channel != null || _state.value.ended) return
+        connecting = true
+        _state.value = _state.value.copy(reconnecting = true, running = false)
+        scope.launch {
+            emit(running = false, status = "正在连接 ${spec.displayName}")
+            try {
+                check(matchesWorkspace()) { "项目或主机已变更，请返回原项目" }
+                val name = RemotePane.target(sessionId)
+                val path = shellWord(spec.remotePath)
+                val health = com.andmx.workspace.RemoteHealth.inspect(context, spec)
+                val hasTmux = health.tmux
+                check(!attached || hasTmux) { "缺少 tmux，无法重新附着" }
+                check(hasTmux || health.shell) { "主机没有可用的终端" }
+                check(matchesWorkspace()) { "请返回原项目后重连" }
+                if (attached && !restorePane(spec)) return@launch
+                val command = when {
+                    attached -> "exec tmux attach-session -t =$name"
+                    hasTmux -> "cd $path || exit 72; exec tmux new-session -s $name"
+                    else -> "cd $path || exit 72; exec \"\$SHELL\" -l"
+                }
+                val ch = DeviceSsh.open(context, spec, command)
+                channel = ch
+                ch.setPty(true)
+                ch.setPtyType("xterm-256color", cols, rows, 0, 0)
+                val input = InputStreamReader(ch.inputStream, StandardCharsets.UTF_8)
+                val output = ch.outputStream
+                ch.setErrStream(java.io.ByteArrayOutputStream())
+                runInterruptible { ch.connect(15000) }
+                if (hasTmux) {
+                    attached = true
+                    rememberTerminal(true)
+                }
+                val chars = CharArray(4096)
+                if (hasTmux) {
+                    val count = kotlinx.coroutines.withTimeoutOrNull(15000) { runInterruptible { input.read(chars) } }
+                        ?: error("等待远端屏幕超时，可重新附着")
+                    if (count < 0) {
+                        if (restorePane(spec)) error("未能附着，请重新连接")
+                        return@launch
+                    }
+                    synchronized(this@TerminalSession) {
+                        buffer = TerminalEmulator(rows, cols)
+                        feed(String(chars, 0, count))
+                    }
+                }
+                check(!disposed && matchesWorkspace()) { "终端目标已变化" }
+                remoteInput = output
+                _state.value = _state.value.copy(reconnecting = false)
+                emit(running = true, status = spec.displayName + if (hasTmux) " · tmux" else " · SSH 临时终端")
+                while (true) {
+                    val count = runInterruptible { input.read(chars) }
+                    if (count < 0) break
+                    feed(String(chars, 0, count))
+                }
+                remoteInput = null
+                kotlinx.coroutines.withTimeoutOrNull(1000) { while (!ch.isClosed) kotlinx.coroutines.delay(25) }
+                val code = ch.exitStatus
+                if (code < 0) error("SSH 已断开")
+                if (hasTmux) {
+                    if (restorePane(spec)) error("远端会话已分离，可重新附着")
                 } else {
-                    append(ch)
+                    emit(running = false, exitCode = code, status = "终端已退出 ($code)")
+                    _state.value = _state.value.copy(ended = true)
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                emit(running = false, status = com.andmx.data.DiagnosticText.clean(error.message ?: "SSH 连接中断"))
+            } finally {
+                remoteInput = null
+                channel?.disconnect()
+                channel = null
+                synchronized(this@TerminalSession) {
+                    connecting = false
+                    _state.value = _state.value.copy(reconnecting = false, running = false)
                 }
             }
-            append(q)
         }
     }
 
-    private suspend fun readLoop(p: PtyProcess) = withContext(Dispatchers.IO) {
-        val buf = ByteArray(8192)
-        try {
-            while (true) {
-                val n = p.input.read(buf)
-                if (n <= 0) break
-                feed(String(buf, 0, n, StandardCharsets.UTF_8))
-            }
-        } catch (_: Throwable) {
-        }
-        val code = runCatching { p.waitFor() }.getOrDefault(-1)
-        emit(running = false, exitCode = code, status = "会话结束 (exit=$code)")
+    private suspend fun restorePane(spec: RemoteWorkspaceSpec): Boolean {
+        val pane = RemotePane.read(DeviceSsh.exec(context, spec, RemotePane.snapshot(sessionId), timeoutMs = 10000))
+        if (pane.text.isNotBlank()) _state.value = _state.value.copy(snapshot = pane.text)
+        if (!pane.ended) return true
+        rememberTerminal(false)
+        val detail = pane.exit?.let { "退出码 $it" } ?: "主机未提供退出码"
+        emit(running = false, exitCode = pane.exit, status = "远端会话已结束或已移除 · $detail")
+        _state.value = _state.value.copy(ended = true)
+        return false
     }
 
     fun write(text: String) {
-        val output = alpineProcess?.outputStream ?: process?.output ?: return
+        if (remote != null && (!_state.value.running || !matchesWorkspace())) return
+        val output = alpineProcess?.outputStream ?: remoteInput ?: return
         scope.launch {
             runCatching {
+                if (remote != null && (remoteInput !== output || !matchesWorkspace())) return@launch
                 synchronized(output) {
                     output.write(text.toByteArray(StandardCharsets.UTF_8))
                     output.flush()
@@ -206,14 +236,14 @@ class TerminalSession(
         }
     }
 
-    fun resize(rows: Int, cols: Int) {
+    @Synchronized fun resize(rows: Int, cols: Int) {
         this.rows = rows; this.cols = cols
         buffer.resize(rows, cols)
-        process?.resize(rows, cols)
+        channel?.setPtySize(cols, rows, 0, 0)
         alpineProcess?.resize(rows, cols)
     }
 
-    private fun feed(s: String) {
+    @Synchronized private fun feed(s: String) {
         buffer.feed(s)
         _state.value = _state.value.copy(
             revision = buffer.revision,
@@ -223,7 +253,7 @@ class TerminalSession(
         )
     }
 
-    private fun emit(running: Boolean = _state.value.running, exitCode: Int? = _state.value.exitCode, status: String) {
+    @Synchronized private fun emit(running: Boolean = _state.value.running, exitCode: Int? = _state.value.exitCode, status: String) {
         _state.value = _state.value.copy(
             running = running, exitCode = exitCode, status = status,
             revision = buffer.revision, screenText = buffer.render(),
@@ -232,10 +262,12 @@ class TerminalSession(
         )
     }
 
-    fun destroy() {
+    @Synchronized fun destroy(retainRemote: Boolean = false) {
+        disposed = true
         alpineProcess?.destroy()
-        process?.destroy()
-        process = null
+        remoteInput = null
+        channel?.disconnect()
+        if (!retainRemote && remote != null && attached) rememberTerminal(false)
         scope.cancel()
     }
 }

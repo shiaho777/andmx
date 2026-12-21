@@ -120,6 +120,8 @@ class ConversationRepository(context: Context) {
 
     private suspend fun titleKeep(id: Long): String = dao.getConversation(id)?.title ?: "对话"
 
+    suspend fun recentMessages(id: Long, limit: Int) = dao.recentMessages(id, limit).asReversed()
+
     suspend fun messages(conversationId: Long): List<MessageEntity> = dao.messagesFor(conversationId)
 
     suspend fun setMessageFeedback(id: Long, v: Int) = dao.setMessageFeedback(id, v)

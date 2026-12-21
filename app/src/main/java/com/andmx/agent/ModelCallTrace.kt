@@ -1,6 +1,7 @@
 package com.andmx.agent
 
 import android.content.Context
+import com.andmx.data.DiagnosticText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -131,9 +132,17 @@ object ModelCallTrace {
                 val loaded = runCatching {
                     if (file.isFile) codec.decodeFromString<List<Call>>(file.readText()) else emptyList()
                 }.getOrDefault(emptyList())
-                _calls.value = loaded.takeLast(MAX_CALLS)
+                _calls.value = loaded.takeLast(MAX_CALLS).map {
+                    it.copy(inputPreview = DiagnosticText.clean(it.inputPreview), outputPreview = DiagnosticText.clean(it.outputPreview))
+                }
                 seqCounter = loaded.maxOfOrNull { it.seq } ?: 0L
                 persistedVersion = stateVersion
+                if (loaded != _calls.value) {
+                    val migrated = _calls.value
+                    val version = ++stateVersion
+                    val epoch = stateEpoch
+                    ioScope.launch { persist(migrated, version, epoch) }
+                }
             }
         }
 
@@ -158,8 +167,8 @@ object ModelCallTrace {
                 cachedInputTokens = cachedInputTokens,
                 outputTokens = outputTokens,
                 finish = finish,
-                inputPreview = inputPreview.take(PREVIEW_CHARS),
-                outputPreview = outputPreview.take(PREVIEW_CHARS),
+                inputPreview = DiagnosticText.clean(inputPreview.take(PREVIEW_CHARS * 2)).take(PREVIEW_CHARS),
+                outputPreview = DiagnosticText.clean(outputPreview.take(PREVIEW_CHARS * 2)).take(PREVIEW_CHARS),
                 durationMs = durationMs,
             )
             val next = (_calls.value + call).takeLast(MAX_CALLS)

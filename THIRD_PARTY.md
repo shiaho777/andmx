@@ -4,6 +4,8 @@ This inventory records what is known about the signed AndMX release source and b
 
 | Component | Use in AndMX | Terms and source |
 | --- | --- | --- |
+| JSch 2.28.9 | In-app SSH transport and PTY channels | [BSD-style license and included notices](licenses/JSch.txt) · [Source](https://github.com/mwiede/jsch) |
+| Bouncy Castle bcprov-jdk18on 1.86 | SSH algorithm support on Android | [MIT license](licenses/Bouncy-Castle.md) · [Source](https://github.com/bcgit/bc-java) |
 | ZCode | Runtime conventions, interoperability, UI and behavior reference. The imported model rule catalog identifies v3.17.2. | Apache-2.0 at both [v3.17.2](https://github.com/zai-org/ZCode/blob/v3.17.2/LICENSE) and [v3.18.2](https://github.com/zai-org/ZCode/blob/v3.18.2/LICENSE). [License text](licenses/ZCode-Apache-2.0.txt) · [AndMX comparison records](ZCODE_PARITY.md) |
 | whisper.cpp and ggml | Native on-device speech processing. The model is obtained on demand. | MIT. [Vendored license](app/src/main/cpp/whisper.cpp/LICENSE) · [Source revision and file scope](app/src/main/cpp/whisper.cpp/ANDMX_SOURCE.txt) |
 | KaTeX 0.16.11 | Offline formula rendering and associated fonts. | MIT. [License text](licenses/KaTeX-MIT.txt) · [Upstream release](https://github.com/KaTeX/KaTeX/tree/v0.16.11) |

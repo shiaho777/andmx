@@ -52,6 +52,17 @@ class ModelCallTracePersistenceTest {
         ModelCallTrace.codec.decodeFromString(traceFile.readText())
 
     @Test
+    fun oldTraceIsSanitizedOnDiskEvenWithoutNewCalls() = runBlocking {
+        record()
+        store.flush()
+        traceFile.writeText(traceFile.readText().replace("hello", "secret=fixture-value"))
+        store.install(traceFile)
+        store.flush()
+        assertTrue("fixture-value" !in traceFile.readText())
+        assertEquals("world", decode().single().outputPreview)
+    }
+
+    @Test
     fun recordFlushAndReloadKeepsTheRing() = runBlocking {
         repeat(3) { record("m$it") }
         store.flush()

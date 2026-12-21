@@ -91,7 +91,7 @@ class RolloutWriter(
 
     /** Write an event message (task_started, task_completed, token usage). */
     suspend fun writeEventMsg(msg: EventMsg) = withContext(Dispatchers.IO) {
-        mutex.withLock { writeEntry(RolloutEntryBuilder.eventMsg(msg)) }
+        mutex.withLock { writeEntry(RolloutEntryBuilder.eventMsg(msg.copy(errorMessage = msg.errorMessage?.let(com.andmx.data.DiagnosticText::clean)))) }
     }
 
     /** Close the current rollout file. */

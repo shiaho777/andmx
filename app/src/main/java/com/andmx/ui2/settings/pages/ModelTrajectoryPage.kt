@@ -5,7 +5,6 @@ import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -200,18 +199,32 @@ private fun TracePreviewBlock(label: String, content: String) {
         fontWeight = FontWeight.SemiBold,
     )
     Spacer(Modifier.height(4.dp))
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(10.dp),
-    ) {
-        Text(
-            content.ifBlank { tr("（空）") },
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 16.sp),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+    DiagnosticSections(content)
+}
+
+@Composable
+internal fun DiagnosticSections(content: String) {
+    val parts = remember(content) { content.chunked(480) }
+    var active by remember(content) { mutableStateOf<Int?>(null) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) active = null
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    if (parts.isEmpty()) Text(tr("（空）"))
+    parts.forEachIndexed { index, part ->
+        val visible = active == index
+        androidx.compose.material3.TextButton(onClick = { active = if (visible) null else index }) {
+            Text(if (visible) "收起第 ${index + 1} 段" else "查看第 ${index + 1} / ${parts.size} 段")
+        }
+        if (visible) androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(part, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer).padding(10.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 16.sp))
+        }
     }
 }
 

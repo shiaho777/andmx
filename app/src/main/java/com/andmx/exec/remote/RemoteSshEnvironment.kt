@@ -4,12 +4,8 @@ import android.content.Context
 import com.andmx.exec.ExecutionEnvironment
 import com.andmx.exec.ProcessResult
 import com.andmx.exec.ProcessSpec
-import com.andmx.exec.runProcessPumped
+import com.andmx.workspace.DeviceSsh
 import com.andmx.workspace.RemoteWorkspaceSpec
-import com.andmx.workspace.RemoteWorkspaceStore
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
 
 class RemoteSshEnvironment(
     private val context: Context,
@@ -20,42 +16,21 @@ class RemoteSshEnvironment(
     override val id: String = "remote-ssh:${spec.id}"
     override val displayName: String = "SSH ${spec.displayName}"
 
-    private val store = RemoteWorkspaceStore(context)
+    override suspend fun isAvailable(): Boolean = try {
+        com.andmx.workspace.RemoteHealth.inspect(context, spec)
+        true
+    } catch (cancel: kotlinx.coroutines.CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        false
+    }
 
-    override suspend fun isAvailable(): Boolean = store.findSshBinary() != null
-
-    override suspend fun execute(specProc: ProcessSpec): ProcessResult = withContext(Dispatchers.IO) {
-        val started = System.nanoTime()
-        val command = buildRemoteCommand(specProc)
-        var askpassScript: File? = null
-        try {
-            val plan = store.buildSshCommand(spec, command)
-            askpassScript = plan.askpassScript
-            val pumped = runProcessPumped(
-                argv = plan.argv,
-                stdin = specProc.stdin,
-                redirectErrorStream = specProc.redirectErrorStream,
-                timeoutMs = commandTimeoutMs,
-                env = plan.env,
-            )
-            ProcessResult(
-                exitCode = pumped.exitCode,
-                stdout = pumped.stdout,
-                stderr = pumped.stderr,
-                durationMs = (System.nanoTime() - started) / 1_000_000,
-                error = if (pumped.timedOut) "命令超时（${commandTimeoutMs}ms），已终止" else null,
-            )
-        } catch (t: Throwable) {
-            ProcessResult(
-                exitCode = -1,
-                stdout = "",
-                stderr = "",
-                durationMs = (System.nanoTime() - started) / 1_000_000,
-                error = t.message ?: t.javaClass.simpleName,
-            )
-        } finally {
-            askpassScript?.let { runCatching { it.delete() } }
-        }
+    override suspend fun execute(specProc: ProcessSpec): ProcessResult = try {
+        DeviceSsh.exec(context, spec, buildRemoteCommand(specProc), specProc.stdin, commandTimeoutMs, specProc.redirectErrorStream)
+    } catch (cancel: kotlinx.coroutines.CancellationException) {
+        throw cancel
+    } catch (e: Exception) {
+        ProcessResult(-1, "", "", 0, e.message ?: "SSH 执行失败")
     }
 
     companion object {
@@ -64,7 +39,7 @@ class RemoteSshEnvironment(
 
     private fun buildRemoteCommand(specProc: ProcessSpec): String {
         val cwd = (specProc.workingDir ?: remoteCwd).ifBlank { "~" }
-        val quotedCwd = q(cwd)
+        val quotedCwd = if (cwd == "~") "~" else q(cwd)
         val cmd = if (
             specProc.argv.size >= 3 &&
             (specProc.argv[1] == "-c" || specProc.argv[1] == "-lc")
@@ -76,7 +51,7 @@ class RemoteSshEnvironment(
         val envExports = specProc.env.entries.joinToString(" ") { (k, v) ->
             "export ${k.filter { ch -> ch.isLetterOrDigit() || ch == '_' }}=${q(v)};"
         }
-        return "cd $quotedCwd 2>/dev/null || cd ~; $envExports $cmd"
+        return "cd $quotedCwd 2>/dev/null || exit 72; $envExports $cmd"
     }
 
     private fun q(value: String): String = "'" + value.replace("'", "'\\''") + "'"
@@ -136,7 +111,7 @@ class RemoteFsClient(
         val dollar = "$"
         val remoteScript =
             "target=${q(target)}; " +
-                "if [ ! -d \"${dollar}target\" ]; then echo __ERR__; exit 1; fi; " +
+                "if [ ! -d \"${dollar}target\" ] || [ ! -r \"${dollar}target\" ]; then echo __ERR__; exit 1; fi; " +
                 "cd \"${dollar}target\" || exit 1; " +
                 "pwd; echo __SEP__; " +
                 "ls -1A 2>/dev/null | while IFS= read -r name; do " +
@@ -146,10 +121,11 @@ class RemoteFsClient(
                 "echo \"F|${dollar}{sz:-0}|${dollar}name\"; fi; " +
                 "done"
         val res = exec(remoteScript, cwd = null)
-        if (res.stdout.contains("__ERR__")) return emptyList()
+        check(res.ok) { res.error ?: "远程目录无法访问" }
         val lines = res.stdout.lines()
         val sep = lines.indexOf("__SEP__")
-        val base = if (sep > 0) lines[sep - 1].trim() else target
+        check(sep > 0) { "未收到完整目录" }
+        val base = lines[sep - 1].trim()
         val dataLines = if (sep >= 0) lines.drop(sep + 1) else lines
         val entries = mutableListOf<RemoteDirEntry>()
         for (line in dataLines) {
@@ -178,7 +154,7 @@ class RemoteFsClient(
         if (out.startsWith("__ERR__")) {
             return Result.failure(IllegalStateException(out))
         }
-        if (!res.ok && out.isBlank()) {
+        if (!res.ok) {
             return Result.failure(IllegalStateException(res.error ?: "read failed"))
         }
         return Result.success(out)
