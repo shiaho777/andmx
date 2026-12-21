@@ -334,7 +334,7 @@ class WorkspaceIndex private constructor(context: Context) {
             instantGrep = settings.instantGrep,
         )
 
-        val limit = settings.indexFileLimit.coerceAtLeast(1)
+        val limit = com.andmx.android.Workbench.current.fileLimit(settings.indexFileLimit)
         val collected = ArrayList<FileEntry>(minOf(limit, 4096))
         var totalSeen = 0
         val stack = ArrayDeque<File>()

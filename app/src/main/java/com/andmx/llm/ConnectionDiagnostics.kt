@@ -54,12 +54,18 @@ internal fun classifyConnectionFailure(t: Throwable?): ConnectionFailure = when 
     else -> ConnectionFailure.UNKNOWN
 }
 
+internal fun networkRestriction(): String? = when (com.andmx.android.DeviceNetwork.snapshots.value.status) {
+    "offline" -> "设备当前离线"
+    "blocked" -> "Android 已限制此应用联网"
+    else -> null
+}
+
 internal fun connectionFailureText(failure: ConnectionFailure): String = when (failure) {
     ConnectionFailure.AUTH -> "认证失败"
     ConnectionFailure.MODEL_NOT_FOUND -> "模型未找到"
     ConnectionFailure.RATE_LIMIT -> "请求频率限制"
     ConnectionFailure.SERVER -> "服务端错误"
-    ConnectionFailure.NETWORK -> "网络错误"
+    ConnectionFailure.NETWORK -> networkRestriction() ?: "网络错误"
     ConnectionFailure.NO_ENDPOINT -> "未配置 endpoint"
     ConnectionFailure.UNKNOWN -> "测试失败"
 }

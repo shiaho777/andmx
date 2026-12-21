@@ -1,5 +1,7 @@
 package com.andmx
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.andmx.agent.ShellTool
@@ -19,11 +21,77 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import org.andmx.runtime.LinuxRuntime
+import org.junit.Assert.assertThrows
 
 @RunWith(AndroidJUnit4::class)
 class AlpineRuntimeTest {
+    @Test
+    fun updatingBootAssetsPreservesExistingDiskAndRejectsDamagedDisk() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(LinuxRuntime(app).isAvailable)
+        val scratch = Files.createTempDirectory(app.cacheDir.toPath(), "alpine-upgrade-").toFile()
+        val runtime = LinuxRuntime(object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = scratch
+        })
+        try {
+            assertEquals("first-install", runtime.preflight().mode)
+            assertFalse(scratch.walkTopDown().any { it.name == "alpine.ext4" })
+            assertEquals("first-install", runtime.prepare {})
+            val disk = scratch.walkTopDown().single { it.name == "alpine.ext4" }
+            val version = File(disk.parentFile, "boot.version")
+            val offset = 64L * 1024 * 1024
+            RandomAccessFile(disk, "rw").use { it.seek(offset); it.writeUTF("retained project data") }
+            version.writeText("previous")
+            assertEquals("boot-update", runtime.prepare {})
+            RandomAccessFile(disk, "r").use { it.seek(offset); assertEquals("retained project data", it.readUTF()) }
+            assertEquals("cold", runtime.prepare {})
+            val journal = File(disk.parentFile, "upgrade.pending")
+            journal.writeText(version.readText())
+            version.delete()
+            File(disk.parentFile, "initramfs").writeText("truncated")
+            assertEquals("recovery", runtime.preflight().mode)
+            assertTrue(journal.exists())
+            assertEquals("recovery", runtime.prepare {})
+            assertFalse(journal.exists())
+            RandomAccessFile(disk, "r").use { it.seek(offset); assertEquals("retained project data", it.readUTF()) }
+            val system = File(disk.parentFile, "system.version")
+            val original = system.readText()
+            system.writeText("9.0.0")
+            assertThrows(IOException::class.java) { runtime.preflight() }
+            assertThrows(IOException::class.java) { runtime.prepare {} }
+            system.writeText(original)
+            val format = File(disk.parentFile, "disk.version")
+            format.writeText("2")
+            assertThrows(IOException::class.java) { runtime.prepare {} }
+            assertEquals("2", format.readText())
+            format.writeText("1")
+            val kernel = File(disk.parentFile, "vmlinuz")
+            kernel.writeText("corrupt kernel")
+            assertEquals("boot-update", runtime.prepare {})
+            assertTrue(kernel.length() > 1024)
+            RandomAccessFile(disk, "rw").use { it.seek(1080); it.writeShort(0) }
+            assertThrows(IOException::class.java) { runtime.prepare {} }
+            disk.writeText("incomplete disk")
+            assertThrows(IOException::class.java) { runtime.prepare {} }
+            assertEquals("incomplete disk", disk.readText())
+        } finally {
+            scratch.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun offlineCheckCompletes() {
+        val vm = AlpineVm.get(InstrumentationRegistry.getInstrumentation().targetContext)
+        assumeTrue(vm.isAvailable)
+        assertTrue(vm.checkOffline().contains("成功"))
+    }
+
     @Test
     fun embeddedAlpineStartsOfflineAndSharesTheProjectWithShellAndTerminal() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -55,6 +123,10 @@ class AlpineRuntimeTest {
                 assertEquals(process.errorStream.bufferedReader().readText(), 0, process.exitValue())
                 assertEquals("android", process.inputStream.bufferedReader().readText())
             }
+            val bootTiming = com.andmx.exec.alpine.AlpineStartup.lastBoot.orEmpty()
+            for (stage in listOf("prepareMs=", "spawnMs=", "readyMs=", "dispatchMs=", "commandMs=")) {
+                assertTrue(bootTiming, stage in bootTiming)
+            }
             assertEquals("alpine", access.readText("from-alpine.txt"))
             assertEquals("alpine", File(workspace, "from-alpine.txt").readText())
             assertTrue(access.readText("/etc/alpine-release").startsWith("3.24."))
@@ -66,6 +138,7 @@ class AlpineRuntimeTest {
             val result = ShellTool(context).execute(buildJsonObject { put("command", "printf 'agent'; exit 7") })
             assertTrue(result.isError)
             assertTrue(result.output, result.output.contains("agent\n[exit=7]"))
+            assertTrue(com.andmx.exec.alpine.AlpineStartup.lastReuse.orEmpty().startsWith("reuse "))
 
             val terminal = vm.start(
                 ProcessSpec(listOf("/bin/sh", "-i"), workingDir = access.guestCwd()),
@@ -89,6 +162,54 @@ class AlpineRuntimeTest {
         } finally {
             projects.clearProject()
             workspace.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun runningGuestRefreshesDnsAfterWifiHandoff() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("alpineNetworkHandoff") == "true")
+        val context = instrumentation.targetContext
+        val vm = AlpineVm.get(context)
+        assumeTrue(vm.isAvailable)
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val original = manager.activeNetwork
+        require(manager.getNetworkCapabilities(original)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true)
+        val workspace = Files.createTempDirectory(context.cacheDir.toPath(), "alpine-network-").toFile()
+        fun command(script: String): String = vm.start(
+            ProcessSpec(listOf("/bin/sh", "-c", script), redirectErrorStream = true), workspace, network = true,
+        ).use { process ->
+            process.outputStream.close()
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+            val output = process.inputStream.bufferedReader().readText().trim()
+            assertEquals(output, 0, process.exitValue())
+            output
+        }
+        fun wifi(enable: Boolean) {
+            val action = if (enable) "enable" else "disable"
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                instrumentation.uiAutomation.executeShellCommand("svc wifi $action")
+            ).use { it.readBytes() }
+        }
+        try {
+            val boot = command("cat /proc/sys/kernel/random/boot_id")
+            command("echo '127.0.0.1 andmx-test.local' >> /etc/hosts; echo '# before handoff' > /etc/resolv.conf")
+            wifi(false)
+            val deadline = android.os.SystemClock.elapsedRealtime() + 30_000
+            while (true) {
+                val route = com.andmx.android.DeviceNetwork.snapshots.value.route
+                if (route?.network != null && route.network != original) {
+                    val expected = route.servers.ifEmpty { listOf("192.168.76.3") }.first()
+                    if (command("cat /etc/resolv.conf").lineSequence().any { it == "nameserver $expected" }) break
+                }
+                assertTrue("No default-network handoff with refreshed guest DNS", android.os.SystemClock.elapsedRealtime() < deadline)
+                Thread.sleep(200)
+            }
+            assertEquals(boot, command("cat /proc/sys/kernel/random/boot_id"))
+            assertEquals("127.0.0.1 andmx-test.local", command("grep -F andmx-test.local /etc/hosts"))
+        } finally {
+            wifi(true)
+            try { command("sed -i '/ andmx-test.local$/d' /etc/hosts") } finally { workspace.deleteRecursively() }
         }
     }
 
