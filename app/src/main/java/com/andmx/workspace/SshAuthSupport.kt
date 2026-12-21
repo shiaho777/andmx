@@ -63,7 +63,7 @@ internal object SshAuthSupport {
     ): SshCommandPlan {
         val argv = mutableListOf(
             "-p", spec.port.toString(),
-            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "StrictHostKeyChecking=yes",
             "-o", "ConnectTimeout=15",
             "-o", "ConnectionAttempts=1",
             "-o", "ServerAliveInterval=15",

@@ -1,0 +1,315 @@
+package com.andmx.collaboration
+
+import android.net.ConnectivityManager
+import android.net.Network
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.andmx.ui2.chat.ChatViewModel
+import com.andmx.workspace.DeviceSsh
+import com.andmx.workspace.ProjectManager
+import com.andmx.workspace.RemoteWorkspaceSpec
+import kotlinx.coroutines.*
+import com.andmx.data.sourceExcerpt
+
+internal val phases = mapOf(
+    "draft" to "待分配", "connecting" to "准备会话", "ready" to "待发送", "configuring" to "更新模型",
+    "running" to "执行中", "done" to "待审阅", "failed" to "失败", "stopped" to "已停止", "interrupted" to "任务中断",
+)
+
+@Composable
+internal fun Strip(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+}
+
+@Composable
+internal fun Detail(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Monitor(board: AgentBoard) {
+    val owner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val manager = context.getSystemService(ConnectivityManager::class.java)
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    launch(Dispatchers.Main) { board.refreshAll() }
+                }
+            }
+            manager?.registerDefaultNetworkCallback(callback)
+            try {
+                while (isActive) {
+                    board.refreshAll()
+                    delay(if (board.warnings.value.isEmpty()) 1100L else 4000L)
+                }
+            } finally {
+                manager?.unregisterNetworkCallback(callback)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss: () -> Unit, reviewApprovals: Boolean = false) {
+    val context = LocalContext.current
+    val board = remember { AgentBoard.get(context) }
+    val tasks by board.tasks.collectAsState()
+    val ready by board.ready.collectAsState()
+    val warnings by board.warnings.collectAsState()
+    val busy by board.busy.collectAsState()
+    val approvals by vm.pendingApprovals.collectAsState()
+    val profiles by vm.remoteProfiles.collectAsState()
+    val current by vm.currentConversationId.collectAsState()
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(if (reviewApprovals) 1 else 0) }
+    val dao = remember { com.andmx.data.AndmxDatabase.get(context).dao() }
+    val ids = approvals.keys.toList()
+    val parents by remember(ids) { dao.observeParents(ids) }.collectAsState(emptyList())
+    val owners = parents.associate { it.childConversationId to it.parentConversationId }
+    val projects by produceState(emptyMap<Long, String>(), ids) {
+        value = ids.associateWith { dao.getConversation(it)?.project.orEmpty() }
+    }
+    fun localProject(id: Long) = "本机 · " + projects[id].orEmpty().ifBlank { "默认项目" }
+    fun externalProject(target: AgentTarget) = "${target.location} · ${target.project}"
+    val options = (ids.map { localProject(it) } + tasks.filter { it.snapshot.approvals.isNotEmpty() }
+        .map { externalProject(it.target) }).distinct()
+    var selected by remember { mutableStateOf("") }
+    val active = selected.takeIf { it in options }.orEmpty()
+    val pending = approvals.values.filter { active.isEmpty() || active == localProject(it.conversationId) }
+        .sortedWith(compareBy({ owners[it.conversationId] ?: it.conversationId }, { it.createdAt }))
+    var draft by remember { mutableStateOf("") }
+    var comparing by remember { mutableStateOf("") }
+    var remove by remember { mutableStateOf("") }
+    val count = approvals.size + tasks.sumOf { it.snapshot.approvals.size }
+    val open: (Long) -> Unit = { id -> dismiss(); vm.switchToConversation(id) }
+    Monitor(board)
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("跨设备协作", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp))
+                    TextButton(onClick = dismiss) { Text("关闭") }
+                }
+                Strip {
+                    listOf("任务 ${tasks.size}", "待审批 $count", "新建分工").forEachIndexed { i, name ->
+                        FilterChip(tab == i, { tab = i }, { Text(name) })
+                    }
+                    TextButton(onClick = onRemote) { Text("SSH 主机") }
+                }
+                warnings[""]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (tab == 1 && options.isNotEmpty()) Strip {
+                    FilterChip(active.isEmpty(), { selected = "" }, { Text("全部项目") })
+                    options.forEach { label ->
+                        FilterChip(active == label, { selected = label }, { Text(label) })
+                    }
+                }
+                if (!ready && tab != 1) return@Column
+                when (tab) {
+                    2 -> NewGroup(board, profiles, draft, { draft = it }, {
+                        val before = draft
+                        scope.launch {
+                            val recent = dao.recentMessages(current, 12).asReversed()
+                                .filter { it.role in setOf("user", "assistant", "tool") }.takeLast(6)
+                            if (vm.currentConversationId.value == current && draft == before) {
+                                draft = recent.joinToString("\n\n") { it.sourceExcerpt(4000) }
+                            }
+                        }
+                    }) { draft = ""; tab = 0 }
+                    else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+                        if (tab == 1) {
+                            if (count == 0) item { Detail("暂无待审批请求。") }
+                            items(pending, key = { it.id }) { req ->
+                                OutlinedCard(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("本机任务 #${req.conversationId} · ${req.toolName}", style = MaterialTheme.typography.titleMedium)
+                                        Detail(localProject(req.conversationId))
+                                        Detail("${req.modeLabel} · ${req.risk} · ${req.summary}")
+                                        if (req.reason.isNotBlank()) Detail(req.reason)
+                                        owners[req.conversationId]?.let { parent ->
+                                            TextButton(onClick = { open(parent) }) { Text("查看主任务 #$parent") }
+                                        }
+                                        TextButton(onClick = {
+                                            if (vm.pendingApprovals.value[req.conversationId]?.id == req.id) open(req.conversationId)
+                                        }) { Text("查看上下文并处理") }
+                                    }
+                                }
+                            }
+                        }
+                        if (tab == 0 && tasks.isEmpty()) item {
+                            Text("分配给本机或已连接的电脑", style = MaterialTheme.typography.titleMedium)
+                            Detail("可安排一人执行、一人复核，或在独立的 Git 工作树中并行评审。每次发送前都能核对内容和目标。")
+                            FilledTonalButton(onClick = { tab = 2 }) { Text("创建第一组任务") }
+                        }
+                        tasks.groupBy { it.group }.forEach { (group, members) ->
+                            if (tab == 0) item(key = group) {
+                                Strip {
+                                    Text("${if (members.size == 1) "单项任务" else if (members.last().after.isEmpty()) "独立评审" else "执行与复核"} · ${group.take(6)}",
+                                        style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
+                                    if (members.count { it.snapshot.text.isNotEmpty() } > 1) {
+                                        TextButton(onClick = { comparing = group }) { Text("比较成果") }
+                                    }
+                                    if (members.all { !it.started || it.snapshot.finished }) {
+                                        TextButton(onClick = { remove = group }) { Text("移除") }
+                                    }
+                                }
+                            }
+                            items(members.filter { tab == 0 || (it.snapshot.approvals.isNotEmpty() && (active.isEmpty() || active == externalProject(it.target))) }, key = { it.id }) { task ->
+                                TaskCard(task, members, board, warnings[task.id], task.id in busy, open, { text ->
+                                    draft = text
+                                    tab = 2
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (remove.isNotBlank()) AlertDialog(
+            onDismissRequest = { remove = "" }, title = { Text("移除本机看板记录？") },
+            text = { Text("保留会话、远端记录和工作树。") },
+            confirmButton = { TextButton(onClick = { board.removeGroup(remove); remove = "" }) { Text("移除") } },
+            dismissButton = { TextButton(onClick = { remove = "" }) { Text("取消") } },
+        )
+        if (comparing.isNotBlank()) AlertDialog(
+            onDismissRequest = { comparing = "" }, title = { Text("比较成果") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    tasks.filter { it.group == comparing }.forEach {
+                        Text(it.target.label, style = MaterialTheme.typography.titleMedium)
+                        SelectionContainer { Text(it.snapshot.text) }
+                        TextButton(enabled = it.snapshot.phase == "done" && it.question.isBlank(),
+                            onClick = { board.accept(it) }) { Text(if (it.accepted) "已采纳 · 撤销" else "采纳此结果") }
+                        HorizontalDivider()
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { comparing = "" }) { Text("返回") } },
+        )
+    }
+}
+
+@Composable
+private fun NewGroup(
+    board: AgentBoard, profiles: List<RemoteWorkspaceSpec>, draft: String, edit: (String) -> Unit,
+    handoff: () -> Unit, created: () -> Unit,
+) {
+    var mode by remember { mutableIntStateOf(0) }
+    var first by remember { mutableStateOf<AgentTarget?>(null) }
+    var second by remember { mutableStateOf<AgentTarget?>(null) }
+    var isolate by remember { mutableStateOf(false) }
+    var issue by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Strip {
+            listOf("单项任务", "执行 → 复核", "独立评审").forEachIndexed { index, label ->
+                FilterChip(mode == index, { mode = index }, { Text(label) })
+            }
+        }
+        Detail(when (mode) {
+            1 -> "第一项完成后解锁复核。可编辑要交给下一台设备的内容。"
+            2 -> "两份相同提问，独立查看各自的结果。两端都将从各自仓库的 HEAD 创建工作树。"
+            else -> "本机使用当前模型。远端使用对应主机已安装并已登录的 ACP 程序。"
+        })
+        TargetPicker(if (mode == 2) "评审 A" else "执行人", profiles, board, first) { first = it }
+        if (mode != 0) TargetPicker(if (mode == 2) "评审 B" else "复核人", profiles, board, second) { second = it }
+        if (mode != 2) FilterChip(isolate, { isolate = !isolate }, { Text("从 Git HEAD 创建隔离工作树") })
+        OutlinedTextField(draft, edit, label = { Text("任务与交接材料") }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 12)
+        TextButton(onClick = handoff) { Text("填入近期要求、建议和工具结果（可编辑）") }
+        Detail("仅保存到本机看板。发送前请检查私密内容。不同主机之间不会自动同步源码、文件或密钥。")
+        if (issue.isNotEmpty()) Text(issue, color = MaterialTheme.colorScheme.error)
+        Button(enabled = first != null && (mode == 0 || second != null) && draft.isNotBlank(), onClick = {
+            runCatching { assignments(first!!, second.takeIf { mode != 0 }, draft.trim(), mode == 2, isolate) }
+                .onSuccess { board.add(it); created() }
+                .onFailure { issue = it.message ?: "无法创建" }
+        }) { Text("保存到看板") }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+private fun TargetPicker(
+    label: String, profiles: List<RemoteWorkspaceSpec>, board: AgentBoard, selected: AgentTarget?, choose: (AgentTarget?) -> Unit,
+) {
+    val context = LocalContext.current
+    val manager = remember { ProjectManager(context) }
+    var profile by remember { mutableStateOf<RemoteWorkspaceSpec?>(null) }
+    var custom by remember { mutableStateOf("") }
+    var scan by remember { mutableIntStateOf(0) }
+    var info by remember { mutableStateOf<HostFeatures?>(null) }
+    var status by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    val spec = profile
+    val pin = spec?.let { DeviceSsh.pin(context, it) }.orEmpty()
+    LaunchedEffect(spec, scan) {
+        if (spec == null || scan == 0) return@LaunchedEffect
+        checking = true
+        info = null
+        status = "正在探测…"
+        try {
+            val features = board.probe(AgentTarget.from(spec, pin, custom.trim()))
+            ensureActive()
+            info = features
+            status = listOf(if (features.files) "文件可读" else "不可读", if (features.writable) "可写" else "只读",
+                if (features.git) "Git" else "无 Git HEAD", if (features.terminal) "tmux" else "普通终端",
+                if (features.available.isEmpty()) "未找到 ACP" else "ACP 可用").joinToString(" · ")
+        } catch (e: Exception) {
+            ensureActive()
+            status = e.message.orEmpty()
+        } finally {
+            if (isActive) checking = false
+        }
+    }
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            Strip {
+                FilterChip(selected?.local == true, {
+                    profile = null
+                    choose(AgentTarget(location = "本机", project = manager.hostPath.value ?: manager.guestMountPath, backend = "AndMX"))
+                }, { Text("本机 AndMX") }, enabled = !manager.isRemote)
+                profiles.forEach { item ->
+                    FilterChip(item.id == spec?.id, {
+                        choose(null)
+                        profile = item
+                        custom = ""
+                        info = null
+                        checking = false
+                        scan = 0
+                        status = ""
+                    }, { Text(item.displayName) })
+                }
+            }
+            if (profiles.isEmpty()) Detail("通过「SSH 主机」添加电脑或服务器。")
+            if (manager.isRemote) Detail("如需本机执行，请先打开本机项目。")
+            if (spec != null) {
+                Detail("${spec.sshTarget}:${spec.port} · ${spec.remotePath}")
+                if (pin.isBlank()) Detail("请先到 SSH 主机核对指纹。")
+                else {
+                    OutlinedTextField(custom, { custom = it }, label = { Text("可选 · 其他程序名，如 team-acp") }, singleLine = true)
+                    TextButton(enabled = !checking, onClick = { choose(null); scan++ }) { Text("检查主机与可用 Agent") }
+                    Detail(status)
+                    Strip {
+                        info?.available?.forEach { name ->
+                            FilterChip(selected?.backend == name, { choose(AgentTarget.from(spec, pin, name)) }, { Text(name) })
+                        }
+                    }
+                }
+            } else selected?.let { Detail(it.project) }
+        }
+    }
+}

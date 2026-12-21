@@ -110,8 +110,14 @@ interface AndmxDao {
     @Insert
     suspend fun insertMessage(m: MessageEntity): Long
 
+    @Query("SELECT * FROM thread_spawn_edges WHERE childConversationId IN (:ids)")
+    fun observeParents(ids: List<Long>): Flow<List<ThreadSpawnEdgeEntity>>
+
     @Query("UPDATE messages SET feedback = :v WHERE id = :id")
     suspend fun setMessageFeedback(id: Long, v: Int)
+
+    @Query("SELECT * FROM messages WHERE conversationId = :id ORDER BY id DESC LIMIT :limit")
+    suspend fun recentMessages(id: Long, limit: Int): List<MessageEntity>
 
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY id ASC")
     suspend fun messagesFor(conversationId: Long): List<MessageEntity>

@@ -947,6 +947,10 @@ class ChatViewModel @Inject constructor(
 
     fun remoteProfilesSnapshot(): List<com.andmx.workspace.RemoteWorkspaceSpec> = remoteStore.profiles.value
 
+    fun trustRemote(spec: com.andmx.workspace.RemoteWorkspaceSpec, proof: com.andmx.workspace.HostProof) {
+        remoteStore.trust(spec, proof)
+    }
+
     fun saveRemoteProfile(spec: com.andmx.workspace.RemoteWorkspaceSpec) {
         remoteStore.upsert(spec)
     }

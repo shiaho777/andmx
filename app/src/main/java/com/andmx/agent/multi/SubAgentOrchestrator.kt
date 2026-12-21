@@ -154,6 +154,7 @@ class SubAgentOrchestrator(
         val result: String = "",
         val history: MutableList<com.andmx.llm.ApiMessage> = mutableListOf(),
         val createdAt: Long = System.currentTimeMillis(),
+        val acceptsQuestions: Boolean = false,
         val background: Boolean = false,
         val agentType: String = "",
         val outputFile: String = "",
@@ -165,7 +166,8 @@ class SubAgentOrchestrator(
     private val semaphore = Semaphore(maxConcurrentThreads)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeAgents = mutableMapOf<String, AgentStateInfo>()
-    private val agentJobs = mutableMapOf<String, Job>()
+    private val agentJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+    private val mailbox = AgentMailbox()
     private val agentLock = ReentrantLock()
 
     data class AgentSnapshot(
@@ -213,7 +215,7 @@ class SubAgentOrchestrator(
     data class SpawnSpec(
         val task: String,
         val systemHint: String = "",
-        val agentId: String = "subagent-${System.currentTimeMillis()}",
+        val agentId: String = "subagent-${UUID.randomUUID()}",
         val agentName: String = "",
         val agentDescription: String = "",
         val agentSystem: String = "",
@@ -229,7 +231,7 @@ class SubAgentOrchestrator(
         val outputFile: String = "",
     )
 
-    suspend fun spawn(task: String, systemHint: String = "", agentId: String = "subagent-${System.currentTimeMillis()}"): String {
+    suspend fun spawn(task: String, systemHint: String = "", agentId: String = "subagent-${UUID.randomUUID()}"): String {
         return spawn(SpawnSpec(task = task, systemHint = systemHint, agentId = agentId))
     }
 
@@ -279,7 +281,7 @@ class SubAgentOrchestrator(
             background = spec.background,
             injectAgentsMd = spec.injectAgentsMd,
         )
-        val baseTools = toolsFactory()
+        val baseTools = toolsFactory() + PeerMessageTool(agentId, this, mailbox)
         val filtered = SubagentCatalog.filterTools(baseTools, agentDef) +
             RespondToCoordinatorTool(agentId, coordinatorMessageSink)
         val tools = if (toolSearch != null && filtered.none { it.name == com.andmx.agent.ToolSearchRegistry.TOOL_SEARCH_NAME }) {
@@ -314,6 +316,7 @@ class SubAgentOrchestrator(
         agentLock.withLock {
             activeAgents[agentId] = AgentStateInfo(
                 engine, spec.task, AgentState.RUNNING,
+                acceptsQuestions = tools.any { it.name == "agent_message" },
                 background = spec.background, agentType = spec.agentName,
                 outputFile = outputFile,
             )
@@ -346,7 +349,7 @@ class SubAgentOrchestrator(
             val finalResult = result.toString()
             val background = agentLock.withLock {
                 val info = activeAgents[agentId]
-                if (info != null) activeAgents[agentId] = info.copy(state = AgentState.COMPLETED, result = finalResult)
+                if (info != null && info.state != AgentState.CLOSED) activeAgents[agentId] = info.copy(state = AgentState.COMPLETED, result = finalResult)
                 info?.background ?: spec.background
             }
             emitTerminated(agentId, "completed", finalResult, background, spec.agentName, spec.task, startedAt, toolUseCount)
@@ -355,7 +358,7 @@ class SubAgentOrchestrator(
             _events.tryEmit(SubAgentEvent.Failed(agentId, t.message ?: "未知错误"))
             agentLock.withLock {
                 activeAgents[agentId]?.let { info ->
-                    activeAgents[agentId] = info.copy(state = AgentState.FAILED, result = "失败: ${t.message}")
+                    if (info.state != AgentState.CLOSED) activeAgents[agentId] = info.copy(state = AgentState.FAILED, result = "失败: ${t.message}")
                 }
             }
             val background = agentLock.withLock { activeAgents[agentId]?.background ?: spec.background }
@@ -363,7 +366,8 @@ class SubAgentOrchestrator(
             if (t is kotlinx.coroutines.CancellationException) throw t
             "子代理失败: ${t.message}"
         } finally {
-            agentJobs.remove(agentId)
+            mailbox.cancel(agentId)
+            agentJobs.remove(agentId, currentCoroutineContext()[Job])
             if (acquired) semaphore.release()
         }
     }
@@ -413,19 +417,24 @@ class SubAgentOrchestrator(
      * Mirrors Codex's resumeAgent.
      */
     suspend fun resume(agentId: String, input: String): String {
+        val job = currentCoroutineContext()[Job] ?: Job()
         val info = agentLock.withLock {
             val i = activeAgents[agentId]
-            if (i != null && i.state != AgentState.CLOSED) {
+            val reserved = i?.state == AgentState.WAITING && agentJobs[agentId] === job
+            if (i != null && (reserved || i.state in setOf(AgentState.COMPLETED, AgentState.FAILED))) {
+                agentJobs[agentId] = job
                 activeAgents[agentId] = i.copy(state = AgentState.RUNNING)
                 i
             } else null
-        } ?: return "子代理 $agentId 不存在或已关闭"
+        } ?: return "子代理 $agentId 不存在、正在运行或已关闭"
 
         _events.tryEmit(SubAgentEvent.Resumed(agentId, input))
 
         var toolUseCount = 0
+        var acquired = false
         return try {
             semaphore.acquire()
+            acquired = true
             val result = StringBuilder()
             info.engine.runTurn(settings, turnProvider(), input).collect { event ->
                 when (event) {
@@ -447,16 +456,24 @@ class SubAgentOrchestrator(
             val finalResult = result.toString()
             agentLock.withLock {
                 activeAgents[agentId]?.let { i ->
-                    activeAgents[agentId] = i.copy(state = AgentState.COMPLETED, result = finalResult)
+                    if (i.state != AgentState.CLOSED) activeAgents[agentId] = i.copy(state = AgentState.COMPLETED, result = finalResult)
                 }
             }
             emitTerminated(agentId, "completed", finalResult, info.background, info.agentType, info.task, info.createdAt, toolUseCount)
             finalResult
         } catch (t: Throwable) {
             emitTerminated(agentId, "failed", "失败: ${t.message}", info.background, info.agentType, info.task, info.createdAt, toolUseCount)
+            agentLock.withLock {
+                activeAgents[agentId]?.takeIf { it.state == AgentState.RUNNING }?.let {
+                    activeAgents[agentId] = it.copy(state = AgentState.FAILED)
+                }
+            }
+            if (t is kotlinx.coroutines.CancellationException) throw t
             "子代理恢复失败: ${t.message}"
         } finally {
-            semaphore.release()
+            mailbox.cancel(agentId)
+            agentJobs.remove(agentId, currentCoroutineContext()[Job])
+            if (acquired) semaphore.release()
         }
     }
 
@@ -467,21 +484,15 @@ class SubAgentOrchestrator(
      * running, or closed agents.
      */
     fun resumeAsync(agentId: String, input: String): Boolean {
-        val accepted = agentLock.withLock {
-            val info = activeAgents[agentId] ?: return@withLock false
-            if (info.state == AgentState.RUNNING || info.state == AgentState.CLOSED) return@withLock false
-            activeAgents[agentId] = info.copy(background = true)
-            true
-        }
-        if (!accepted) return false
-        val job = scope.launch(com.andmx.workspace.LocalWorktree.inherit()) {
-            try {
+        val job = agentLock.withLock {
+            val info = activeAgents[agentId] ?: return false
+            if (info.state !in setOf(AgentState.COMPLETED, AgentState.FAILED)) return false
+            activeAgents[agentId] = info.copy(state = AgentState.WAITING, background = true)
+            scope.launch(com.andmx.workspace.LocalWorktree.inherit(), start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 resume(agentId, input)
-            } finally {
-                agentJobs.remove(agentId)
-            }
+            }.also { agentJobs[agentId] = it }
         }
-        agentJobs[agentId] = job
+        job.start()
         return true
     }
 
@@ -507,6 +518,7 @@ class SubAgentOrchestrator(
      * Mirrors Codex's closeAgent.
      */
     fun close(agentId: String): Boolean {
+        mailbox.cancel(agentId)
         agentJobs.remove(agentId)?.cancel()
         val closed = agentLock.withLock {
             val info = activeAgents[agentId] ?: return@withLock false
@@ -519,6 +531,7 @@ class SubAgentOrchestrator(
     }
 
     fun cancelAll(reason: String = "已停止") {
+        mailbox.cancel()
         agentJobs.values.forEach { it.cancel() }
         agentJobs.clear()
         val closedIds = agentLock.withLock {
@@ -542,11 +555,11 @@ class SubAgentOrchestrator(
      * Spawn multiple sub-agents in parallel (fanout).
      * Returns all results in order.
      */
-    suspend fun fanout(tasks: List<Pair<String, String>>): List<String> {
+    suspend fun fanout(tasks: List<Pair<String, String>>): List<String> = kotlinx.coroutines.coroutineScope {
         val deferred = tasks.map { (task, hint) ->
-            scope.async(com.andmx.workspace.LocalWorktree.inherit()) { spawn(task, hint) }
+            async(com.andmx.workspace.LocalWorktree.inherit()) { spawn(task, hint) }
         }
-        return deferred.awaitAll()
+        deferred.awaitAll()
     }
 
     /**
@@ -558,17 +571,26 @@ class SubAgentOrchestrator(
     }
 
     fun spawnAsync(spec: SpawnSpec): String {
-        val agentId = spec.agentId.ifBlank { "subagent-${System.currentTimeMillis()}" }
+        val agentId = spec.agentId.ifBlank { "subagent-${UUID.randomUUID()}" }
         val fixed = if (spec.agentId == agentId) spec else spec.copy(agentId = agentId)
-        val job = scope.launch(com.andmx.workspace.LocalWorktree.inherit()) {
-            try {
-                spawn(fixed)
-            } finally {
-                agentJobs.remove(agentId)
-            }
+        val job = scope.launch(com.andmx.workspace.LocalWorktree.inherit(), start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            spawn(fixed)
         }
-        agentJobs[agentId] = job
+        if (agentJobs.putIfAbsent(agentId, job) != null) {
+            job.cancel()
+            return agentId
+        }
+        job.invokeOnCompletion { agentJobs.remove(agentId, job) }
+        job.start()
         return agentId
+    }
+
+    internal fun deliverPeer(agentId: String, text: String, question: Boolean): Boolean = agentLock.withLock {
+        val info = activeAgents[agentId] ?: return@withLock false
+        if (info.state == AgentState.CLOSED || !info.acceptsQuestions) return@withLock false
+        if (question) return@withLock info.state == AgentState.RUNNING && info.engine.steerActiveTurn(text)
+        info.engine.injectUserMessage(text)
+        true
     }
 
     fun queueAgentMessage(agentId: String, message: String): Boolean {

@@ -65,6 +65,7 @@ data class RemoteConnectResult(
     val logs: List<String> = emptyList(),
     val spec: RemoteWorkspaceSpec? = null,
     val homePath: String = "",
+    val proof: HostProof? = null,
 )
 
 class RemoteWorkspaceStore(context: Context) {
@@ -90,6 +91,7 @@ class RemoteWorkspaceStore(context: Context) {
     }
 
     fun delete(id: String) {
+        DeviceSsh.close(id)
         val next = _profiles.value.filter { it.id != id }
         save(next)
         if (_activeRemoteId.value == id) clearActive()
@@ -110,63 +112,7 @@ class RemoteWorkspaceStore(context: Context) {
         _sessionHome.value = null
     }
 
-    fun findSshBinary(): String? = findBinary("ssh")
-
-    fun buildSshArgv(
-        spec: RemoteWorkspaceSpec,
-        remoteCommand: String,
-        batchMode: Boolean = true,
-    ): List<String> {
-        val ssh = findSshBinary() ?: error("ssh binary not found")
-        val auth = runCatching { SshAuthMethod.valueOf(spec.authMethod) }
-            .getOrDefault(SshAuthMethod.PRIVATE_KEY)
-        val argv = mutableListOf(
-            ssh,
-            "-p", spec.port.toString(),
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "ConnectTimeout=15",
-            "-o", "ConnectionAttempts=1",
-            "-o", "ServerAliveInterval=15",
-            "-o", "ServerAliveCountMax=3",
-        )
-        if (auth == SshAuthMethod.PRIVATE_KEY) {
-            if (batchMode) argv += listOf("-o", "BatchMode=yes")
-            val keyPath = spec.privateKeyPath.ifBlank {
-                SshAuthSupport.discoverPrivateKey(defaultKeyDirs())
-            }
-            if (keyPath != null) argv += listOf("-i", keyPath)
-        }
-        argv += listOf(spec.sshTarget, remoteCommand)
-        if (auth == SshAuthMethod.PASSWORD) {
-            val sshpass = findBinary("sshpass")
-            if (sshpass != null) {
-                return listOf(sshpass, "-p", spec.password) + argv
-            }
-            if (!batchMode) return argv
-            error(SshAuthSupport.KEY_AUTH_HINT)
-        }
-        return argv
-    }
-
-    internal fun buildSshCommand(spec: RemoteWorkspaceSpec, remoteCommand: String): SshCommandPlan {
-        val ssh = findSshBinary() ?: error("ssh binary not found")
-        val auth = runCatching { SshAuthMethod.valueOf(spec.authMethod) }
-            .getOrDefault(SshAuthMethod.PRIVATE_KEY)
-        val plan = SshAuthSupport.resolveAuth(
-            spec = spec,
-            auth = auth,
-            sshpassPath = if (auth == SshAuthMethod.PASSWORD) findBinary("sshpass") else null,
-            keyDirs = defaultKeyDirs(),
-            askpassDir = File(appContext.cacheDir, "ssh-askpass"),
-        )
-        return plan.copy(argv = plan.commandLine(ssh, spec.sshTarget, remoteCommand))
-    }
-
-    private fun defaultKeyDirs(): List<File> = listOf(
-        File(System.getProperty("user.home").orEmpty(), ".ssh"),
-        File(appContext.filesDir, "rootfs/root/.ssh"),
-        File(appContext.filesDir, ".ssh"),
-    )
+    fun trust(spec: RemoteWorkspaceSpec, proof: HostProof) = DeviceSsh.trust(appContext, spec, proof)
 
     suspend fun probe(spec: RemoteWorkspaceSpec): RemoteProbeResult = withContext(Dispatchers.IO) {
         val connected = connect(spec)
@@ -185,25 +131,13 @@ class RemoteWorkspaceStore(context: Context) {
         }
         val auth = runCatching { SshAuthMethod.valueOf(spec.authMethod) }
             .getOrDefault(SshAuthMethod.PRIVATE_KEY)
-        if (auth == SshAuthMethod.PRIVATE_KEY && spec.privateKeyPath.isBlank() &&
-            SshAuthSupport.discoverPrivateKey(defaultKeyDirs()) == null
-        ) {
-            return@withContext RemoteConnectResult(
-                false,
-                "未配置私钥路径，且未在 ~/.ssh 发现默认密钥（id_ed25519/id_rsa 等），请配置密钥",
-                logs,
-            )
-        }
         if (auth == SshAuthMethod.PASSWORD && spec.password.isBlank()) {
             return@withContext RemoteConnectResult(false, "密码不能为空", logs)
         }
-        logs += "已校验向导参数，准备发起连接。"
-        val ssh = findSshBinary()
-        if (ssh == null) {
-            logs += "未找到 Android 端的 ssh 可执行文件"
-            return@withContext RemoteConnectResult(false, "当前环境没有可用的 ssh 客户端", logs)
+        if (spec.remotePath.isNotBlank() && !spec.remotePath.startsWith("/")) {
+            return@withContext RemoteConnectResult(false, "请使用远端绝对目录", logs)
         }
-        logs += "使用 ssh：$ssh"
+        logs += "已校验向导参数，准备发起连接。"
         logs += "目标 SSH 节点：${spec.username}@${spec.host}:${spec.port}"
 
         val remoteCmd = buildString {
@@ -212,27 +146,19 @@ class RemoteWorkspaceStore(context: Context) {
             append("uname -s 2>/dev/null; ")
             append("uname -m 2>/dev/null; ")
             if (spec.remotePath.isNotBlank()) {
-                append("cd ${shellSingleQuote(spec.remotePath)} 2>/dev/null && pwd || echo REMOTE_PATH_MISSING")
+                append("cd ${shellWord(spec.remotePath)} 2>/dev/null && pwd || echo REMOTE_PATH_MISSING")
             }
         }
-        var askpassScript: File? = null
         try {
-            val plan = buildSshCommand(spec, remoteCmd)
-            askpassScript = plan.askpassScript
-            logs += "正在请求宿主进程创建远程 session..."
-            val pumped = com.andmx.exec.runProcessPumped(
-                argv = plan.argv,
-                redirectErrorStream = true,
-                timeoutMs = 45_000L,
-                env = plan.env,
-            )
+            val pumped = DeviceSsh.exec(appContext, spec, remoteCmd, merge = true)
             val out = pumped.stdout
             val code = pumped.exitCode
-            logs += out.lineSequence().filter { it.isNotBlank() }.take(24).toList()
+            logs += com.andmx.data.DiagnosticText.clean(out).lineSequence().filter { it.isNotBlank() }.take(24).map { it.take(512) }.toList()
             val ok = code == 0 && out.contains("REMOTE_OK")
             if (!ok) {
                 return@withContext RemoteConnectResult(false, "连接失败（exit=$code）", logs)
             }
+            if ("REMOTE_PATH_MISSING" in out) return@withContext RemoteConnectResult(false, "远程目录不可用", logs)
             val paths = out.lines().map { it.trim() }.filter { it.startsWith("/") }
             val home = paths.firstOrNull().orEmpty()
             val remotePath = when {
@@ -251,7 +177,6 @@ class RemoteWorkspaceStore(context: Context) {
                 },
             )
             upsert(saved)
-            setActive(saved.id)
             prefs.edit().putString(KEY_SESSION_HOME, home.ifBlank { remotePath }).apply()
             _sessionHome.value = home.ifBlank { remotePath }
             logs += "远程 session 已创建完成，接下来可以选择目录。"
@@ -262,11 +187,12 @@ class RemoteWorkspaceStore(context: Context) {
                 spec = saved,
                 homePath = home.ifBlank { remotePath },
             )
-        } catch (t: Throwable) {
-            logs += (t.message ?: t.toString())
-            RemoteConnectResult(false, "SSH 连接失败：${t.message ?: "unknown"}", logs)
-        } finally {
-            askpassScript?.let { runCatching { it.delete() } }
+        } catch (e: UnknownHostKey) {
+            RemoteConnectResult(false, e.message.orEmpty(), logs, spec, proof = e.proof)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            RemoteConnectResult(false, "SSH 连接失败：${e.message}", logs)
         }
     }
 
@@ -286,7 +212,7 @@ class RemoteWorkspaceStore(context: Context) {
         val check = RemoteFsClient(appContext, spec).exec(
             run {
                 val d = "$"
-                "target=${shellSingleQuote(path)}; " +
+                "target=${shellWord(path)}; " +
                     "if [ -d \"${d}target\" ]; then cd \"${d}target\" && pwd && echo DIR_OK; " +
                     "else echo DIR_MISSING; exit 1; fi"
             },
@@ -319,21 +245,6 @@ class RemoteWorkspaceStore(context: Context) {
         return RemoteSshEnvironment(appContext, remote, remote.remotePath)
     }
 
-    private fun findBinary(name: String): String? {
-        val candidates = listOf(
-            "/system/bin/$name",
-            "/system/xbin/$name",
-        )
-        candidates.firstOrNull { File(it).exists() }?.let { return it }
-        return try {
-            val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", "command -v $name"))
-            val path = p.inputStream.bufferedReader().readText().trim()
-            if (p.waitFor() == 0 && path.isNotBlank() && File(path).exists()) path else null
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
     private fun load(): List<RemoteWorkspaceSpec> {
         val raw = prefs.getString(KEY_PROFILES, "[]") ?: "[]"
         return runCatching {
@@ -345,9 +256,6 @@ class RemoteWorkspaceStore(context: Context) {
         _profiles.value = list.take(30)
         prefs.edit().putString(KEY_PROFILES, json.encodeToString(list.take(30))).apply()
     }
-
-    private fun shellSingleQuote(value: String): String =
-        value.replace("'", "'\\''")
 
     companion object {
         private const val PREFS = "andmx_remote_workspace"

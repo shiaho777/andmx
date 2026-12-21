@@ -90,6 +90,7 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/versions/*/OSGI-INF/MANIFEST.MF"
         }
         jniLibs {
             useLegacyPackaging = true
@@ -126,6 +127,8 @@ if (appAbi == "arm64-v8a") {
 }
 
 dependencies {
+    implementation("com.github.mwiede:jsch:2.28.9")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.86")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

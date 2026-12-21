@@ -13,6 +13,7 @@ import com.andmx.ui2.theme.AndMXType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,13 +94,23 @@ fun TerminalScreen(
     val terminalFontFamily = remember(appSettings.terminalFontFamily) {
         resolveTerminalFontFamily(appSettings.terminalFontFamily)
     }
-    val registry = remember(worktree) { TerminalSessionRegistry.forWorktree(worktree) }
+    val projects = remember { ProjectManager(context) }
+    val kind by projects.workspaceKind.collectAsState()
+    val profile by projects.remoteSpecJson.collectAsState()
+    val remote = remember(worktree, kind, profile) { if (worktree == null) projects.currentRemoteSpec() else null }
+    if (worktree == null && projects.isRemote && remote == null) {
+        Text("远端配置不可用，请重新连接")
+        return
+    }
+    val registry = remember(worktree, remote) {
+        remote?.let { TerminalSessionRegistry.forRemote(it) } ?: TerminalSessionRegistry.forWorktree(worktree)
+    }
     val sessions = registry.sessions
     val activeIndex = registry.activeIndex
-    val alpineAvailable = remember(context, worktree) {
+    val alpineAvailable = remember(context, worktree, kind) {
         (worktree != null || !ProjectManager(context).isRemote) && AlpineVm.get(context).isAvailable
     }
-    var showAlpineOptions by remember { mutableStateOf(false) }
+    var showAlpineOptions by remember(registry) { mutableStateOf(false) }
 
     fun startAlpine(network: Boolean) {
         registry.newSession(context, alpineNetwork = network)
@@ -150,8 +161,11 @@ fun TerminalScreen(
         }
         return
     }
-    val state by active.state.collectAsState()
+    val state by key(active) { active.state.collectAsState() }
     var followOutput by remember(registry) { mutableStateOf(true) }
+    var probeRevision by remember(active) { mutableStateOf(0) }
+    val health = if (remote != null && state.running) com.andmx.workspace.remoteHealth(remote, probeRevision) else null
+    val canSend = state.running && (health == null || health.shell || health.tmux)
 
     Column(
         modifier = modifier
@@ -236,6 +250,36 @@ fun TerminalScreen(
 
         HorizontalDivider(color = colors.keyBackground)
 
+        if (remote != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(when {
+                    health?.checking == true -> "正在复核连接…"
+                    health?.failure != null -> health.failure
+                    state.running && !canSend -> "终端不可用"
+                    else -> state.status
+                }, modifier = Modifier.weight(1f), color = colors.chromeContent)
+                if (health != null && !health.checking && !canSend) {
+                    TextButton(onClick = { probeRevision++ }) { Text("重新检查") }
+                }
+                if (!state.running && !state.ended) TextButton(enabled = !state.reconnecting, onClick = { active.reconnect() }) { Text("重新连接") }
+                if (state.snapshot.isNotBlank()) {
+                    var showSnapshot by remember(active) { mutableStateOf(false) }
+                    TextButton(onClick = { showSnapshot = true }) { Text("快照") }
+                    if (showSnapshot) AlertDialog(
+                        onDismissRequest = { showSnapshot = false },
+                        title = { Text("重新附着前的屏幕 · 只读") },
+                        text = {
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                Text(state.snapshot, fontFamily = terminalFontFamily,
+                                    modifier = Modifier.verticalScroll(rememberScrollState()))
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showSnapshot = false }) { Text("关闭") } },
+                    )
+                }
+            }
+        }
+
         TerminalView(
             screen = state.screenText,
             coloredLines = state.coloredLines,
@@ -248,7 +292,7 @@ fun TerminalScreen(
         )
 
         SpecialKeyRow(
-            enabled = state.running,
+            enabled = canSend,
             colors = colors,
             fontFamily = terminalFontFamily,
             onKey = { active.write(it) },
@@ -262,7 +306,7 @@ fun TerminalScreen(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            var input by remember { mutableStateOf("") }
+            var input by remember(active) { mutableStateOf("") }
             CommandInput(
                 value = input,
                 onValueChange = { input = it },
@@ -270,13 +314,13 @@ fun TerminalScreen(
                     active.write(input + "\n")
                     input = ""
                 },
-                enabled = state.running,
+                enabled = canSend,
                 colors = colors,
                 fontFamily = terminalFontFamily,
             modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = {
-                if (state.running) {
+            IconButton(enabled = canSend, onClick = {
+                if (canSend) {
                     active.write(input + "\n")
                     input = ""
                 }
@@ -284,7 +328,7 @@ fun TerminalScreen(
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardReturn,
                     tr("发送"),
-                    tint = if (state.running) colors.chromeContent else colors.chromeMuted,
+                    tint = if (canSend) colors.chromeContent else colors.chromeMuted,
                 )
             }
         }

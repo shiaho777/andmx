@@ -51,12 +51,13 @@ import com.andmx.workspace.SshAuthMethod
 fun RemoteWorkspaceDialog(
     profiles: List<RemoteWorkspaceSpec>,
     activeRemoteId: String?,
-    onSave: (RemoteWorkspaceSpec) -> Unit,
+    onTrust: (RemoteWorkspaceSpec, com.andmx.workspace.HostProof) -> Unit,
     onDelete: (String) -> Unit,
     onConnect: (RemoteWorkspaceSpec, (RemoteConnectResult) -> Unit) -> Unit,
     onListDir: (RemoteWorkspaceSpec, String, (List<RemoteDirEntry>) -> Unit) -> Unit,
     onOpenWorkspace: (RemoteWorkspaceSpec, String, (RemoteConnectResult) -> Unit) -> Unit,
     onDismiss: () -> Unit,
+    onCollaborate: () -> Unit = {},
 ) {
     var step by remember { mutableIntStateOf(0) }
     var editing by remember {
@@ -96,6 +97,7 @@ fun RemoteWorkspaceDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    TextButton(onClick = onCollaborate) { Text("跨设备协作 · Agent 看板") }
                     Text(tr("连接方式：SSH"),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
@@ -289,7 +291,6 @@ fun RemoteWorkspaceDialog(
                             error = tr("密码不能为空")
                             return@TextButton
                         }
-                        onSave(editing)
                         busy = true
                         step = 2
                         onConnect(editing) { r ->
@@ -316,6 +317,7 @@ fun RemoteWorkspaceDialog(
                 Text(
                     when {
                         busy -> tr("正在连接...")
+                        result?.proof != null -> "核对 SSH 主机指纹"
                         result?.ok == true -> tr("连接成功")
                         else -> tr("连接失败")
                     },
@@ -331,6 +333,11 @@ fun RemoteWorkspaceDialog(
                             CircularProgressIndicator(Modifier.size(28.dp))
                         }
                         Text(tr("正在通过 SSH 建立连接。"))
+                    }
+                    result?.proof?.let { proof ->
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            Text(listOf(proof.endpoint, proof.algorithm, proof.fingerprint).joinToString("\n"), fontFamily = FontFamily.Monospace)
+                        }
                     }
                     val logs = result?.logs.orEmpty()
                     Text(tr("连接日志"),
@@ -365,7 +372,25 @@ fun RemoteWorkspaceDialog(
                 }
             },
             confirmButton = {
-                if (!busy && result?.ok == true && connectedSpec != null) {
+                val challenge = result
+                val proof = challenge?.proof
+                val host = challenge?.spec
+                if (!busy && proof != null && host != null) {
+                    TextButton(onClick = {
+                        onTrust(host, proof)
+                        busy = true
+                        result = null
+                        onConnect(host) { r ->
+                            busy = false
+                            result = r
+                            if (r.ok && r.spec != null) {
+                                connectedSpec = r.spec
+                                step = 3
+                                loadDir(r.spec, r.spec.remotePath)
+                            }
+                        }
+                    }) { Text("已核对，信任并连接") }
+                } else if (!busy && result?.ok == true && connectedSpec != null) {
                     TextButton(onClick = {
                         val spec = connectedSpec!!
                         val start = spec.remotePath.ifBlank { result?.homePath.orEmpty() }.ifBlank { "~" }
