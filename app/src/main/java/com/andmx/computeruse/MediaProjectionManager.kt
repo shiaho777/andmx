@@ -5,6 +5,8 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -21,8 +23,9 @@ import kotlinx.coroutines.CompletableDeferred
  */
 object MediaProjectionManagerHolder {
     /** The granted resultCode + intent from the consent dialog, or null if not yet authorized. */
-    var grant: ProjectionGrant? = null
-        private set
+    private val current = MutableStateFlow<ProjectionGrant?>(null)
+    val grants = current.asStateFlow()
+    val grant: ProjectionGrant? get() = current.value
 
     private var pending = CompletableDeferred<Boolean>()
 
@@ -36,10 +39,14 @@ object MediaProjectionManagerHolder {
      */
     suspend fun requestProjection(): Boolean = pending.await()
 
+    fun beginRequest() {
+        if (pending.isCompleted) pending = CompletableDeferred()
+    }
+
     /** Called by the Activity layer once the system consent dialog returns. */
     fun provideGrant(resultCode: Int, data: Intent?) {
         if (data != null && resultCode == android.app.Activity.RESULT_OK) {
-            grant = ProjectionGrant(resultCode, data)
+            current.value = ProjectionGrant(resultCode, data)
             if (!pending.isCompleted) pending.complete(true)
         } else if (!pending.isCompleted) {
             pending.complete(false)
@@ -48,7 +55,7 @@ object MediaProjectionManagerHolder {
 
     /** Reset state so a fresh request can be made (e.g. after denial). */
     fun reset() {
-        grant = null
+        current.value = null
         pending = CompletableDeferred()
     }
 

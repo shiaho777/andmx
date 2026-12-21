@@ -362,7 +362,10 @@ class ChatController private constructor(private val context: Context) {
     private val sessions get() = sessionControl.sessions
     private val sessionAccessOrder get() = sessionControl.sessionAccessOrder
     @Volatile private var pluginTools: List<Tool> = emptyList()
-    @Volatile private var mobileDevTools: List<Tool> = emptyList()
+    @Volatile private var androidDevEnabled = false
+    @Volatile private var otherMobileTools: List<Tool> = emptyList()
+    private val mobileDevTools: List<Tool>
+        get() = if (androidDevEnabled) AndroidDevToolset(context).tools() + otherMobileTools else otherMobileTools
     @Volatile private var mcpTools: List<Tool> = emptyList()
     @Volatile private var mcpContextTools: List<Tool> = emptyList()
     private var requestedMcpConfig: String? = null
@@ -2029,7 +2032,8 @@ class ChatController private constructor(private val context: Context) {
             lastPluginReloadToken = token
             runCatching { BuiltinPluginSeeder.ensureSeeded(context, guestFs) }
             pluginTools = runCatching { pluginSystem.loadPluginTools(context) }.getOrDefault(emptyList())
-            mobileDevTools = runCatching {
+            androidDevEnabled = false
+            otherMobileTools = runCatching {
                 val enabled = pluginSystem.discover().plugins.filter { it.enabled }
                 val androidOn = enabled.any {
                     PluginSystem.BuiltinNativeMcp.providesAndroidTools(it.manifest.name)
@@ -2044,7 +2048,7 @@ class ChatController private constructor(private val context: Context) {
                     PluginSystem.BuiltinNativeMcp.providesForgeTools(it.manifest.name)
                 }
                 buildList {
-                    if (androidOn) addAll(AndroidDevToolset(context).tools())
+                    androidDevEnabled = androidOn
                     if (storageOn) addAll(StorageCleanupToolset(context).tools())
                     if (htmlVideoOn) addAll(HtmlVideoToolset(context).tools())
                     if (forgeOn) addAll(DevForgeToolset(context).tools())
@@ -3066,7 +3070,7 @@ class ChatController private constructor(private val context: Context) {
     ): ApprovalOutcome = sessionControl.prompt(
         conversationId = conversationId,
         tool = tool,
-        args = args,
+        args = com.andmx.agent.DeviceInputPrivacy.safe(tool.name, args),
         mode = mode,
         reason = reason,
         projectKey = projectKey,

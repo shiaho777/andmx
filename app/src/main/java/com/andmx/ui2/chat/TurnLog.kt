@@ -77,7 +77,7 @@ internal fun turnLog(
                 appendLine("## 工具 · ${t.name} · $status")
                 if (t.args.isNotBlank()) {
                     appendLine("参数:")
-                    appendLine(t.args.trimEnd())
+                    appendLine(com.andmx.agent.DeviceInputPrivacy.preview(t.name, t.args.trimEnd()))
                 }
                 val out = t.output?.trimEnd().orEmpty()
                 if (out.isNotBlank()) {

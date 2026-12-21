@@ -2,6 +2,7 @@ package com.andmx.agent.plugins.mobile
 
 import android.app.ActivityManager
 import android.content.Context
+import com.andmx.computeruse.windowStamp
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -11,7 +12,6 @@ import com.andmx.agent.ToolResult
 import com.andmx.computeruse.AccessibilityController
 import com.andmx.computeruse.MediaProjectionManagerHolder
 import com.andmx.computeruse.ScreenCaptor
-import com.andmx.computeruse.ScreenCaptureService
 import com.andmx.exec.files.GuestFs
 import com.andmx.workspace.WorkspaceAccess
 import java.io.File
@@ -21,6 +21,15 @@ class OnDeviceAndroidBackend(private val context: Context) {
     private val app = context.applicationContext
     private val a11y = AccessibilityController(app)
     private val captors = ScreenCaptor.get(app)
+    private val observation = java.util.concurrent.atomic.AtomicReference<com.andmx.computeruse.WindowStamp?>()
+
+    private fun consumeObservation(): Boolean {
+        val last = observation.getAndSet(null) ?: return false
+        if (!com.andmx.agent.AndroidUsePolicy.enabled) return false
+        return last == com.andmx.computeruse.AndmxAccessibilityService.instance?.windowStamp()
+    }
+
+    private fun stale() = ToolResult("请先重新截图或读取当前界面，接管期间不能操作", isError = true)
 
     fun preferLocal(serial: String?): Boolean {
         if (!MobileHostShell.isAndroidRuntime()) return false
@@ -158,29 +167,27 @@ class OnDeviceAndroidBackend(private val context: Context) {
         }.getOrElse { ToolResult("install failed: ${it.message}", isError = true) }
     }
 
-    fun screenshot(access: WorkspaceAccess, outHint: String?): ToolResult {
+    suspend fun screenshot(access: WorkspaceAccess, outHint: String?): ToolResult {
+        if (!com.andmx.agent.AndroidUsePolicy.enabled) return ToolResult("Android Use 已禁用", isError = true)
+        observation.set(null)
         if (!MediaProjectionManagerHolder.isAuthorized) {
             return ToolResult(
                 "MediaProjection not granted. Enable screen capture for AndMX, then retry android_screenshot.",
                 isError = true,
             )
         }
-        if (!captors.isActive) {
-            ScreenCaptureService.start(app)
-            if (!captors.ensureStarted()) {
-                return ToolResult("failed to start screen capture service", isError = true)
-            }
-        }
-        val url = captors.capture()
+        val frame = captors.captureWhenReady()
             ?: return ToolResult("screenshot capture failed", isError = true)
-        val saved = outHint?.takeIf { it.isNotBlank() }?.let { writeScreenshot(access, it, url) }
+        observation.set(frame.stamp)
+        frame.stamp?.let { com.andmx.computeruse.ScreenControl.target(it.owner) }
+        val saved = outHint?.takeIf { it.isNotBlank() }?.let { writeScreenshot(access, it, frame.dataUrl) }
         val note = buildString {
-            append("screenshot backend=on_device media_projection size=${captors.snapshotDims()} image=attached")
+            append("screenshot backend=on_device media_projection size=${frame.geometry.imageWidth}x${frame.geometry.imageHeight} image=attached")
             if (saved != null) append(" saved=$saved")
             else if (!outHint.isNullOrBlank()) append(" save_failed path=$outHint")
             append("。图像已附在结果里。guest shell 没有 adb、screencap、input，不要用它们找文件。")
         }
-        return ToolResult(note, imageUrls = listOf(url))
+        return ToolResult(note, imageUrls = listOf(frame.dataUrl))
     }
 
     fun logs(lines: Int, filter: String?): ToolResult {
@@ -223,30 +230,45 @@ class OnDeviceAndroidBackend(private val context: Context) {
     }
 
     fun uiDescribe(): ToolResult {
+        if (!com.andmx.agent.AndroidUsePolicy.enabled) return ToolResult("Android Use 已禁用", isError = true)
+        observation.set(null)
+        val stamp = com.andmx.computeruse.AndmxAccessibilityService.instance?.windowStamp() ?: return stale()
         val r = a11y.dumpUiTree()
+        if (stamp != com.andmx.computeruse.AndmxAccessibilityService.instance?.windowStamp()) return stale()
+        observation.set(stamp)
+        com.andmx.computeruse.ScreenControl.target(stamp.owner)
         return if (r.isSuccess) ToolResult(r.getOrThrow().take(24_000))
         else ToolResult(r.exceptionOrNull()?.message ?: "ui describe failed", isError = true)
     }
 
     fun uiResolve(query: String): ToolResult {
+        if (!com.andmx.agent.AndroidUsePolicy.enabled) return ToolResult("Android Use 已禁用", isError = true)
+        observation.set(null)
+        val stamp = com.andmx.computeruse.AndmxAccessibilityService.instance?.windowStamp() ?: return stale()
         val r = a11y.resolveUi(query)
+        if (stamp != com.andmx.computeruse.AndmxAccessibilityService.instance?.windowStamp()) return stale()
+        observation.set(stamp)
+        com.andmx.computeruse.ScreenControl.target(stamp.owner)
         return if (r.isSuccess) ToolResult(r.getOrThrow().take(24_000))
         else ToolResult(r.exceptionOrNull()?.message ?: "ui resolve failed", isError = true)
     }
 
     suspend fun uiTap(x: Int, y: Int): ToolResult {
+        if (!consumeObservation()) return stale()
         val r = a11y.tap(x, y)
         return if (r.isSuccess) ToolResult("tapped ($x,$y) backend=on_device")
         else ToolResult(r.exceptionOrNull()?.message ?: "tap failed", isError = true)
     }
 
     suspend fun uiSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Int): ToolResult {
+        if (!consumeObservation()) return stale()
         val r = a11y.swipe(x1, y1, x2, y2, durationMs.toLong().coerceIn(50L, 5000L))
         return if (r.isSuccess) ToolResult("swiped ($x1,$y1)->($x2,$y2) backend=on_device")
         else ToolResult(r.exceptionOrNull()?.message ?: "swipe failed", isError = true)
     }
 
     fun uiType(text: String): ToolResult {
+        if (!consumeObservation()) return stale()
         val r = a11y.typeText(text)
         return if (r.isSuccess) ToolResult("typed text backend=on_device")
         else ToolResult(r.exceptionOrNull()?.message ?: "type failed", isError = true)
@@ -262,6 +284,7 @@ class OnDeviceAndroidBackend(private val context: Context) {
             "SEARCH" -> return ToolResult("SEARCH not available via accessibility global actions", isError = true)
             else -> key.trim().lowercase()
         }
+        if (!consumeObservation()) return stale()
         val r = a11y.sendKey(mapped)
         return if (r.isSuccess) ToolResult("key=$mapped backend=on_device")
         else ToolResult(r.exceptionOrNull()?.message ?: "key failed", isError = true)

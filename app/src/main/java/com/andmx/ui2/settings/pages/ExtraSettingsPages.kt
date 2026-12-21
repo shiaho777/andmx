@@ -42,6 +42,8 @@ import com.andmx.agent.WebFetchCache
 import com.andmx.agent.hooks.HookTrustStore
 import com.andmx.agent.hooks.ProjectHooks
 import com.andmx.agent.plugins.PluginSystem
+import com.andmx.computeruse.MediaProjectionManagerHolder
+import com.andmx.computeruse.ScreenCaptureService
 import com.andmx.data.CronAutomationEntity
 import com.andmx.settings.ProviderSettings
 import com.andmx.settings.SettingsStore
@@ -490,9 +492,8 @@ fun ComputerUsePage(onBack: () -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val status by produceState(AndroidUseStatus(false, false), refresh) {
-        value = readAndroidUseStatus(context)
-    }
+    val accessibility by produceState(false, refresh) { value = readAccessibilityEnabled(context) }
+    val grant by MediaProjectionManagerHolder.grants.collectAsState()
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = ProviderSettings())
     val scope = rememberCoroutineScope()
@@ -500,17 +501,28 @@ fun ComputerUsePage(onBack: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = { backAppBar("Android Use", onBack) },
     ) { padding ->
-        Column(Modifier.padding(padding).padding(16.dp)) {
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
             SwitchRow(
                 title = tr("启用 Android Use"),
                 description = tr("关闭后，新会话不再提供屏幕操作工具。"),
                 checked = settings.androidUseEnabled,
                 onCheckedChange = { on ->
+                    if (!on) ScreenCaptureService.stop(context)
                     scope.launch { store.update(settings.copy(androidUseEnabled = on)) }
                 },
             )
-            StatusLine(tr("无障碍服务"), if (status.accessibility) tr("已开启") else tr("未开启"))
-            StatusLine(tr("屏幕录制"), if (status.projection) tr("这次运行已授权") else tr("尚未授权"))
+            val control by com.andmx.computeruse.ScreenControl.changes.collectAsState()
+            if (grant != null) {
+                StatusLine("当前操作", if (control.paused) "已暂停" else control.target.ifBlank { "等待操作" })
+                OutlinedButton(onClick = { com.andmx.computeruse.ScreenControl.pause(!control.paused) }) {
+                    Text(if (control.paused) "恢复并重新观察" else "暂停并接管")
+                }
+            }
+            OutlinedButton(onClick = {
+                context.startActivity(Intent(context, com.andmx.computeruse.ControlCheckActivity::class.java))
+            }, modifier = Modifier.fillMaxWidth()) { Text("在测试页检查权限") }
+            StatusLine(tr("无障碍服务"), if (accessibility) tr("已开启") else tr("未开启"))
+            StatusLine(tr("屏幕录制"), if (grant != null) tr("这次运行已授权") else tr("尚未授权"))
             Text(tr("无障碍用来点击、滑动和读取当前界面。屏幕录制只在这次运行里有效，进程退出后需要重新允许。"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -524,7 +536,9 @@ fun ComputerUsePage(onBack: () -> Unit) {
             ) { Text(tr("打开无障碍设置")) }
             OutlinedButton(
                 onClick = {
-                    context.startActivity(
+                    if (grant != null) {
+                        ScreenCaptureService.stop(context)
+                    } else context.startActivity(
                         Intent(context, com.andmx.ui2.MainActivity2::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             putExtra(com.andmx.ui2.MainActivity2.EXTRA_REQUEST_PROJECTION, true)
@@ -532,21 +546,17 @@ fun ComputerUsePage(onBack: () -> Unit) {
                     )
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text(if (status.projection) tr("重新允许屏幕录制") else tr("允许屏幕录制")) }
+            ) { Text(if (grant != null) tr("停止屏幕录制") else tr("允许屏幕录制")) }
         }
     }
 }
 
-private data class AndroidUseStatus(val accessibility: Boolean, val projection: Boolean)
-
-private fun readAndroidUseStatus(context: android.content.Context): AndroidUseStatus {
+private fun readAccessibilityEnabled(context: android.content.Context): Boolean {
     val enabled = Settings.Secure.getString(
         context.contentResolver,
         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
     ).orEmpty()
-    val accessibility = enabled.contains("com.andmx.computeruse.AndmxAccessibilityService")
-    val projection = com.andmx.computeruse.MediaProjectionManagerHolder.isAuthorized
-    return AndroidUseStatus(accessibility, projection)
+    return enabled.contains("com.andmx.computeruse.AndmxAccessibilityService")
 }
 
 @Composable

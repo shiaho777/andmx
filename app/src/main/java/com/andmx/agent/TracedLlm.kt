@@ -79,13 +79,13 @@ class TracedLlm(
     private fun inputPreview(request: ChatRequest): String {
         val last = request.messages.lastOrNull { it.role != "system" }
         val body = last?.content ?: last?.toolCalls?.joinToString("\n") { call ->
-            "${call.function.name} ${call.function.arguments}"
+            "${call.function.name} ${DeviceInputPrivacy.record(call).function.arguments}"
         } ?: ""
         return "[${request.messages.size} 条消息]\n$body"
     }
 
     private fun outputPreview(msg: ApiMessage): String =
         msg.content ?: msg.toolCalls?.joinToString("\n") { call ->
-            "${call.function.name} ${call.function.arguments}"
+            "${call.function.name} ${DeviceInputPrivacy.record(call).function.arguments}"
         } ?: ""
 }

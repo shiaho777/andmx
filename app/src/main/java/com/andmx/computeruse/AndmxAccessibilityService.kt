@@ -2,8 +2,6 @@ package com.andmx.computeruse
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.graphics.Path
 import android.os.Build
 import android.util.Log
@@ -41,7 +39,14 @@ class AndmxAccessibilityService : AccessibilityService() {
         Log.i(TAG, "Accessibility service connected — gesture dispatch ready")
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* no-op: pure visual */ }
+    internal val screenChanges = ScreenChanges()
+    @Volatile internal var windowGeneration = 0L
+        private set
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) windowGeneration++
+        if (event != null) screenChanges.changed()
+    }
     override fun onInterrupt() { /* no-op */ }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
@@ -73,58 +78,20 @@ class AndmxAccessibilityService : AccessibilityService() {
     }
 
     fun typeText(text: String): Boolean {
-        val node = editableNode() ?: return false
-        try {
-            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val stamp = windowStamp() ?: return false
+        val node = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return try {
+            if (node.windowId != stamp.window || !node.isEditable || !node.isFocused ||
+                !node.isEnabled || !node.isVisibleToUser || node.sensitive() || windowGeneration != stamp.generation
+            ) return false
             val args = android.os.Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             }
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) &&
+                node.refresh() && node.text?.toString().orEmpty() == text
         } finally {
             node.recycle()
         }
-        if (text.isEmpty() || editableText()?.contains(text) == true) return true
-        val again = editableNode() ?: return false
-        try {
-            val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            clip.setPrimaryClip(ClipData.newPlainText("andmx", text))
-            again.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-            again.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        } finally {
-            again.recycle()
-        }
-        return text.isEmpty() || editableText()?.contains(text) == true
-    }
-
-    private fun editableText(): String? = editableNode()?.let { node ->
-        try {
-            node.text?.toString()
-        } finally {
-            node.recycle()
-        }
-    }
-
-    private fun editableNode(): AccessibilityNodeInfo? {
-        findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { focused ->
-            if (focused.isEditable) return focused
-            focused.recycle()
-        }
-        val root = rootInActiveWindow ?: return null
-        val found = findEditable(root)
-        root.recycle()
-        return found
-    }
-
-    private fun findEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isEditable) return AccessibilityNodeInfo.obtain(node)
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val hit = findEditable(child)
-            child.recycle()
-            if (hit != null) return hit
-        }
-        return null
     }
 
     /**
@@ -155,10 +122,12 @@ class AndmxAccessibilityService : AccessibilityService() {
     data class NotificationClearReport(val ok: Boolean, val detail: String)
 
     suspend fun clearNotifications(): NotificationClearReport {
-        if (!performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) {
+        val epoch = ScreenControl.current.epoch
+        if (!ScreenControl.valid(epoch) || !performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) {
             return NotificationClearReport(false, "无法打开通知栏，未清除任何通知")
         }
         kotlinx.coroutines.delay(600)
+        if (!ScreenControl.valid(epoch) || !screenUnlocked()) return NotificationClearReport(false, "用户已接管")
         val before = countNotificationNodes()
         val button = findClearAllNode()
         if (button == null) {
@@ -169,15 +138,17 @@ class AndmxAccessibilityService : AccessibilityService() {
             )
         }
         val clicked = try {
-            clickNodeOrAncestor(button)
+            ScreenControl.valid(epoch) && screenUnlocked() && clickNodeOrAncestor(button)
         } finally {
             button.recycle()
         }
+        if (!ScreenControl.valid(epoch) || !screenUnlocked()) return NotificationClearReport(false, "用户已接管")
         if (!clicked) {
             performGlobalAction(GLOBAL_ACTION_BACK)
             return NotificationClearReport(false, "找到\"清除全部\"按钮但点击失败，未清除任何通知")
         }
         kotlinx.coroutines.delay(500)
+        if (!ScreenControl.valid(epoch) || !screenUnlocked()) return NotificationClearReport(false, "用户已接管")
         val after = countNotificationNodes()
         performGlobalAction(GLOBAL_ACTION_BACK)
         val cleared = (before - after).coerceAtLeast(0)
@@ -247,11 +218,11 @@ class AndmxAccessibilityService : AccessibilityService() {
 
     private suspend fun dispatchGestureAwait(gesture: GestureDescription): Boolean {
         val result = CompletableDeferred<Boolean>()
-        dispatchGesture(gesture, object : GestureResultCallback() {
+        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(g: GestureDescription?) { result.complete(true) }
             override fun onCancelled(g: GestureDescription?) { result.complete(false) }
         }, null)
-        return result.await()
+        return accepted && result.await()
     }
 
     data class UiNodeHit(
@@ -266,11 +237,12 @@ class AndmxAccessibilityService : AccessibilityService() {
     )
 
     fun dumpUiTree(maxNodes: Int = 220): String {
+        if (windowStamp() == null) return "(protected window)"
         val root = rootInActiveWindow ?: return "(no accessibility root)"
         val out = StringBuilder()
         var count = 0
         fun walk(node: AccessibilityNodeInfo, depth: Int) {
-            if (count >= maxNodes) return
+            if (count >= maxNodes || node.sensitive()) return
             count++
             val rect = android.graphics.Rect()
             node.getBoundsInScreen(rect)
@@ -304,12 +276,13 @@ class AndmxAccessibilityService : AccessibilityService() {
     }
 
     fun resolveUi(query: String, maxHits: Int = 20): List<UiNodeHit> {
+        if (windowStamp() == null) return emptyList()
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         val root = rootInActiveWindow ?: return emptyList()
         val hits = mutableListOf<UiNodeHit>()
         fun walk(node: AccessibilityNodeInfo) {
-            if (hits.size >= maxHits) return
+            if (hits.size >= maxHits || node.sensitive()) return
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
             val id = node.viewIdResourceName.orEmpty()
