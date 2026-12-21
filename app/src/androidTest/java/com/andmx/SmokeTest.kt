@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -199,10 +200,15 @@ class SmokeTest {
         compose.onNodeWithContentDescription("切换侧边栏").assertIsDisplayed()
     }
 
-    @Test
-    fun builtInBrowserRejectsFileSchemes() {
+    private fun openNewTask() {
         compose.onNodeWithContentDescription("切换侧边栏").performClick()
         compose.onNodeWithText("新建任务").performClick()
+        compose.waitUntil(5_000) { compose.onNodeWithContentDescription("选择项目").isDisplayed() }
+    }
+
+    @Test
+    fun builtInBrowserRejectsFileSchemes() {
+        openNewTask()
         compose.onNodeWithText("浏览器").assertIsDisplayed().performClick()
         compose.onNode(hasSetTextAction() and hasText("网址"))
             .assertIsDisplayed()
@@ -214,8 +220,7 @@ class SmokeTest {
     }
     @Test
     fun draftWorkspaceAndModelSettingsAreReachableFromComposer() {
-        compose.onNodeWithContentDescription("切换侧边栏").performClick()
-        compose.onNodeWithText("新建任务").performClick()
+        openNewTask()
         compose.onNodeWithContentDescription("选择项目").assertIsDisplayed()
         compose.onNodeWithContentDescription("选择模型").assertIsDisplayed().performClick()
         compose.onNodeWithText("管理模型").assertIsDisplayed().performClick()
@@ -245,11 +250,11 @@ class SmokeTest {
                 ))
                 settings.update(initial.copy(activeProviderId = id, model = "picker-text"))
             }
-            compose.onNodeWithContentDescription("切换侧边栏").performClick()
-            compose.onNodeWithText("新建任务").performClick()
+            openNewTask()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("picker-text").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("添加上下文").performClick()
-            compose.onNodeWithText("添加文档").assertIsDisplayed()
+            compose.onNodeWithText("添加文档给模型").assertIsDisplayed()
+            compose.onNodeWithText("放入项目").assertIsDisplayed()
             compose.onNodeWithText("添加视频").assertDoesNotExist()
             Espresso.pressBack()
 

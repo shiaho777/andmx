@@ -4,7 +4,7 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
+import androidx.activity.viewModels
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,15 +26,14 @@ import com.andmx.mcp.McpOAuthFlow
 import com.andmx.settings.ProviderSettings
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.chat.ChatScreen
-import com.andmx.ui2.chat.InboundBus
+import com.andmx.ui2.chat.InboundShares
 import com.andmx.ui2.theme.AndMX2Theme
 import dagger.hilt.android.AndroidEntryPoint
-import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity2 : ComponentActivity() {
+    private val inboundShares by viewModels<InboundShares>()
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -169,7 +168,7 @@ class MainActivity2 : ComponentActivity() {
             return
         }
         intent.getLongExtra(EXTRA_CONVERSATION_ID, 0L).takeIf { it > 0L }?.let {
-            InboundBus.openConversation(it)
+            inboundShares.openConversation(it)
             intent.removeExtra(EXTRA_CONVERSATION_ID)
         }
 
@@ -179,19 +178,11 @@ class MainActivity2 : ComponentActivity() {
                 when {
                     type.startsWith("image/") -> {
                         val uri = streamUri(intent)
-                        if (uri != null) {
-                            val copied = copyInboundImage(uri)
-                            if (copied != null) {
-                                InboundBus.shareImage(Uri.fromFile(copied.first).toString(), copied.second)
-                            } else {
-                                // 复制失败时保留原始授权 URI，至少本次进程内还能读。
-                                InboundBus.shareImage(uri.toString(), displayName(uri) ?: "分享图片")
-                            }
-                        }
+                        if (uri != null) inboundShares.image(uri)
                     }
                     type == "text/plain" || type.startsWith("text/") -> {
                         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-                        if (!text.isNullOrBlank()) InboundBus.shareText(text)
+                        if (!text.isNullOrBlank()) inboundShares.text(text)
                     }
                 }
                 intent.removeExtra(Intent.EXTRA_TEXT)
@@ -201,7 +192,7 @@ class MainActivity2 : ComponentActivity() {
             Intent.ACTION_VIEW -> {
                 val url = intent.dataString.orEmpty()
                 if (url.startsWith("http://") || url.startsWith("https://")) {
-                    InboundBus.shareText(url)
+                    inboundShares.text(url)
                 }
                 intent.data = null
                 intent.action = null
@@ -216,28 +207,6 @@ class MainActivity2 : ComponentActivity() {
         } else {
             intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
-
-    private fun displayName(uri: Uri): String? = runCatching {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-    }.getOrNull()
-
-    /**
-     * ACTION_SEND 的 URI 授权只在本次 Activity 生命周期内有效。先复制到
-     * 私有 cache，用户之后才发送也不会失效。
-     */
-    private fun copyInboundImage(uri: Uri): Pair<File, String>? = runCatching {
-        val name = displayName(uri)?.takeIf { it.isNotBlank() } ?: "分享图片"
-        val ext = name.substringAfterLast('.', "").takeIf {
-            it.isNotBlank() && it.length <= 8 && it.all(Char::isLetterOrDigit)
-        } ?: "jpg"
-        val dir = File(cacheDir, "inbound").apply { mkdirs() }
-        val file = File(dir, "share-${UUID.randomUUID()}.$ext")
-        contentResolver.openInputStream(uri)?.use { input ->
-            file.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
-        file to name
-    }.getOrNull()
 
     companion object {
         const val EXTRA_REQUEST_PROJECTION = "request_projection"

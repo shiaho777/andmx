@@ -76,8 +76,8 @@ class ChatViewModel @Inject constructor(
     private val _reasonings = MutableStateFlow<List<ReasoningItem>>(emptyList())
     val reasonings: StateFlow<List<ReasoningItem>> = _reasonings.asStateFlow()
     private var currentReasoningId: String? = null
-    private var currentReasoningText = ""
-    private var lastReasoningUiAt = 0L
+    private val currentReasoningText = StringBuilder()
+    val liveReasoning = StreamingDraft(viewModelScope)
 
     private val _approvals = MutableStateFlow<List<ApprovalItem>>(emptyList())
     val approvals: StateFlow<List<ApprovalItem>> = _approvals.asStateFlow()
@@ -286,11 +286,11 @@ class ChatViewModel @Inject constructor(
         return if (id > 0L) controller.backgroundTaskOutput(id, taskId) else null
     }
 
-    private var lastStreamUiAt = 0L
     private var processSortCursor = 0L
     private var streamingMessageId = 0L
     private var contextUsageJob: Job? = null
-    private var currentAssistantText = ""
+    private val currentAssistantText = StringBuilder()
+    val liveAssistant = StreamingDraft(viewModelScope)
     private var pendingEditMessageId: Long? = null
     private val _editingMessageId = MutableStateFlow<Long?>(null)
     val editingMessageId: StateFlow<Long?> = _editingMessageId.asStateFlow()
@@ -320,6 +320,60 @@ class ChatViewModel @Inject constructor(
         } else kotlinx.coroutines.flow.flowOf(null)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val interruptions = repo.observeConversations().map { tasks ->
+        tasks.filter { it.taskStatus == "interrupted" }.map { task ->
+            InterruptedTurn(task.id, task.title, task.pendingTools, task.dispatchJson.isNotBlank())
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val answerVersions = _currentConversationId.flatMapLatest { repo.versions(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun resolveInterrupted(id: Long, restore: Boolean) {
+        viewModelScope.launch {
+            val task = repo.conversation(id) ?: return@launch
+            if (id != _currentConversationId.value || controller.isTurnRunning(id)) return@launch
+            val item = task.dispatchJson.takeIf { it.isNotBlank() }?.let {
+                runCatching { kotlinx.serialization.json.Json.decodeFromString<QueuedMessage>(it) }.getOrNull()
+            }
+            if (restore && item == null) return@launch
+            val recovered = if (restore) listOfNotNull(item) + _queue.value else _queue.value
+            if (!repo.acknowledge(id, if (restore) kotlinx.serialization.json.Json.encodeToString(recovered) else null)) return@launch
+            if (_currentConversationId.value == id) {
+                _queue.value = recovered
+                pauseQueue(QueuePause.STOPPED)
+                _error.value = null
+            } else backgroundQueues[id] = TaskQueue(recovered, QueuePause.STOPPED)
+        }
+    }
+
+    private var observation: Job? = null
+
+    private suspend fun observeHistory(id: Long): List<com.andmx.data.MessageEntity> {
+        val channel = kotlinx.coroutines.channels.Channel<ChatEvent>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val live = controller.liveTurns
+        while (true) {
+            val revision = live.revision()
+            val rows = repo.messages(id)
+            currentCoroutineContext().ensureActive()
+            val seed = live.attach(id, revision, channel) ?: continue
+            val boundary = (seed.firstOrNull() as? ChatEvent.UserMessage)?.promptId
+            observation = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    _restoringConversation.first { !it }
+                    for (event in seed) handleSideEvent(event)
+                    for (event in channel) {
+                        if (_currentConversationId.value != id) break
+                        handleSideEvent(event)
+                    }
+                } finally {
+                    live.detach(id, channel)
+                }
+            }
+            return if (boundary == null) rows else rows.takeWhile { it.id < boundary }
+        }
+    }
+
     fun switchToConversation(id: Long) {
         if (id == _currentConversationId.value) return
         cancelYoloMode()
@@ -330,6 +384,11 @@ class ChatViewModel @Inject constructor(
         // 队列属于当前 task；切走前落盘，切回时再从该 task 读取。
         if (_queue.value.isNotEmpty()) backgroundQueues[oldId] = TaskQueue(_queue.value, _queuePaused.value)
         val savedQueue = backgroundQueues.remove(id)
+        liveAssistant.reset()
+        liveReasoning.reset()
+        outputFlush?.cancel()
+        outputBuffers.clear()
+        observation?.cancel()
         conversationLoadJob?.cancel()
         _restoringConversation.value = true
         _fileRewindOpen.value = false
@@ -339,20 +398,20 @@ class ChatViewModel @Inject constructor(
         _steeringMessage.value = null
         _queuePaused.value = savedQueue?.pause ?: QueuePause.NONE
         _compactNotice.value = null
+        if (_currentConversationId.value != id) _lastTurnMetrics.value = null
         _currentConversationId.value = id
         com.andmx.workspace.ChangeTracker.load(id)
         _isLoading.value = controller.isTurnRunning(id)
         viewModelScope.launch { runCatching { repo.setUnreadAt(id, null) } }
-        currentAssistantText = ""
+        currentAssistantText.clear()
         streamingMessageId = 0L
-        lastStreamUiAt = 0L
         pendingEditMessageId = null
         _editingMessageId.value = null
         _messages.value = emptyList()
         _toolCalls.value = emptyList()
         _reasonings.value = emptyList()
         currentReasoningId = null
-        currentReasoningText = ""
+        currentReasoningText.clear()
         _approvals.value = emptyList()
         _subAgentItems.value = emptyList()
         _goalVerifications.value = emptyList()
@@ -360,7 +419,7 @@ class ChatViewModel @Inject constructor(
         conversationLoadJob = viewModelScope.launch {
             try {
                 if (savedQueue == null) loadQueueFor(id)
-                val history = runCatching { repo.messages(id) }.getOrDefault(emptyList())
+                val history = observeHistory(id)
                 ensureActive()
                 val msgs = mutableListOf<ChatMessage>()
                 val tools = mutableListOf<ToolCall>()
@@ -440,6 +499,9 @@ class ChatViewModel @Inject constructor(
                 runCatching { controller.focusConversation(id) }
                 ensureActive()
                 refreshContextUsage()
+            } catch (e: Exception) {
+                ensureActive()
+                _error.value = e.message ?: tr("无法恢复对话")
             } finally {
                 if (isActive && _currentConversationId.value == id) _restoringConversation.value = false
             }
@@ -466,7 +528,14 @@ class ChatViewModel @Inject constructor(
             ?: projectManager.guestMountPath
         val id = repo.createConversation(project = project, title = tr("新任务"))
         controller.moveDraftExecutionMode(id)
-        _currentConversationId.value = id
+        val waiting = if (current == 0L && _currentConversationId.value == current) _queue.value else emptyList()
+        if (waiting.isNotEmpty()) {
+            _queue.value = emptyList()
+            backgroundQueues[id] = TaskQueue(waiting, _queuePaused.value)
+            persistQueue(id, waiting)
+        }
+        switchToConversation(id)
+        conversationLoadJob?.join()
         return id
     }
 
@@ -541,15 +610,6 @@ class ChatViewModel @Inject constructor(
                 )
             }
         }
-        viewModelScope.launch {
-            _currentConversationId
-                .flatMapLatest { id ->
-                    if (id <= 0L) kotlinx.coroutines.flow.emptyFlow()
-                    else controller.sideEvents(id)
-                }
-                .collect { event -> handleSideEvent(event) }
-        }
-
         viewModelScope.launch {
             // 确保旧 DataStore provider 已迁移到 Room，Composer 能列出模型
             runCatching {
@@ -1023,11 +1083,15 @@ class ChatViewModel @Inject constructor(
         val trimmed = text.trim()
         if (trimmed.isEmpty() && _contextChips.value.isEmpty() && attachments.isEmpty()) return
         val conversationId = _currentConversationId.value
+        if (interruptions.value.any { it.id == conversationId }) {
+            _error.value = tr("请先核对中断任务")
+            return
+        }
         val preparedText = buildMessageWithContext(trimmed, attachments)
         val rawAttachments = attachments.filter { it.video == null && !it.uri.startsWith("data:image") }
         val resolvedAttachments = if (rawAttachments.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
             rawAttachments.map { attachment ->
-                com.andmx.ui.conversation.Attachments.fromUri(context, android.net.Uri.parse(attachment.uri))
+                com.andmx.ui.conversation.Attachments.fromUri(context, android.net.Uri.parse(attachment.uri), attachment.name)
             }
         }
         if (_currentConversationId.value != conversationId) return
@@ -1056,9 +1120,9 @@ class ChatViewModel @Inject constructor(
             _error.value = it
             return
         }
-        val pending = QueuedMessage(withContext, images, videos)
+        val pending = QueuedMessage(withContext, images, videos).identified()
         _contextChips.value = emptyList()
-        if (compactJob?.isActive == true) {
+        if (compactJob?.isActive == true || conversationId in dispatching) {
             _queue.value = _queue.value + pending
             persistQueue()
             return
@@ -1463,7 +1527,7 @@ class ChatViewModel @Inject constructor(
                 if (cmd.action in setOf(GoalAction.SET, GoalAction.EDIT, GoalAction.RESUME) &&
                     (_isLoading.value || controller.isTurnRunning(_currentConversationId.value) || compactJob?.isActive == true)
                 ) {
-                    _queue.value = _queue.value + QueuedMessage(text, goalCommand = true)
+                    _queue.value = _queue.value + QueuedMessage(text, goalCommand = true).identified()
                     persistQueue()
                 } else {
                     viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { applyGoalCommand(cmd, ensureConversationReady()) }
@@ -1485,7 +1549,7 @@ class ChatViewModel @Inject constructor(
         handleSlash("/goal resume")
     }
 
-    private suspend fun applyGoalCommand(cmd: SlashResult.Goal, id: Long): Boolean {
+    private suspend fun applyGoalCommand(cmd: SlashResult.Goal, id: Long, input: QueuedMessage? = null): Boolean {
         fun show(text: String) {
             if (id == _currentConversationId.value) appendLocalAssistant(text)
         }
@@ -1521,7 +1585,7 @@ class ChatViewModel @Inject constructor(
         }
         if (startsTurn) {
             val objective = if (cmd.action == GoalAction.RESUME) goal.text else cmd.text
-            runTurn(objective, owner = id)
+            runTurn(objective, owner = id, input = input)
         }
         return startsTurn
     }
@@ -1821,56 +1885,38 @@ class ChatViewModel @Inject constructor(
     }
 
     fun regenerate() {
-        if (_isLoading.value) return
-        val hasUser = _messages.value.any { it.role == "user" }
-        if (!hasUser) {
-            _error.value = tr("没有可重新生成的用户消息")
-            return
-        }
-        val msgs = _messages.value.toMutableList()
-        while (msgs.isNotEmpty() && msgs.last().role == "assistant") {
-            msgs.removeAt(msgs.lastIndex)
-        }
-        _messages.value = msgs
-        val keepAfter = msgs.lastOrNull()?.sortKey ?: 0L
-        _reasonings.value = _reasonings.value.filter { it.sortKey <= keepAfter }
-        _toolCalls.value = _toolCalls.value.filter { it.sortKey <= keepAfter }
-        _approvals.value = _approvals.value.filter { it.sortKey <= keepAfter }
-        _subAgentItems.value = _subAgentItems.value.filter { it.sortKey <= keepAfter }
-        _goalVerifications.value = _goalVerifications.value.filter { it.sortKey <= keepAfter }
-        currentReasoningId = null
-        currentReasoningText = ""
-        lastReasoningUiAt = 0L
-        currentAssistantText = ""
-        streamingMessageId = 0L
-        lastStreamUiAt = 0L
-        viewModelScope.launch {
-            _error.value = null
-            val conversationId = ensureConversationReady()
-            _isLoading.value = true
-            controller.launchRegenerate(conversationId)
-        }
+        val answer = _messages.value.lastOrNull { it.role == "assistant" && !it.isProcess } ?: return
+        retryFromAssistant(answer.id)
     }
 
-    /**
-     * Retry from any assistant turn: find its preceding user message, truncate
-     * that turn and resend the original user text. This is the mobile equivalent
-     * of upstream retryTurn for older turns; the last turn still uses the
-     * cheaper [regenerate] path.
-     */
     fun retryFromAssistant(assistantMessageId: Long) {
-        if (_isLoading.value) return
-        val msgs = _messages.value
-        val index = msgs.indexOfFirst { it.id == assistantMessageId && it.role == "assistant" }
+        if (_isLoading.value || _restoringConversation.value) return
+        val source = _currentConversationId.value
+        val messages = _messages.value
+        val index = messages.indexOfFirst { it.id == assistantMessageId && it.role == "assistant" }
         if (index < 0) return
-        val user = msgs.take(index).lastOrNull { it.role == "user" } ?: return
-        val text = user.content
-        if (text.isBlank()) return
+        val promptId = messages.take(index).lastOrNull { it.role == "user" }?.id ?: return
         viewModelScope.launch {
-            val conversationId = ensureConversationReady()
-            truncateFromUserMessage(conversationId, user.id)
-            _isLoading.value = true
-            runTurn(text)
+            try {
+                val prompt = repo.prompt(source, promptId)
+                val clips = kotlinx.serialization.json.Json.decodeFromString<List<VideoAttachment>>(prompt.videosJson.ifBlank { "[]" })
+                val images = kotlinx.serialization.json.Json.decodeFromString<List<String>>(prompt.imageUrlsJson.ifBlank { "[]" })
+                check(clips.all(VideoAttachments::isAvailable)) { tr("视频附件不可用，请重新选择") }
+                composerConfig.value.videoError(clips)?.let { error(it) }
+                if (source != _currentConversationId.value || _isLoading.value) return@launch
+                val queued = QueuedMessage(prompt.content, images, clips).identified()
+                val (branch, key) = repo.answerBranch(source, promptId) { version ->
+                    kotlinx.serialization.json.Json.encodeToString(listOf(queued.copy(versionKey = version)))
+                }
+                val input = queued.copy(versionKey = key)
+                if (source != _currentConversationId.value) return@launch
+                switchToConversation(branch)
+                conversationLoadJob?.join()
+                if (_currentConversationId.value == branch && _queue.value.singleOrNull() == input) resumeQueue()
+            } catch (e: Exception) {
+                ensureActive()
+                _error.value = e.message ?: tr("无法生成新版本")
+            }
         }
     }
 
@@ -1953,6 +1999,7 @@ class ChatViewModel @Inject constructor(
         _steeringMessage.value = null
         _queuePaused.value = QueuePause.NONE
         _recoverableQueue.value = emptyList()
+        queueWrite?.join()
         runCatching { repo.setPendingQueue(conversationId, "") }
 
         _messages.value = msgs.take(idx)
@@ -1962,11 +2009,9 @@ class ChatViewModel @Inject constructor(
         _subAgentItems.value = _subAgentItems.value.filter { it.sortKey < cutKey }
         _goalVerifications.value = _goalVerifications.value.filter { it.sortKey < cutKey }
         currentReasoningId = null
-        currentReasoningText = ""
-        lastReasoningUiAt = 0L
-        currentAssistantText = ""
+        currentReasoningText.clear()
+        currentAssistantText.clear()
         streamingMessageId = 0L
-        lastStreamUiAt = 0L
         processSortCursor = maxOf(
             _messages.value.maxOfOrNull { it.sortKey } ?: 0L,
             _toolCalls.value.maxOfOrNull { it.sortKey } ?: 0L,
@@ -2005,6 +2050,7 @@ class ChatViewModel @Inject constructor(
         editMessageId: Long? = null,
         videos: List<com.andmx.llm.VideoAttachment> = emptyList(),
         owner: Long = _currentConversationId.value,
+        input: QueuedMessage? = null,
     ) {
         viewModelScope.launch {
             val conversationId = owner.takeIf { it > 0 } ?: ensureConversationReady()
@@ -2017,17 +2063,27 @@ class ChatViewModel @Inject constructor(
                 turnUsageBaselineTotal = 0
                 _isLoading.value = true
             }
-            runCatching { repo.setTaskStatus(conversationId, "running") }
-            runCatching { repo.setUnreadAt(conversationId, null) }
+            if (interruptions.value.any { it.id == conversationId }) {
+                if (conversationId == _currentConversationId.value) _isLoading.value = false
+                return@launch
+            }
+            if (input == null) runCatching { repo.setUnreadAt(conversationId, null) }
             if (editMessageId != null) {
                 truncateFromUserMessage(conversationId, editMessageId)
             }
-            controller.launchTurn(conversationId, text, images, videos)
+            controller.launchTurn(conversationId, text, images, videos, input)
         }
+    }
+
+    fun turnHandle(id: Long) = controller.turnHandle(id)
+
+    fun stopIfCurrent(id: Long, job: Job?) {
+        if (id == _currentConversationId.value && job != null && job === controller.turnHandle(id)) stop()
     }
 
     fun stop() {
         pauseQueue(QueuePause.STOPPED)
+        flushOutputs()
         finalizeReasoning()
         val id = _currentConversationId.value
         if (id > 0L) controller.cancelTurn(id)
@@ -2046,9 +2102,10 @@ class ChatViewModel @Inject constructor(
         }
         val current = _messages.value.toMutableList()
         val idx = current.indexOfLast { it.role == "assistant" && it.isStreaming }
-        if (idx >= 0) current[idx] = current[idx].copy(isStreaming = false)
+        if (idx >= 0) current[idx] = current[idx].copy(isStreaming = false, content = currentAssistantText.toString())
+        streamingMessageId = 0L
         _messages.value = current
-        currentAssistantText = ""
+        currentAssistantText.clear()
         refreshContextUsage()
     }
 
@@ -2057,14 +2114,11 @@ class ChatViewModel @Inject constructor(
         contextUsageJob = viewModelScope.launch {
             kotlinx.coroutines.delay(120)
             val id = _currentConversationId.value
-            val estimated = if (id > 0L) {
-                controller.estimateContextTokens(id)
-            } else {
+            val estimated = if (id > 0L) controller.estimateContextTokens(id) else 0
+            _contextTokens.value = if (estimated > 0) estimated else {
                 val texts = _messages.value.map { it.content } + _toolCalls.value.map { it.args + (it.output ?: "") }
                 com.andmx.agent.TokenEstimate.estimateAll(texts)
             }
-            val real = controller.tokenUsage.value.total
-            _contextTokens.value = if (real > 0) maxOf(estimated, real) else estimated
             val settings = settingsStore.settings.firstOrNull()
             val providers = providerStore.providers.firstOrNull().orEmpty()
             val provider = providers.firstOrNull { it.id == settings?.activeProviderId }
@@ -2704,15 +2758,14 @@ class ChatViewModel @Inject constructor(
     fun cancelSwitchModel() { _modelSwitchGuard.value = null }
 
     private fun drainQueue(owner: Long = _currentConversationId.value) {
-        if (controller.isTurnRunning(owner) || compactJobs[owner]?.isActive == true) return
+        if (owner in dispatching || interruptions.value.any { it.id == owner } || controller.isTurnRunning(owner) || compactJobs[owner]?.isActive == true) return
         if (owner == _currentConversationId.value) {
             if (_queuePaused.value != QueuePause.NONE) return
             _steeringMessage.value = null
             val next = _queue.value.firstOrNull() ?: return
             if (pauseForVideoError(next)) return
             _queue.value = _queue.value.drop(1)
-            persistQueue()
-            dispatchQueued(next, owner)
+            dispatchQueued(next, owner, _queue.value)
             return
         }
         val queue = backgroundQueues[owner] ?: return
@@ -2725,17 +2778,54 @@ class ChatViewModel @Inject constructor(
         val remaining = queue.items.drop(1)
         if (remaining.isEmpty()) backgroundQueues.remove(owner)
         else backgroundQueues[owner] = queue.copy(items = remaining)
-        persistQueue(owner, remaining)
-        dispatchQueued(next, owner)
+        dispatchQueued(next, owner, remaining)
     }
 
-    private fun dispatchQueued(item: QueuedMessage, owner: Long = _currentConversationId.value) {
-        val cmd = if (item.goalCommand) SlashCommands.parse(item.text) as? SlashResult.Goal else null
-        if (cmd == null) {
-            runTurn(item.text, item.images, videos = item.videos, owner = owner)
-        } else {
-            viewModelScope.launch {
-                if (!applyGoalCommand(cmd, owner)) drainQueue(owner)
+    private var queueWrite: Job? = null
+    private val dispatching = mutableSetOf<Long>()
+
+    private fun writeQueue(block: suspend () -> Unit) {
+        val earlier = queueWrite
+        queueWrite = viewModelScope.launch {
+            earlier?.join()
+            try {
+                block()
+            } catch (e: Exception) {
+                ensureActive()
+                _error.value = e.message ?: tr("无法保存队列")
+            }
+        }
+    }
+
+    private fun dispatchQueued(raw: QueuedMessage, owner: Long, remaining: List<QueuedMessage>) {
+        val item = raw.identified()
+        dispatching.add(owner)
+        writeQueue {
+            try {
+                val json = if (remaining.isEmpty()) "" else kotlinx.serialization.json.Json.encodeToString(remaining)
+                if (controller.isTurnRunning(owner) || !repo.claimInput(owner, item.requestId, kotlinx.serialization.json.Json.encodeToString(item), json)) {
+                    val saved = readQueue(owner)
+                    if (owner == _currentConversationId.value) _queue.value = saved
+                    else if (saved.isNotEmpty()) backgroundQueues[owner] = TaskQueue(saved, QueuePause.STOPPED)
+                    return@writeQueue
+                }
+                val cmd = if (item.goalCommand) SlashCommands.parse(item.text) as? SlashResult.Goal else null
+                if (cmd == null) {
+                    runTurn(item.text, item.images, videos = item.videos, owner = owner, input = item)
+                } else if (!applyGoalCommand(cmd, owner, item)) {
+                    repo.rejectInput(owner)
+                }
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                repo.settleTurn(owner)
+                val saved = readQueue(owner)
+                if (owner == _currentConversationId.value) {
+                    _queue.value = saved
+                    pauseQueue(QueuePause.ERROR)
+                } else backgroundQueues[owner] = TaskQueue(saved, QueuePause.ERROR)
+                throw e
+            } finally {
+                dispatching.remove(owner)
             }
         }
     }
@@ -2775,6 +2865,7 @@ class ChatViewModel @Inject constructor(
         val item = _queue.value.getOrNull(index) ?: return
         if (pauseForVideoError(item)) return
         val id = _currentConversationId.value
+        if (id in dispatching || interruptions.value.any { it.id == id }) return
         if (compactJob?.isActive == true || (_isLoading.value || controller.isTurnRunning(id)) &&
             (item.goalCommand || item.images.isNotEmpty() || item.videos.isNotEmpty())
         ) {
@@ -2782,16 +2873,16 @@ class ChatViewModel @Inject constructor(
             return
         }
         _queue.value = _queue.value.filterIndexed { i, _ -> i != index }
-        persistQueue()
         if (_isLoading.value || controller.isTurnRunning(id)) {
             if (controller.steerActiveTurn(id, item.text)) {
+                persistQueue()
                 admitGuide(item.text, promoteAgents = true)
             } else {
                 _queue.value = listOf(item) + _queue.value
                 persistQueue()
             }
         } else {
-            dispatchQueued(item)
+            dispatchQueued(item, id, _queue.value)
         }
     }
 
@@ -2818,9 +2909,11 @@ class ChatViewModel @Inject constructor(
     /** busy 期排队输入落盘：进程重启后经 PendingCommandRecoveryBanner 恢复。 */
     private fun persistQueue(id: Long = _currentConversationId.value, items: List<QueuedMessage> = _queue.value) {
         if (id <= 0L) return
-        val json = if (items.isEmpty()) "" else kotlinx.serialization.json.Json.encodeToString(items)
-        viewModelScope.launch {
-            runCatching { repo.setPendingQueue(id, json) }
+        writeQueue {
+            val json = withContext(Dispatchers.Default) {
+                if (items.isEmpty()) "" else kotlinx.serialization.json.Json.encodeToString(items)
+            }
+            repo.setPendingQueue(id, json)
         }
     }
 
@@ -2828,10 +2921,12 @@ class ChatViewModel @Inject constructor(
     val recoverableQueue: StateFlow<List<QueuedMessage>> = _recoverableQueue.asStateFlow()
 
     private suspend fun loadQueueFor(conversationId: Long) {
+        queueWrite?.takeUnless { it === currentCoroutineContext()[Job] }?.join()
         val restored = readQueue(conversationId)
         currentCoroutineContext().ensureActive()
         if (_currentConversationId.value == conversationId) {
             _queue.value = restored
+            if (restored.isNotEmpty() && !controller.isTurnRunning(conversationId)) _queuePaused.value = QueuePause.STOPPED
             _recoverableQueue.value = emptyList()
         }
     }
@@ -3095,22 +3190,18 @@ class ChatViewModel @Inject constructor(
 
     private fun finalizeReasoning() {
         val id = currentReasoningId ?: return
-        val text = currentReasoningText
-        val convId = _currentConversationId.value
+        val text = currentReasoningText.toString()
         currentReasoningId = null
-        currentReasoningText = ""
-        lastReasoningUiAt = 0L
+        currentReasoningText.clear()
         if (text.isBlank()) {
             _reasonings.value = _reasonings.value.filterNot { it.id == id }
             return
         }
         _reasonings.value = _reasonings.value.map {
-            if (it.id == id) it.copy(content = text, isStreaming = false) else it
-        }
-        if (convId > 0L) {
-            viewModelScope.launch {
-                runCatching { repo.addMessage(convId, role = "reasoning", content = text) }
-            }
+            if (it.id == id) {
+                val duration = (System.currentTimeMillis() - it.sortKey).coerceAtLeast(0L)
+                it.copy(content = text, isStreaming = false, durationMs = duration)
+            } else it
         }
     }
 
@@ -3118,6 +3209,20 @@ class ChatViewModel @Inject constructor(
         val now = System.currentTimeMillis()
         processSortCursor = maxOf(processSortCursor + 1L, now)
         return processSortCursor
+    }
+
+    private val outputBuffers = mutableMapOf<String, StringBuilder>()
+    private var outputFlush: Job? = null
+
+    private fun flushOutputs() {
+        if (outputBuffers.isEmpty()) return
+        _toolCalls.value = _toolCalls.value.map { call ->
+            val chunk = outputBuffers[call.id]
+            if (call.isRunning && chunk != null) call.copy(
+                output = (call.output.orEmpty() + chunk).takeLast(MAX_LIVE_TOOL_OUTPUT_CHARS),
+            ) else call
+        }
+        outputBuffers.clear()
     }
 
     private fun handleEvent(event: ChatEvent) {
@@ -3135,9 +3240,10 @@ class ChatViewModel @Inject constructor(
                 if (turnFirstTokenAtMs == 0L) turnFirstTokenAtMs = event.atMs
             }
             is ChatEvent.UserMessage -> {
+                if (event.promptId != null && _messages.value.any { it.id == event.promptId }) return
                 val key = nextProcessSortKey()
                 _messages.value += ChatMessage(
-                    id = key,
+                    id = event.promptId ?: key,
                     role = "user",
                     content = event.text,
                     sortKey = key,
@@ -3150,7 +3256,7 @@ class ChatViewModel @Inject constructor(
                 if (first) {
                     val key = nextProcessSortKey()
                     currentReasoningId = "think-$key"
-                    currentReasoningText = ""
+                    currentReasoningText.clear()
                     _reasonings.value = _reasonings.value + ReasoningItem(
                         id = currentReasoningId!!,
                         content = "",
@@ -3158,60 +3264,28 @@ class ChatViewModel @Inject constructor(
                         sortKey = key,
                     )
                 }
-                currentReasoningText += event.text
-                val now = System.currentTimeMillis()
-                val shouldPublish = first ||
-                    lastReasoningUiAt == 0L ||
-                    now - lastReasoningUiAt >= 32L ||
-                    event.text.length > 24 ||
-                    currentReasoningText.length <= 48
-                if (!shouldPublish) return
-                lastReasoningUiAt = now
-                val id = currentReasoningId ?: return
-                _reasonings.value = _reasonings.value.map {
-                    if (it.id == id) it.copy(content = currentReasoningText, isStreaming = true) else it
-                }
+                currentReasoningText.append(event.text)
+                liveReasoning.publish(currentReasoningId!!, currentReasoningText)
             }
             is ChatEvent.ReasoningDone -> {
                 finalizeReasoning()
             }
             is ChatEvent.AssistantChunk -> {
                 finalizeReasoning()
-                currentAssistantText += event.text
-                val now = System.currentTimeMillis()
-                val current = _messages.value
-                val lastIndex = current.indexOfLast { it.role == "assistant" && it.isStreaming }
-                val shouldPublish = lastIndex < 0 ||
-                    lastStreamUiAt == 0L ||
-                    now - lastStreamUiAt >= 32L ||
-                    event.text.length > 48 ||
-                    currentAssistantText.length <= 64
-                if (!shouldPublish) return
-                lastStreamUiAt = now
-                val next = current.toMutableList()
-                if (lastIndex >= 0) {
-                    next[lastIndex] = next[lastIndex].copy(content = currentAssistantText)
-                } else {
+                currentAssistantText.append(event.text)
+                if (streamingMessageId == 0L) {
                     val key = nextProcessSortKey()
                     streamingMessageId = key
-                    next.add(
-                        ChatMessage(
-                            id = key,
-                            role = "assistant",
-                            content = currentAssistantText,
-                            isStreaming = true,
-                            sortKey = key,
-                            isProcess = true,
-                            createdAt = key,
-                        ),
+                    _messages.value += ChatMessage(
+                        id = key, role = "assistant", content = event.text, isStreaming = true,
+                        sortKey = key, isProcess = true, createdAt = key,
                     )
                 }
-                _messages.value = next
+                liveAssistant.publish(streamingMessageId.toString(), currentAssistantText)
             }
             is ChatEvent.AssistantComplete -> {
-                lastStreamUiAt = 0L
                 val text = event.fullText
-                currentAssistantText = ""
+                currentAssistantText.clear()
                 val completedStreamId = streamingMessageId
                 streamingMessageId = 0L
                 if (text.isBlank()) {
@@ -3296,12 +3370,12 @@ class ChatViewModel @Inject constructor(
                 val streamIndex = msgs.indexOfLast { it.role == "assistant" && it.isStreaming }
                 if (streamIndex >= 0) {
                     msgs[streamIndex] = msgs[streamIndex].copy(
-                        content = currentAssistantText.ifBlank { msgs[streamIndex].content },
+                        content = currentAssistantText.toString().ifBlank { msgs[streamIndex].content },
                         isStreaming = false,
                         isProcess = true,
                     )
-                    currentAssistantText = ""
-                    lastStreamUiAt = 0L
+                    currentAssistantText.clear()
+                    streamingMessageId = 0L
                     _messages.value = msgs
                 }
                 val tools = _toolCalls.value.toMutableList()
@@ -3329,18 +3403,16 @@ class ChatViewModel @Inject constructor(
                 }
             }
             is ChatEvent.ToolOutputDelta -> {
-                if (event.text.isNotEmpty()) {
-                    val current = _toolCalls.value.toMutableList()
-                    val index = current.indexOfFirst { it.id == event.id }
-                    if (index >= 0) {
-                        val merged = (current[index].output.orEmpty() + event.text)
-                            .takeLast(MAX_LIVE_TOOL_OUTPUT_CHARS)
-                        current[index] = current[index].copy(output = merged)
-                        _toolCalls.value = current
-                    }
+                val buffer = outputBuffers.getOrPut(event.id) { StringBuilder() }
+                buffer.append(event.text)
+                if (buffer.length > MAX_LIVE_TOOL_OUTPUT_CHARS) buffer.delete(0, buffer.length - MAX_LIVE_TOOL_OUTPUT_CHARS)
+                if (outputFlush?.isActive != true) outputFlush = viewModelScope.launch {
+                    kotlinx.coroutines.delay(64)
+                    flushOutputs()
                 }
             }
             is ChatEvent.ToolCallFinished -> {
+                outputBuffers.remove(event.id)
                 val current = _toolCalls.value.toMutableList()
                 val index = current.indexOfFirst { it.id == event.id }
                 if (index >= 0) {
@@ -3404,18 +3476,15 @@ class ChatViewModel @Inject constructor(
             is ChatEvent.Error -> {
                 _retryStatus.value = null
                 _error.value = event.message
+                finalizeReasoning()
+                val partial = currentAssistantText.toString()
+                _messages.value = _messages.value.map { if (it.isStreaming) it.copy(content = partial, isStreaming = false) else it }
+                currentAssistantText.clear()
+                streamingMessageId = 0L
                 pauseQueue(QueuePause.ERROR)
-                val failedId = _currentConversationId.value
-                if (failedId > 0L) {
-                    viewModelScope.launch { runCatching { repo.setTaskStatus(failedId, "failed") } }
-                }
             }
             is ChatEvent.Done -> {
                 _retryStatus.value = null
-                val doneId = _currentConversationId.value
-                if (doneId > 0L) {
-                    viewModelScope.launch { runCatching { repo.setTaskStatus(doneId, "completed") } }
-                }
                 finalizeReasoning()
                 // Turn 指标收口（诚实规则：时间戳不完整则不产出）。
                 turnEndedAtMs = System.currentTimeMillis()
@@ -3456,15 +3525,15 @@ class ChatViewModel @Inject constructor(
                     val m = msgs[streamIdx]
                     msgs[streamIdx] = m.copy(
                         isStreaming = false,
+                        content = currentAssistantText.toString().ifBlank { m.content },
                         isProcess = false,
                         completedAt = now,
                         createdAt = if (m.createdAt > 0L) m.createdAt else m.sortKey,
                     )
                     _messages.value = msgs
                 }
-                currentAssistantText = ""
+                currentAssistantText.clear()
                 streamingMessageId = 0L
-                lastStreamUiAt = 0L
                 refreshContextUsage()
             }
         }

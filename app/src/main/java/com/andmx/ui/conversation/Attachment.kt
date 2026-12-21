@@ -47,15 +47,27 @@ data class ImageAttachmentMeta(
         get() = byteSize.takeIf { it > 0 }?.let(::formatByteSize).orEmpty()
 }
 
+internal fun copyAttachment(input: java.io.InputStream, output: java.io.OutputStream, limit: Int): Boolean {
+    val buffer = ByteArray(8192)
+    var remaining = limit
+    while (remaining > 0) {
+        val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+        if (count < 0) return true
+        output.write(buffer, 0, count)
+        remaining -= count
+    }
+    return input.read() == -1
+}
+
 object Attachments {
     private const val LIMIT = 200 * 1024
-    private const val IMAGE_LIMIT = 5 * 1024 * 1024
+    internal const val IMAGE_LIMIT = 5 * 1024 * 1024
 
     /** Read a SAF/content [uri] into an [Attachment]. */
-    fun fromUri(context: Context, uri: Uri): Attachment? = runCatching {
-        val name = displayName(context, uri) ?: uri.lastPathSegment ?: "file"
+    fun fromUri(context: Context, uri: Uri, displayLabel: String? = null): Attachment? = runCatching {
+        val name = displayLabel?.takeIf { it.isNotBlank() } ?: displayName(context, uri) ?: uri.lastPathSegment ?: "file"
         val mime = context.contentResolver.getType(uri)?.takeIf { it.isNotBlank() }
-            ?: mimeFromName(name)
+            ?: mimeFromName(uri.lastPathSegment.orEmpty()).ifEmpty { mimeFromName(name) }
         val videoMime = VideoAttachments.mimeFor(name, mime)
         if (videoMime != null) {
             val video = context.contentResolver.openInputStream(uri)?.use {
@@ -63,8 +75,14 @@ object Attachments {
             } ?: return null
             return Attachment(name, "(video)", video = video)
         }
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-        if (mime.startsWith("image/") && bytes.size <= IMAGE_LIMIT) {
+        val image = mime.startsWith("image/")
+        val buffer = java.io.ByteArrayOutputStream()
+        val complete = context.contentResolver.openInputStream(uri)?.use {
+            copyAttachment(it, buffer, if (image) IMAGE_LIMIT else LIMIT)
+        } ?: return null
+        if (image && !complete) return null
+        val bytes = buffer.toByteArray()
+        if (image) {
             val prepared = compressImageForModel(bytes, mime)
             val outMime = prepared.mime
             val outBytes = prepared.bytes
@@ -87,8 +105,8 @@ object Attachments {
         }
         val isBinary = bytes.take(4096).any { it.toInt() == 0 }
         if (isBinary) return Attachment(name, "(二进制文件,未内联)", truncated = true)
-        val text = String(bytes.copyOf(minOf(bytes.size, LIMIT)), Charsets.UTF_8)
-        Attachment(name, text, truncated = bytes.size > LIMIT)
+        val text = String(bytes, Charsets.UTF_8)
+        Attachment(name, text, truncated = !complete)
     }.getOrNull()
 
 

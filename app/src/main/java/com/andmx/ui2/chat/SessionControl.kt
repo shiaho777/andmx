@@ -167,6 +167,7 @@ internal class SessionControl {
         turnJobs[conversationId]?.cancel()
     }
 
+    @Synchronized
     fun startTurnJob(
         conversationId: Long,
         scope: CoroutineScope,
@@ -174,6 +175,7 @@ internal class SessionControl {
         release: () -> Unit,
         block: suspend () -> Unit,
     ): Job {
+        turnJobs[conversationId]?.takeUnless { it.isCompleted }?.let { return it }
         val job = scope.launch(start = CoroutineStart.LAZY) {
             beginTurn(conversationId)
             acquire()
@@ -181,12 +183,13 @@ internal class SessionControl {
                 block()
             } finally {
                 release()
-                endTurn(conversationId)
             }
         }
         turnJobs[conversationId] = job
         job.invokeOnCompletion {
-            if (turnJobs[conversationId] === job) turnJobs.remove(conversationId)
+            synchronized(this) {
+                if (turnJobs.remove(conversationId, job)) endTurn(conversationId)
+            }
         }
         job.start()
         return job
@@ -200,8 +203,12 @@ internal class SessionControl {
     fun sideEvents(conversationId: Long): SharedFlow<ChatEvent> =
         liveBus(conversationId)
 
-    fun emitLiveEvent(conversationId: Long, event: ChatEvent): Boolean =
-        liveBus(conversationId).tryEmit(event)
+    val liveTurns = LiveTurns()
+
+    fun emitLiveEvent(conversationId: Long, event: ChatEvent): Boolean {
+        liveTurns.publish(conversationId, event)
+        return liveBus(conversationId).tryEmit(event)
+    }
 
     fun clearLiveEvents(conversationId: Long) {
         liveChatEvents.remove(conversationId)

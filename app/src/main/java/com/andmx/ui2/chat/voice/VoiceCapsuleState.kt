@@ -34,25 +34,55 @@ class VoiceCapsuleState(
     private var engine = VoiceEngine.NONE
     private var startedAtMs = 0L
     private var recordingFile: File? = null
+    var preview by mutableStateOf("")
+        private set
+    var firstPreviewMs by mutableStateOf<Long?>(null)
+        private set
     private var session = 0
     private var downloadRunning = false
 
-    private val systemListener = object : VoiceInputManager.SystemListener {
-        override fun onPartial(text: String) {}
+    fun offlineRecording() = engine == VoiceEngine.WHISPER_OFFLINE
+
+    private fun displayPartial(text: String) {
+        if (text.isBlank()) return
+        if (firstPreviewMs == null) firstPreviewMs = (nowMs() - startedAtMs).coerceAtLeast(0)
+        preview = text.takeLast(400)
+    }
+
+    suspend fun previewOffline() {
+        if (engine != VoiceEngine.WHISPER_OFFLINE || phase != VoicePhase.RECORDING) return
+        val file = recordingFile ?: return
+        val token = session
+        var previous = 0L
+        while (session == token && phase == VoicePhase.RECORDING) {
+            kotlinx.coroutines.delay(2200)
+            if (session != token || phase != VoicePhase.RECORDING) return
+            val length = file.length()
+            if (length - previous < 16000) continue
+            previous = length
+            val partial = manager.transcribeWhisper(file, preview = true)
+            if (session == token && phase == VoicePhase.RECORDING && partial != null) displayPartial(partial)
+        }
+    }
+
+    private fun systemListener(token: Int) = object : VoiceInputManager.SystemListener {
+        override fun onPartial(text: String) {
+            if (session == token && phase == VoicePhase.RECORDING && engine == VoiceEngine.SYSTEM) displayPartial(text)
+        }
         override fun onRms(level: Float) {
-            if (phase == VoicePhase.RECORDING && engine == VoiceEngine.SYSTEM) {
+            if (session == token && phase == VoicePhase.RECORDING && engine == VoiceEngine.SYSTEM) {
                 this@VoiceCapsuleState.level = level
             }
         }
 
         override fun onFinal(text: String) {
-            if (phase != VoicePhase.RECORDING || engine != VoiceEngine.SYSTEM) return
+            if (session != token || phase != VoicePhase.RECORDING || engine != VoiceEngine.SYSTEM) return
             finishIdle()
             onInsertText(text)
         }
 
         override fun onError(message: String) {
-            if (phase != VoicePhase.RECORDING || engine != VoiceEngine.SYSTEM) return
+            if (session != token || phase != VoicePhase.RECORDING || engine != VoiceEngine.SYSTEM) return
             finishIdle()
             showError(message)
         }
@@ -65,16 +95,20 @@ class VoiceCapsuleState(
         message = null
         val available = manager.currentEngine()
         if (available == VoiceEngine.NONE) return false
-        if (available == VoiceEngine.SYSTEM && manager.startSystem(systemListener)) {
+        session++
+        preview = ""
+        firstPreviewMs = null
+        if (available == VoiceEngine.SYSTEM && manager.startSystem(systemListener(session))) {
             engine = VoiceEngine.SYSTEM
             recordingFile = null
         } else {
-            val file = manager.startRecording(useWhisper = available == VoiceEngine.WHISPER_OFFLINE)
+            val fallback = if (available == VoiceEngine.SYSTEM) manager.fallbackEngine() else available
+            val file = manager.startRecording(useWhisper = fallback == VoiceEngine.WHISPER_OFFLINE)
             if (file == null) {
                 showError(tr("录音启动失败，请检查麦克风权限"))
                 return false
             }
-            engine = if (available == VoiceEngine.SYSTEM) manager.fallbackEngine() else available
+            engine = fallback
             recordingFile = file
         }
         startedAtMs = nowMs()
@@ -189,6 +223,7 @@ class VoiceCapsuleState(
     }
 
     private fun finishIdle() {
+        preview = ""
         phase = VoicePhase.IDLE
         recordingFile = null
         elapsedMs = 0L

@@ -1,5 +1,6 @@
 package com.andmx.llm
 
+import kotlinx.serialization.json.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +15,7 @@ data class TokenUsage(
     val outputTokens: Int = 0,
     val reasoningOutputTokens: Int = 0,
     val totalTokens: Int = 0,
+    val cacheWriteTokens: Int = 0,
 ) {
     operator fun plus(other: TokenUsage): TokenUsage = TokenUsage(
         inputTokens = inputTokens + other.inputTokens,
@@ -21,6 +23,16 @@ data class TokenUsage(
         outputTokens = outputTokens + other.outputTokens,
         reasoningOutputTokens = reasoningOutputTokens + other.reasoningOutputTokens,
         totalTokens = totalTokens + other.totalTokens,
+        cacheWriteTokens = cacheWriteTokens + other.cacheWriteTokens,
+    )
+
+    fun deltaFrom(old: TokenUsage) = TokenUsage(
+        (inputTokens - old.inputTokens).coerceAtLeast(0),
+        (cachedInputTokens - old.cachedInputTokens).coerceAtLeast(0),
+        (outputTokens - old.outputTokens).coerceAtLeast(0),
+        (reasoningOutputTokens - old.reasoningOutputTokens).coerceAtLeast(0),
+        (totalTokens - old.totalTokens).coerceAtLeast(0),
+        (cacheWriteTokens - old.cacheWriteTokens).coerceAtLeast(0),
     )
 }
 
@@ -50,6 +62,7 @@ class TokenUsageTracker {
     val lastTurnUsage: StateFlow<TokenUsage> = _lastTurnUsage.asStateFlow()
 
     /** Record usage from a completed turn. */
+    @Synchronized
     fun recordTurn(usage: TokenUsage) {
         _lastTurnUsage.value = usage
         _sessionUsage.value = _sessionUsage.value + usage
@@ -61,15 +74,18 @@ class TokenUsageTracker {
     }
 
     /** Reset session-level tracking (new conversation). */
+    @Synchronized
     fun reset() {
         _sessionUsage.value = TokenUsage()
         _lastTurnUsage.value = TokenUsage()
         _rateLimit.value = RateLimitStatus()
     }
 
-    fun restore(input: Int, output: Int, cached: Int = 0, total: Int = 0) {
+    @Synchronized
+    fun restore(input: Int, output: Int, cached: Int = 0, total: Int = 0, written: Int = 0) {
         val usage = TokenUsage(
             inputTokens = input.coerceAtLeast(0),
+            cacheWriteTokens = written.coerceAtLeast(0),
             cachedInputTokens = cached.coerceAtLeast(0),
             outputTokens = output.coerceAtLeast(0),
             totalTokens = if (total > 0) total else (input + output).coerceAtLeast(0),
@@ -89,23 +105,17 @@ class TokenUsageTracker {
     /** Parse token usage from a JSON response object (usage field). */
     companion object {
         fun parseUsage(obj: kotlinx.serialization.json.JsonObject): TokenUsage {
-            val input = obj["prompt_tokens"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }
-                ?: obj["input_tokens"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }
-                ?: 0
-            val cached = obj["prompt_tokens_details"]?.let {
-                ((it as? kotlinx.serialization.json.JsonObject)?.get("cached_tokens") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
-            } ?: obj["cached_input_tokens"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }
-                ?: 0
-            val output = obj["completion_tokens"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }
-                ?: obj["output_tokens"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }
-                ?: 0
-            val reasoning = obj["completion_tokens_details"]?.let {
-                ((it as? kotlinx.serialization.json.JsonObject)?.get("reasoning_tokens") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
-            } ?: obj["reasoning_output_tokens"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }
-                ?: 0
-            val total = obj["total_tokens"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }
-                ?: (input + output)
-            return TokenUsage(input, cached, output, reasoning, total)
+            fun JsonObject.count(key: String) = (get(key) as? JsonPrimitive)?.intOrNull?.coerceAtLeast(0)
+            val details = (obj["prompt_tokens_details"] ?: obj["input_tokens_details"]) as? JsonObject
+            val read = obj.count("cache_read_input_tokens")
+            val written = obj.count("cache_creation_input_tokens")
+            val cached = read ?: details?.count("cached_tokens") ?: obj.count("cached_input_tokens") ?: 0
+            val input = obj.count("prompt_tokens") ?: ((obj.count("input_tokens") ?: 0) + (read ?: 0) + (written ?: 0))
+            val output = obj.count("completion_tokens") ?: obj.count("output_tokens") ?: 0
+            val outputDetails = (obj["completion_tokens_details"] ?: obj["output_tokens_details"]) as? JsonObject
+            val reasoning = outputDetails?.count("reasoning_tokens") ?: obj.count("reasoning_output_tokens") ?: 0
+            val total = obj.count("total_tokens")?.takeIf { it > 0 } ?: (input + output)
+            return TokenUsage(input, cached, output, reasoning, total, written ?: details?.count("cache_write_tokens") ?: 0)
         }
 
         fun parseRateLimit(headers: java.net.HttpURLConnection): RateLimitStatus {

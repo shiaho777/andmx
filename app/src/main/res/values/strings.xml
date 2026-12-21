@@ -1437,4 +1437,6 @@
     <string name="str_goal_pause_button">"暂停目标"</string>
     <string name="str_goal_resume_button">"继续目标"</string>
     <string name="str_goal_resume_paused_only">"只有已暂停的目标可以继续。"</string>
+    <string name="str_chat_reasoning">思考过程</string>
+    <string name="str_chat_continue">继续这个任务…</string>
 </resources>

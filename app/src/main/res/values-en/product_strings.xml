@@ -98,9 +98,13 @@
     <string name="str_product_100">Contribution guide</string>
     <string name="str_product_101">Report an issue on GitHub</string>
     <string name="str_product_102">Preview and copy diagnostics</string>
-    <string name="str_product_103">Includes the version, platform, and build information. You decide whether to paste it into a report.</string>
+    <string name="str_product_103">Includes version, network status and Alpine timings. You choose whether to share it.</string>
     <string name="str_product_104">Diagnostics</string>
     <string name="str_product_close_diff">Close diff</string>
     <string name="str_product_offline_guide">Offline guide</string>
     <string name="str_product_stable_channel">GitHub stable channel</string>
+    <string name="shared_image_unreadable">Unable to import the image. Check that it is readable and at most 5 MiB.</string>
+    <string name="str_network_offline">The device is offline</string>
+    <string name="str_network_blocked">Android has restricted network access for this app</string>
+    <string name="str_stop_screen_capture">Stop screen capture</string>
 </resources>

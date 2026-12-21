@@ -1,9 +1,12 @@
 package com.andmx.ui2.chat
 
+data class InterruptedTurn(val id: Long, val title: String, val tools: String, val unclaimed: Boolean)
+
 sealed class ChatEvent {
     data class UserMessage(
         val text: String,
         val imageUrls: List<String> = emptyList(),
+        val promptId: Long? = null,
     ) : ChatEvent()
     data class AssistantChunk(val text: String) : ChatEvent()
     data class ReasoningChunk(val text: String) : ChatEvent()
@@ -112,6 +115,7 @@ data class ReasoningItem(
     val content: String,
     val isStreaming: Boolean = true,
     val sortKey: Long = System.currentTimeMillis(),
+    val durationMs: Long? = null,
 )
 
 /** 一次 goal 完成度验证的时间线条目。 */

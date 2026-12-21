@@ -1,0 +1,19 @@
+<resources>
+    <string name="str_turn_generate_version">"Generate a new version"</string>
+    <string name="str_turn_version_details">"The original answer and later messages will be kept. The question and attachments will be resent in the same workspace. Tools may run again. Switching versions does not restore files."</string>
+    <string name="str_turn_previous_version">"Previous version"</string>
+    <string name="str_turn_next_version">"Next version"</string>
+    <string name="str_turn_version_failed">"Could not generate a new version"</string>
+    <string name="str_turn_interrupted">"Task interrupted"</string>
+    <string name="str_turn_review_first">"Review the interrupted task first"</string>
+    <string name="str_turn_unconfirmed">"Delivery is unconfirmed. You can return the message to the queue and send it manually."</string>
+    <string name="str_turn_tool_unknown">"The tool result is unknown. Review the changes first."</string>
+    <string name="str_turn_unfinished">"The last run was interrupted. Review the last message. There will be no automatic retry."</string>
+    <string name="str_turn_requeue">"Return to queue"</string>
+    <string name="str_turn_discard">"Discard unsent message"</string>
+    <string name="str_turn_reviewed">"Reviewed"</string>
+    <string name="str_turn_view_interrupted">"Review interrupted tasks"</string>
+    <string name="str_turn_save_status">"Could not save task status"</string>
+    <string name="str_turn_save_queue">"Could not save queue"</string>
+    <string name="str_turn_restore_failed">"Could not restore conversation"</string>
+</resources>

@@ -1437,4 +1437,6 @@
     <string name="str_goal_pause_button">"Pause goal"</string>
     <string name="str_goal_resume_button">"Resume goal"</string>
     <string name="str_goal_resume_paused_only">"Only a paused goal can be resumed."</string>
+    <string name="str_chat_reasoning">Reasoning</string>
+    <string name="str_chat_continue">Continue this task…</string>
 </resources>

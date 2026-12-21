@@ -91,6 +91,7 @@ import com.andmx.llm.VideoAttachment
 import com.andmx.llm.ApiToolCall
 import com.andmx.llm.LlmClient
 import com.andmx.llm.TokenUsage
+import com.andmx.data.sourceLabel
 import com.andmx.llm.TokenUsageTracker
 import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.mcp.McpContextTools
@@ -481,7 +482,11 @@ class ChatController private constructor(private val context: Context) {
     val contextBreakdown: StateFlow<List<ContextBreakdownItem>> = _contextBreakdown.asStateFlow()
 
     private fun refreshContextBreakdown(conversationId: Long) {
-        val session = sessions[conversationId] ?: return
+        val session = sessions[conversationId]
+        if (session == null) {
+            _contextBreakdown.value = emptyList()
+            return
+        }
         val tools = session.engine.listTools()
         val mcp = tools.count { ToolArgs.isMcpName(it.first) }
         val builtin = (tools.size - mcp).coerceAtLeast(0)
@@ -506,24 +511,52 @@ class ChatController private constructor(private val context: Context) {
     private val sessionSendLedger get() = sessionControl.sessionSendLedger
     val runningIds: StateFlow<Set<Long>> get() = sessionControl.runningIds
 
+    internal fun turnHandle(id: Long) = sessionControl.activeTurnJob(id)
+
     fun isTurnRunning(conversationId: Long): Boolean = sessionControl.isTurnRunning(conversationId)
 
     /** 回合跑在进程级作用域里，切换会话或退出界面都不会取消它。 */
+    internal val liveTurns get() = sessionControl.liveTurns
+
     fun launchTurn(
         conversationId: Long,
         text: String,
         images: List<String> = emptyList(),
         videos: List<VideoAttachment> = emptyList(),
+        input: QueuedMessage? = null,
     ): Job {
         sessionControl.activeTurnJob(conversationId)?.let { return it }
         return startTurnJob(conversationId) {
-            runInTaskWorkspace(conversationId) {
-                sendMessage(conversationId, text, images, videos).collect { ev ->
-                    if (ev is ChatEvent.Error) {
-                        repo.setTaskStatus(conversationId, "failed")
-                        if (goalFor(conversationId).isActivelyPursued) setGoalStatus(conversationId, GoalStatus.PAUSED, ev.message)
+            try {
+                if (repo.conversation(conversationId)?.taskStatus == "interrupted") {
+                    sessionControl.emitLiveEvent(conversationId, ChatEvent.Error(tr("请先核对中断任务")))
+                    return@startTurnJob
+                }
+                runInTaskWorkspace(conversationId) {
+                    val reasoning = StringBuilder()
+                    sendMessageFlow(conversationId, text, images, videos, input).collect { ev ->
+                        if (ev is ChatEvent.ReasoningChunk) reasoning.append(ev.text)
+                        if (ev is ChatEvent.ReasoningDone && reasoning.isNotBlank()) {
+                            repo.addMessage(conversationId, "reasoning", reasoning.toString())
+                            reasoning.clear()
+                        }
+                        if (ev is ChatEvent.Error) {
+                            repo.setTaskStatus(conversationId, "failed")
+                            if (goalFor(conversationId).isActivelyPursued) setGoalStatus(conversationId, GoalStatus.PAUSED, ev.message)
+                        }
+                        sessionControl.emitLiveEvent(conversationId, ev)
                     }
-                    sessionControl.emitLiveEvent(conversationId, ev)
+                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                sessionControl.emitLiveEvent(conversationId, ChatEvent.Error(error.message ?: tr("任务失败")))
+            } finally {
+                liveTurns.finish(conversationId)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    runCatching { repo.settleTurn(conversationId) }.onFailure {
+                        sessionControl.emitLiveEvent(conversationId, ChatEvent.Error(tr("无法保存任务状态")))
+                    }
                 }
             }
         }
@@ -772,7 +805,6 @@ class ChatController private constructor(private val context: Context) {
             runCatching { cronStore.markRan(auto.id) }
             runCatching { scheduleAutomationWake() }
             runCatching {
-                repo.setTaskStatus(auto.conversationId, "completed")
                 repo.setUnreadAt(auto.conversationId, System.currentTimeMillis())
             }
         }
@@ -1484,7 +1516,8 @@ class ChatController private constructor(private val context: Context) {
                 protectedFacts = if (id == keepId) facts + "operation" else facts,
             )
         }
-        SessionEvictionPolicy.selectEvictions(candidates, now).forEach { id ->
+        val limit = com.andmx.android.Workbench.current.effective.sessions
+        SessionEvictionPolicy.selectEvictions(candidates, now, SessionEvictionConfig(limit, limit / 2)).forEach { id ->
             if (id != keepId && sessionControl.protectedFacts(id).isEmpty()) clearSession(id)
         }
     }
@@ -1528,9 +1561,10 @@ class ChatController private constructor(private val context: Context) {
         text: String,
         images: List<String> = emptyList(),
         videos: List<VideoAttachment> = emptyList(),
+        input: QueuedMessage? = null,
     ): Flow<ChatEvent> = flow {
-        emit(ChatEvent.UserMessage(text, images))
-        repo.addMessage(conversationId, "user", text, imageUrls = images, videos = videos)
+        val rowId = repo.admitUser(conversationId, text, images, videos, input?.requestId, input?.versionKey)
+        emit(ChatEvent.UserMessage(text, images, rowId))
         runCatching {
             topicArchive.append(
                 conversationId.toString(),
@@ -1580,7 +1614,7 @@ class ChatController private constructor(private val context: Context) {
 
         ensureExtraTools()
         ensureHooksLoaded()
-        val session = obtainSession(conversationId, provider, settings)
+        val session = obtainSession(conversationId, provider, settings, rowId)
         session.lastUserText = text
         session.turnToolOutputs.clear()
         val memoryRecall = if (settings.memoryEnabled) {
@@ -1601,7 +1635,6 @@ class ChatController private constructor(private val context: Context) {
             if (hookResult != null) {
                 if (hookResult.decision == HookSystem.HookDecision.BLOCK) {
                     emit(ChatEvent.Error(hookResult.message?.ifBlank { tr("被 UserPromptSubmit hook 拦截") } ?: tr("被 UserPromptSubmit hook 拦截")))
-                    emit(ChatEvent.Done)
                     return@flow
                 }
                 if (hookResult.decision == HookSystem.HookDecision.MODIFY && !hookResult.modifiedInput.isNullOrBlank()) {
@@ -1619,9 +1652,11 @@ class ChatController private constructor(private val context: Context) {
             settings.model,
             transcriptPath = repo.conversation(conversationId)?.rolloutPath,
         )
-        val toolArgsById = mutableMapOf<String, String>()
+        val toolArgsById = mutableMapOf<String, AgentEvent.ToolStarted>()
+        val usageStart = trackerFor(conversationId).sessionUsage.value
+        val deliveries = mutableMapOf<Long, String>()
         val writer = writerFor(conversationId)
-        val turnId = "turn-${System.currentTimeMillis()}"
+        val turnId = "turn-${java.util.UUID.randomUUID()}"
         runCatching {
             writer.writeTurnContext(
                 com.andmx.data.rollout.TurnContext(
@@ -1646,6 +1681,8 @@ class ChatController private constructor(private val context: Context) {
                     writer = writer,
                     turnId = turnId,
                     toolArgsById = toolArgsById,
+                    usageStart = usageStart,
+                    deliveries = deliveries,
                     event = event,
                     userTextForTitle = text,
                 )
@@ -1666,7 +1703,9 @@ class ChatController private constructor(private val context: Context) {
         session: Session,
         writer: RolloutWriter,
         turnId: String,
-        toolArgsById: MutableMap<String, String>,
+        usageStart: TokenUsage,
+        deliveries: MutableMap<Long, String>,
+        toolArgsById: MutableMap<String, AgentEvent.ToolStarted>,
         event: AgentEvent,
         userTextForTitle: String? = null,
     ) {
@@ -1686,11 +1725,12 @@ class ChatController private constructor(private val context: Context) {
                 }
             }
             is AgentEvent.ToolStarted -> {
-                toolArgsById[event.id] = event.arguments
+                toolArgsById[event.id] = event
+                repo.setPendingTools(conversationId, toolArgsById.values.joinToString(", ") { it.name }.take(300))
                 emit(ChatEvent.ToolCallStarted(event.id, event.name, event.arguments))
             }
             is AgentEvent.ToolFinished -> {
-                val args = toolArgsById.remove(event.id).orEmpty()
+                val args = toolArgsById.remove(event.id)?.arguments.orEmpty()
                 val out = event.output
                 val outDb = out.take(TOOL_OUTPUT_DB_LIMIT)
                 val outMem = out.take(TOOL_OUTPUT_MEMORY_LIMIT)
@@ -1699,16 +1739,20 @@ class ChatController private constructor(private val context: Context) {
                     session.turnToolOutputs.subList(0, session.turnToolOutputs.size - 24).clear()
                 }
                 emit(ChatEvent.ToolCallFinished(event.id, outDb, event.isError, event.imageUrls, event.durationMs))
-                repo.addMessage(
+                val delivery = if (event.name == "deliver_file" && !event.isError)
+                    Delivery.decode(out)?.copy(source = event.id, turn = turnId) else null
+                val messageId = repo.addMessage(
                     conversationId,
                     "tool",
-                    outDb,
+                    delivery?.let { "登记文件 · ${it.path}" } ?: outDb,
                     toolName = event.name,
                     toolArgs = args,
                     toolError = event.isError,
                     imageUrls = event.imageUrls.orEmpty(),
                     videos = event.videos,
                 )
+                if (delivery != null) deliveries[messageId] = delivery.encode()
+                repo.setPendingTools(conversationId, toolArgsById.values.joinToString(", ") { it.name }.take(300))
                 if (event.name == "update_plan") {
                     if (focusedConversationId == conversationId) _planSteps.value = session.planTool.state.value
                     emit(
@@ -1749,12 +1793,13 @@ class ChatController private constructor(private val context: Context) {
                 emit(ChatEvent.Retrying(event.attempt, event.maxAttempts, event.delayMs))
             }
             is AgentEvent.Failed -> {
+                deliveries.clear()
                 runCatching {
                     writer.writeEventMsg(
                         EventMsg(type = "task_failed", turnId = turnId, errorMessage = event.message),
                     )
                 }
-                notifyIfBackground(conversationId, tr("任务失败"), event.message)
+                notifyIfBackground(conversationId, tr("任务失败"), com.andmx.data.DiagnosticText.clean(event.message))
                 runCatching { repo.setTaskStatus(conversationId, "failed") }
                 if (focusedConversationId != conversationId) {
                     runCatching { repo.setUnreadAt(conversationId, System.currentTimeMillis()) }
@@ -1774,13 +1819,17 @@ class ChatController private constructor(private val context: Context) {
                         emit(ChatEvent.AssistantComplete(fallback))
                     }
                 }
+                if (deliveries.isNotEmpty()) repo.publishDeliveries(conversationId, deliveries)
                 extractMemory(session, conversationId)
+                val usage = trackerFor(conversationId).sessionUsage.value.deltaFrom(usageStart)
                 runCatching {
-                    val usage = trackerFor(conversationId).lastTurnUsage.value
                     if (usage.inputTokens > 0 || usage.outputTokens > 0 || usage.totalTokens > 0) {
                         writer.writeEventMsg(
                             EventMsg(
                                 type = "token_usage",
+                                eventId = turnId,
+                                usageScope = "delta",
+                                cacheWriteTokens = usage.cacheWriteTokens,
                                 turnId = turnId,
                                 inputTokens = usage.inputTokens,
                                 cachedInputTokens = usage.cachedInputTokens,
@@ -1793,7 +1842,7 @@ class ChatController private constructor(private val context: Context) {
                     }
                     writer.writeEventMsg(EventMsg(type = "task_completed", turnId = turnId))
                 }
-                applyGoalTokenUsage(session)
+                applyGoalTokenUsage(session, usage)
                 refreshTokenUsage(conversationId)
                 notifyIfBackground(
                     conversationId, tr("任务完成"),
@@ -1827,9 +1876,11 @@ class ChatController private constructor(private val context: Context) {
         session.turnToolOutputs.clear()
         ensureRolloutSession(conversationId, provider, settings)
         val writer = writerFor(conversationId)
-        val turnId = "turn-regen-${System.currentTimeMillis()}"
+        val turnId = "turn-regen-${java.util.UUID.randomUUID()}"
         val turn = TurnContext(provider, settings.model)
-        val toolArgsById = mutableMapOf<String, String>()
+        val toolArgsById = mutableMapOf<String, AgentEvent.ToolStarted>()
+        val usageStart = trackerFor(conversationId).sessionUsage.value
+        val deliveries = mutableMapOf<Long, String>()
         runCatching {
             writer.writeTurnContext(
                 com.andmx.data.rollout.TurnContext(
@@ -1853,6 +1904,8 @@ class ChatController private constructor(private val context: Context) {
                     writer = writer,
                     turnId = turnId,
                     toolArgsById = toolArgsById,
+                    usageStart = usageStart,
+                    deliveries = deliveries,
                     event = event,
                 )
             }
@@ -2131,6 +2184,7 @@ class ChatController private constructor(private val context: Context) {
         conversationId: Long,
         provider: ProviderDefinition,
         settings: ProviderSettings,
+        beforePrompt: Long = Long.MAX_VALUE,
     ): Session {
         com.andmx.workspace.ChangeTracker.load(conversationId)
         val execMode = ExecMode.from(settings.approvalMode)
@@ -2298,7 +2352,7 @@ class ChatController private constructor(private val context: Context) {
                 com.andmx.agent.permission.CollaborationMode.PLAN
         }
 
-        val history = loadHistoryForEngine(conversationId)
+        val history = loadHistoryForEngine(conversationId, beforePrompt)
         engine.seed(history)
         injectPlanFileReminderIfPresent(conversationId, engine)
         restorePlanFromHistory(conversationId, planTool)
@@ -2345,10 +2399,10 @@ class ChatController private constructor(private val context: Context) {
         return session
     }
 
-    private suspend fun loadHistoryForEngine(conversationId: Long): List<ApiMessage> {
+    private suspend fun loadHistoryForEngine(conversationId: Long, beforePrompt: Long): List<ApiMessage> {
         val projected = sessionEventStore.replayMessages(conversationId)
         if (projected.isNotEmpty()) return ChatControllerLogic.repairToolHistory(projected)
-        val legacy = loadLegacyHistory(conversationId)
+        val legacy = loadLegacyHistory(conversationId, beforePrompt)
         if (legacy.isNotEmpty()) {
             val trace = sessionTraces.computeIfAbsent(conversationId) {
                 java.util.UUID.randomUUID().toString()
@@ -2358,7 +2412,7 @@ class ChatController private constructor(private val context: Context) {
         return legacy
     }
 
-    private suspend fun loadLegacyHistory(conversationId: Long): List<ApiMessage> {
+    private suspend fun loadLegacyHistory(conversationId: Long, beforePrompt: Long): List<ApiMessage> {
         val conv = repo.conversation(conversationId)
         val path = conv?.rolloutPath.orEmpty()
         if (path.isNotBlank()) {
@@ -2366,12 +2420,13 @@ class ChatController private constructor(private val context: Context) {
             if (file.exists() && file.length() > 0L) {
                 val resumed = runCatching { SessionResumer().resume(file) }.getOrNull()
                 if (resumed != null) {
-                    if (resumed.totalInputTokens > 0 || resumed.totalOutputTokens > 0) {
+                    if (resumed.totalTokens > 0) {
                         trackerFor(conversationId).restore(
                             input = resumed.totalInputTokens.toInt(),
                             output = resumed.totalOutputTokens.toInt(),
                             cached = resumed.totalCachedTokens.toInt(),
-                            total = (resumed.totalInputTokens + resumed.totalOutputTokens).toInt(),
+                            written = resumed.totalCacheWrites.toInt(),
+                            total = resumed.totalTokens.toInt(),
                         )
                         refreshTokenUsage(conversationId)
                     }
@@ -2386,7 +2441,7 @@ class ChatController private constructor(private val context: Context) {
                 }
             }
         }
-        return rebuildHistory(conversationId)
+        return ChatControllerLogic.rebuildHistory(repo.messages(conversationId).takeWhile { it.id < beforePrompt })
     }
 
     private fun buildTools(
@@ -2545,7 +2600,7 @@ class ChatController private constructor(private val context: Context) {
             isAutomationTurn = { automationTurnIds.contains(conversationId) },
             automationId = { automationIdsByConversation[conversationId] },
             offPeakStartHour = { settingsStore.settings.firstOrNull()?.offPeakStartHour ?: 0 },
-        ).all() + dynamicWorkflow + com.andmx.agent.JsReplTool(context, "conv-$conversationId"),
+        ).all() + dynamicWorkflow + com.andmx.agent.JsReplTool(context, "conv-$conversationId") + DeliverFileTool(context, conversationId),
             enabled = dynamicWorkflowEnabled,
         )
     }
@@ -3158,6 +3213,7 @@ class ChatController private constructor(private val context: Context) {
         val memory = if (!settings.memoryEnabled) "" else runCatching { memorySystem.promptFragment() }.getOrDefault("")
         val extra = buildString {
             appendLine("When a small form would help the user choose options, return an andmx-ui fenced JSON block with a title and fields. Each field has an id, label, and type (text, toggle, or choice). Choice fields also have an options array of strings. The user can review the values in the composer before sending them. Never put credentials in these cards.")
+            appendLine("Other andmx-ui cards use title and kind with no fields: checklist with items (1–16 unique strings), chart with items and matching nonnegative numeric values, or table with columns (1–6 strings) and rows (1–24 arrays of strings). No commands, URLs or actions. Limit JSON to 8192 characters.")
             if (sharedExtraTools.isNotEmpty()) {
                 appendLine("# 扩展工具")
                 appendLine("已加载 ${sharedExtraTools.size} 个 MCP/插件工具。名称带服务器前缀时表示来自 MCP。")
@@ -3262,7 +3318,13 @@ class ChatController private constructor(private val context: Context) {
         tokenTrackers.getOrPut(conversationId) { TokenUsageTracker() }
 
     private fun refreshTokenUsage(conversationId: Long) {
-        val tracker = tokenTrackers[conversationId] ?: return
+        if (focusedConversationId != conversationId) return
+        val tracker = tokenTrackers[conversationId]
+        if (tracker == null) {
+            _tokenUsage.value = TokenUsageUi()
+            refreshContextBreakdown(conversationId)
+            return
+        }
         val session = tracker.sessionUsage.value
         val last = tracker.lastTurnUsage.value
         _tokenUsage.value = TokenUsageUi(
@@ -3391,9 +3453,8 @@ class ChatController private constructor(private val context: Context) {
         _subAgents.value = others + mapped
     }
 
-    private fun applyGoalTokenUsage(session: Session) {
+    private fun applyGoalTokenUsage(session: Session, usage: TokenUsage) {
         if (session.engine.managesGoalTokens) return
-        val usage = tokenTrackers[session.conversationId]?.lastTurnUsage?.value ?: return
         val add = usage.totalTokens.takeIf { it > 0 } ?: (usage.inputTokens + usage.outputTokens)
         if (add <= 0) return
         val g = session.goalState.goal
@@ -3414,11 +3475,11 @@ class ChatController private constructor(private val context: Context) {
         val git = runCatching {
             com.andmx.workspace.GitBaseline(context).collectWorkspaceGitInfo(access.guestCwd())
         }.getOrNull()
-        val recent = repo.messages(conversationId).takeLast(8).map {
+        val recent = repo.recentMessages(conversationId, 8).map {
             HandoffRunLogItem(
-                title = it.toolName ?: it.role,
+                title = it.sourceLabel(),
                 state = if (it.toolError) tr("失败") else tr("完成"),
-                detail = it.content.take(160),
+                detail = com.andmx.data.DiagnosticText.clean(it.content.take(160)),
             )
         }
         return threadHandoffText(
@@ -3435,7 +3496,7 @@ class ChatController private constructor(private val context: Context) {
                     estimateContextTokens(conversationId) > 40_000 -> tr("中等")
                     else -> tr("轻量")
                 },
-                messageCount = repo.messages(conversationId).size,
+                messageCount = repo.messageCount(conversationId),
                 toolCount = tools.size,
                 mcpServerCount = mcpManager.connected.size,
                 changedFiles = emptyList(),

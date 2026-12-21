@@ -83,8 +83,8 @@ fun ConversationRow(
         animationSpec = LocalMotion.current.defaultEffects,
         label = "taskSelection",
     )
-    val bg = lerp(Color.Transparent, MaterialTheme.colorScheme.surfaceContainerHighest, selection)
-    val titleColor = MaterialTheme.colorScheme.onSurface
+    val bg = lerp(Color.Transparent, MaterialTheme.colorScheme.primaryContainer, selection)
+    val titleColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
     val ts = activityTimestamp(
         createdAt = conversation.createdAt,

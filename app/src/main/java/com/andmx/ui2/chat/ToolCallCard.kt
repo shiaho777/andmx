@@ -4,8 +4,6 @@ import com.andmx.ui2.settings.tr
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -29,9 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
@@ -59,24 +55,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
@@ -147,12 +135,6 @@ fun ToolCallCard(
         ToolPresentation.secondary(toolCall)
     }
     val motion = LocalMotion.current
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        animationSpec = motion.defaultEffects,
-        label = "toolChevron",
-    )
-
     val actions = remember(toolCall.id, toolCall.name, toolCall.args, toolCall.output, toolCall.isError) {
         ToolPresentation.actions(toolCall)
     }
@@ -170,86 +152,57 @@ fun ToolCallCard(
             .fillMaxWidth()
             .padding(horizontal = if (nested) 0.dp else Chrome.gutter),
     ) {
-        Row(
-            modifier = when {
-                collapsible -> Modifier.processDisclosure(expanded) {
-                    manualExpanded = !expanded
-                }
-                openFile != null -> Modifier
-                    .fillMaxWidth()
-                    .clip(Chrome.control)
-                    .clickable(role = Role.Button, onClickLabel = openFile.label) { ChatActionBus.openFile(openFile.path) }
-                else -> Modifier.fillMaxWidth()
-            }.heightIn(min = 44.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        val tone = when {
+            toolCall.isError -> MaterialTheme.colorScheme.error
+            toolCall.awaitingApproval -> MaterialTheme.colorScheme.tertiary
+            else -> MaterialTheme.colorScheme.primary
+        }
+        ProcessHeader(
+            icon = if (toolCall.awaitingApproval) Icons.Outlined.Shield else family.icon,
+            expanded = expanded && collapsible,
+            onToggle = if (collapsible) ({ manualExpanded = !expanded }) else null,
+            running = activelyRunning,
+            tone = tone,
+            actionLabel = openFile?.label,
+            onAction = openFile?.let { file -> { ChatActionBus.openFile(file.path) } },
         ) {
-            Icon(
-                if (toolCall.awaitingApproval) Icons.Outlined.Shield else family.icon,
-                null,
-                Modifier.size(15.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            )
-            Spacer(Modifier.width(8.dp))
-            if (activelyRunning) {
-                RunningLabel(kindLabel)
-            } else {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = kindLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = when {
-                        toolCall.isError -> MaterialTheme.colorScheme.error
-                        toolCall.awaitingApproval -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tone,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (summary.isNotBlank()) {
-                Text(
-                    text = " · ",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                )
-                if (activelyRunning) {
-                    // ZCode QueuedSummaryContent：运行中摘要变化时滚动切换。
+                if (summary.isNotBlank()) {
                     AnimatedContent(
                         targetState = summary,
                         transitionSpec = { motion.rollUp() },
                         label = "summaryRoll",
-                        modifier = Modifier.weight(1f, fill = false).widthIn(max = 240.dp),
-                    ) { s ->
+                        modifier = Modifier.weight(1f),
+                    ) { label ->
                         Text(
-                            text = s,
+                            text = label,
                             style = MaterialTheme.typography.bodySmall,
                             color = if (openFile != null) workspaceLinkColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else {
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (openFile != null) workspaceLinkColor() else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).widthIn(max = 240.dp),
-                    )
                 }
-            } else {
-                Spacer(Modifier.weight(1f))
             }
             if (!secondary.isNullOrBlank() && editPreview == null && !expanded) {
                 Text(
                     text = secondary,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    color = if (toolCall.isError) tone else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp).widthIn(max = 96.dp),
+                    modifier = Modifier.widthIn(max = 72.dp),
                 )
             }
             if (editPreview != null) {
@@ -258,37 +211,10 @@ fun ToolCallCard(
                     removed = editPreview.stats.removed,
                     active = toolCall.isRunning,
                     animationKey = "${toolCall.id}:stats",
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-            if (activelyRunning) {
-                CircularProgressIndicator(
-                    Modifier
-                        .padding(start = 8.dp)
-                        .size(12.dp),
-                    strokeWidth = 1.4.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                )
-            }
-            if (collapsible) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                    null,
-                    Modifier
-                        .padding(start = 4.dp)
-                        .size(16.dp)
-                        .rotate(chevronRotation)
-                        .alpha(if (expanded || toolCall.isRunning || toolCall.isError) 0.85f else 0.55f),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 )
             }
             if (openFile != null) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.OpenInNew,
-                    null,
-                    Modifier.padding(start = 6.dp).size(14.dp),
-                    tint = workspaceLinkColor(),
-                )
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(16.dp), tint = workspaceLinkColor())
             }
         }
 
@@ -298,7 +224,7 @@ fun ToolCallCard(
             exit = motion.riseOut(),
         ) {
             Column(
-                Modifier.toolDetailsRail().padding(top = 2.dp, bottom = 4.dp),
+                Modifier.processRail(),
             ) {
                 if (editPreview != null && editPreview.lines.isNotEmpty()) {
                     val path = editPreview.path
@@ -390,12 +316,8 @@ fun ToolCallCard(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                                    alpha = if (toolCall.isError) 0.55f else 0.38f,
-                                ),
-                            )
+                            .clip(Chrome.inset)
+                            .background(MaterialTheme.colorScheme.surface)
                             .padding(10.dp),
                     ) {
                         if (toolCall.args.isNotBlank() && toolCall.args != "{}") {
@@ -478,29 +400,6 @@ private fun ToolDetailActions(actions: List<ToolPresentation.Action>) {
     }
 }
 
-internal fun Modifier.processDisclosure(expanded: Boolean, onToggle: () -> Unit): Modifier =
-    fillMaxWidth()
-        .clip(Chrome.control)
-        .semantics { stateDescription = tr(if (expanded) "已展开" else "已折叠") }
-        .clickable(
-            role = Role.Button,
-            onClickLabel = tr(if (expanded) "收起详情" else "展开详情"),
-            onClick = onToggle,
-        )
-
-@Composable
-private fun Modifier.toolDetailsRail(): Modifier {
-    val color = MaterialTheme.colorScheme.outlineVariant
-    return fillMaxWidth()
-        .padding(start = 11.dp)
-        .drawBehind {
-            val x = if (layoutDirection == LayoutDirection.Ltr) 0.5.dp.toPx() else size.width - 0.5.dp.toPx()
-            drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
-        }
-        .padding(start = 14.dp)
-}
-
-/** 专属卡：workflow/cron/webfetch/search 工具的结构化字段行 + 输出。 */
 @Composable
 private fun StructuredToolCard(
     toolCall: ToolCall,
@@ -533,12 +432,8 @@ private fun StructuredToolCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                    alpha = if (toolCall.isError) 0.55f else 0.38f,
-                ),
-            )
+            .clip(Chrome.inset)
+            .background(MaterialTheme.colorScheme.surface)
             .padding(10.dp),
     ) {
         if (rows.isNotEmpty()) {
@@ -666,12 +561,7 @@ private fun ExecuteToolCard(toolCall: ToolCall) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                RoundedCornerShape(10.dp),
-            )
+            .clip(Chrome.inset)
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -733,8 +623,7 @@ private fun ExecuteToolCard(toolCall: ToolCall) {
                 text = output.text,
                 following = toolCall.isRunning && !toolCall.awaitingApproval,
                 emphasize = toolCall.isError,
-                maxHeight = 96.dp,
-                fadeColor = MaterialTheme.colorScheme.surface,
+                maxHeight = 152.dp,
             )
             toolCall.awaitingApproval -> Text(tr("等待确认"), style = MaterialTheme.typography.bodySmall)
             toolCall.isRunning -> Text(tr("执行中…"),
@@ -765,12 +654,8 @@ private fun AskQuestionsCard(toolCall: ToolCall) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                    alpha = if (toolCall.isError) 0.55f else 0.38f,
-                ),
-            )
+            .clip(Chrome.inset)
+            .background(MaterialTheme.colorScheme.surface)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -835,7 +720,6 @@ private const val FOLLOW_BOTTOM_TOLERANCE_PX = 24
 /**
  * 可跟随输出视口（ZCode ExecuteOutput 对齐）：流式期间吸底跟随；
  * 用户上滚即冻结当前文本快照，回到底部恢复跟随；结束/非流式时总是解冻。
- * 顶部渐隐遮罩提示上方还有内容。
  */
 @Composable
 private fun FollowableOutputText(
@@ -845,7 +729,6 @@ private fun FollowableOutputText(
     mono: Boolean = true,
     emphasize: Boolean = false,
     maxHeight: Dp = 260.dp,
-    fadeColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
     val scroll = rememberScrollState()
     var frozen by remember { mutableStateOf<String?>(null) }
@@ -877,45 +760,30 @@ private fun FollowableOutputText(
         }
     }
     Column(modifier.fillMaxWidth()) {
-        Box {
-            Text(
-                text = display,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
-                    fontSize = AndMXType.cardMeta.fontSize,
-                    lineHeight = 16.sp,
-                ),
-                color = if (emphasize) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxHeight)
-                    .verticalScroll(scroll),
-            )
-            if (scroll.value > 8) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(14.dp)
-                        .align(Alignment.TopCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(fadeColor.copy(alpha = 0.92f), Color.Transparent),
-                            ),
-                        ),
-                )
-            }
-        }
+        Text(
+            text = display,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = if (mono) FontFamily.Monospace else MaterialTheme.typography.bodySmall.fontFamily,
+                fontSize = AndMXType.cardMeta.fontSize,
+                lineHeight = 16.sp,
+            ),
+            color = if (emphasize) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .verticalScroll(scroll),
+        )
         if (following && frozen != null) {
             TextButton(onClick = {
                 prevScroll = scroll.value
                 frozen = null
             }) { Text(tr("继续跟随")) }
         }
-        }
+    }
 }
 
 private val SOURCE_URL_RE = Regex("""https?://[^\s"'()\[\]<>]+""")
@@ -1049,8 +917,8 @@ private fun MetaBlock(
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxWidth()) {
         Text(
-            title,
-            style = MaterialTheme.typography.labelSmall,
+            tr(title),
+            style = MaterialTheme.typography.labelMedium,
             color = if (emphasize) {
                 MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
             } else {
@@ -1070,7 +938,7 @@ private fun MetaBlock(
             Text(
                 body,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+                    fontFamily = if (mono) FontFamily.Monospace else MaterialTheme.typography.bodySmall.fontFamily,
                     fontSize = AndMXType.cardMeta.fontSize,
                     lineHeight = 16.sp,
                 ),
@@ -1086,17 +954,6 @@ private fun MetaBlock(
             )
         }
     }
-}
-
-@Composable
-private fun RunningLabel(text: String) {
-    Text(
-        text = text,
-        style = AndMXType.cardTitle,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 internal fun prettyToolArguments(raw: String): String {
@@ -1261,8 +1118,7 @@ internal fun InlineEditDiffPreview(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .clip(Chrome.inset)
             .background(MaterialTheme.colorScheme.surface)
     ) {
         Row(
@@ -1349,7 +1205,7 @@ internal fun DiffPreviewLine(
     line: DiffRender.Line,
     showLineNumbers: Boolean? = null,
     wrapLongLines: Boolean? = null,
-) {
+) = com.andmx.ui2.theme.CodeDensity {
     val preview = com.andmx.ui2.markdown.LocalCodePreviewConfig.current
     val wrap = wrapLongLines ?: preview.wrapLongLines
     val codeSize = preview.fontSize.sp
@@ -1487,11 +1343,6 @@ fun ToolGroupCard(
     val childStates = rememberSaveableStateHolder()
     var wasRunning by remember(first.id) { mutableStateOf(running) }
     val motion = LocalMotion.current
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        animationSpec = motion.defaultEffects,
-        label = "groupChevron",
-    )
 
     LaunchedEffect(running, failed) {
         if (manualExpanded != null) {
@@ -1514,12 +1365,11 @@ fun ToolGroupCard(
                 val files = tools.mapNotNull {
                     ToolArgs.filePath(it.name, it.args).takeIf(String::isNotBlank)
                 }.distinct()
-                append(if (files.isNotEmpty()) "改动 ${files.size} 个文件" else "${tools.size} 处改动")
+                append(tr(if (files.isNotEmpty()) "改动 ${files.size} 个文件" else "${tools.size} 处改动"))
             }
-            ZCodeToolGroup.Class.EXECUTE -> append("执行 ${tools.size} 条命令")
+            ZCodeToolGroup.Class.EXECUTE -> append(tr("执行 ${tools.size} 条命令"))
             else -> {
-                append(tools.size)
-                append(" 步")
+                append(tr("${tools.size} 步"))
                 val labels = tools.map { ToolPresentation.family(it.name).label }.distinct().take(3)
                 if (labels.isNotEmpty()) {
                     append(" · ")
@@ -1529,8 +1379,7 @@ fun ToolGroupCard(
         }
         if (failed > 0) {
             append(" · ")
-            append(failed)
-            append(" 失败")
+            append(tr("${failed} 失败"))
         }
     }
 
@@ -1539,45 +1388,26 @@ fun ToolGroupCard(
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 1.dp),
     ) {
-        Row(
-            Modifier
-                .processDisclosure(expanded) {
-                    manualExpanded = !expanded
-                }
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        val waiting = tools.any { it.awaitingApproval }
+        val tone = when {
+            failed > 0 -> MaterialTheme.colorScheme.error
+            waiting -> MaterialTheme.colorScheme.tertiary
+            else -> MaterialTheme.colorScheme.primary
+        }
+        ProcessHeader(
+            icon = if (waiting) Icons.Outlined.Shield else ToolPresentation.family(first.name).icon,
+            expanded = expanded,
+            onToggle = { manualExpanded = !expanded },
+            running = tools.any { it.isRunning && !it.awaitingApproval },
+            tone = tone,
         ) {
-            Icon(
-                Icons.Outlined.Build,
-                null,
-                Modifier.size(15.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            )
-            Spacer(Modifier.width(8.dp))
-            if (tools.any { it.isRunning && !it.awaitingApproval }) {
-                RunningLabel(title)
-            } else {
-                Text(
-                    text = if (tools.any { it.awaitingApproval }) "$title · ${tr("等待确认")}" else title,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = if (failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                null,
-                Modifier
-                    .size(16.dp)
-                    .rotate(chevronRotation)
-                    .alpha(if (expanded || running) 0.85f else 0.45f),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            Text(
+                text = if (waiting) "$title · ${tr("等待确认")}" else title,
+                style = MaterialTheme.typography.labelMedium,
+                color = tone,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
         AnimatedVisibility(
@@ -1586,7 +1416,7 @@ fun ToolGroupCard(
             exit = motion.riseOut(),
         ) {
             Column(
-                Modifier.toolDetailsRail().padding(bottom = 4.dp),
+                Modifier.processRail(),
             ) {
                 tools.forEach { tool ->
                     childStates.SaveableStateProvider(tool.id) {
@@ -1620,12 +1450,15 @@ fun WorkingIndicator(status: String? = null) {
             strokeWidth = 1.4.dp,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
         )
-        RunningLabel(status ?: "响应中")
-        Spacer(Modifier.weight(1f))
+        Text(
+            status ?: tr("响应中"), Modifier.weight(1f),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         Text(
             text = formatElapsed(elapsed),
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

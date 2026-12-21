@@ -217,6 +217,28 @@ class VoiceCapsuleStateTest {
     }
 
     @Test
+    fun previewIsTemporaryAndOldResultsCannotAffectNextRecording() {
+        val inserted = mutableListOf<String>()
+        val system = FakeSystem()
+        val s = state(systemAvailable = true, system = system, inserted = inserted)
+        s.begin()
+        val old = system.listener!!
+        old.onPartial("草稿")
+        assertEquals("草稿", s.preview)
+        assertTrue(inserted.isEmpty())
+        s.cancel()
+        s.begin()
+        old.onPartial("旧的")
+        old.onFinal("过期")
+        assertEquals("", s.preview)
+        assertTrue(inserted.isEmpty())
+        system.listener!!.onPartial("新")
+        system.listener!!.onFinal("新句子")
+        assertEquals("", s.preview)
+        assertEquals(listOf("新句子"), inserted)
+    }
+
+    @Test
     fun staleSystemFinalAfterCancelIsIgnored() {
         val inserted = mutableListOf<String>()
         val system = FakeSystem()

@@ -79,7 +79,20 @@ class WhisperModelManager(
         if (validator(modelFile)) WhisperModelState.READY else WhisperModelState.ABSENT
         private set
 
-    fun isReady(): Boolean = state == WhisperModelState.READY && validator(modelFile)
+    @Volatile private var verified = if (state == WhisperModelState.READY) signature() else null
+
+    private fun signature() = modelFile.length() to modelFile.lastModified()
+
+    fun isReady(): Boolean {
+        if (state != WhisperModelState.READY || !modelFile.isFile) return false
+        val stamp = signature()
+        if (stamp == verified) return true
+        if (!validator(modelFile) || signature() != stamp) return false
+        verified = stamp
+        return true
+    }
+
+    internal fun verifyForLoad() = state == WhisperModelState.READY && validator(modelFile)
 
     suspend fun download(onProgress: (WhisperModelProgress) -> Unit = {}): Boolean =
         mutex.withLock {
@@ -106,6 +119,7 @@ class WhisperModelManager(
                     }
                 }
                 if (ok && part.renameTo(modelFile)) {
+                    verified = signature()
                     state = WhisperModelState.READY
                     true
                 } else {

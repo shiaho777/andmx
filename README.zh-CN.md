@@ -139,6 +139,14 @@ APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。[发布流程](docs/pre
 
 </details>
 
+## 跨设备协作
+
+在工作流中打开协作看板，连接 SSH 主机、分配任务并审批远端请求。 [ACP · SSH](docs/collaboration.md)
+
+[工作台与启动救援](docs/workspace-recovery.md) 介绍了如何保存交付文件、按项目筛选审批、批量导入 MCP 配置，以及在 Alpine 启动失败后进行离线自检。
+
+[移动工作台使用指南](docs/mobile-workbench.md) 介绍全屏编辑、离线语音预览、回答卡片、资源分级和 Android Use 接管。
+
 ## 许可与致谢
 
-AndMX 仓库在 GitHub 公开可见，目前尚未声明项目级许可证。随应用提供的组件适用各自的许可。[第三方组件与授权](THIRD_PARTY.md)
+除另有标注外，AndMX 自有代码采用 [Apache License 2.0](LICENSE)。随应用提供的组件适用各自的许可。[第三方组件与授权](THIRD_PARTY.md)

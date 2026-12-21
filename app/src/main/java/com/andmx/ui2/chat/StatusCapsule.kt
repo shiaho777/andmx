@@ -98,7 +98,7 @@ fun StatusCapsule(
 
     val ttftLabel = turnMetrics?.ttftMs?.let { "首字 ${TurnMetrics.formatMs(it)}" }
     val contextLabel = if (contextWindow > 0 && contextTokens > 0) {
-        "${formatTokens(contextTokens)} / ${formatTokens(contextWindow)}"
+        "≈${formatTokens(contextTokens)} / ${formatTokens(contextWindow)}"
     } else {
         null
     }
@@ -257,6 +257,10 @@ fun StatusCapsule(
                 if (hasSteps) ProgressSection(planSteps)
                 if (subAgents.isNotEmpty()) AgentsSection(runningAgents, doneAgents, subAgents)
                 if (gitInfo?.branch?.isNotBlank() == true) GitSection(gitInfo)
+                turnMetrics?.let { metrics ->
+                    metrics.tokensPerSecond?.let { Text("本轮平均速度约 ${TurnMetrics.formatTps(it)}", style = MaterialTheme.typography.labelSmall) }
+                    metrics.totalTokens?.let { Text("本轮供应商上报 ${TurnMetrics.formatTokens(it)}", style = MaterialTheme.typography.labelSmall) }
+                }
                 ContextSection(
                     contextTokens,
                     contextWindow,
@@ -560,7 +564,7 @@ private fun ContextSection(
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(tr("上下文"))
+            SectionLabel("估算上下文")
             Spacer(Modifier.weight(1f))
             Text(
                 "${formatTokens(tokens)} / ${formatTokens(window)}",

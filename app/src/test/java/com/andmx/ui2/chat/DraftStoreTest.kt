@@ -14,6 +14,19 @@ import org.robolectric.annotation.Config
 class DraftStoreTest {
 
     @Test
+    fun boundsRetentionAndRespectsSurrogatePairs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("andmx_composer_drafts", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = DraftStore(context)
+        for (id in 1L..20L) store.save(id, "draft")
+        store.save(1L, "newest")
+        store.save(21L, "x".repeat(DraftStore.MAX_CHARS - 1) + "🌊")
+        assertEquals("newest", store.load(1L))
+        assertEquals("", store.load(2L))
+        assertEquals(DraftStore.MAX_CHARS - 1, store.load(21L).length)
+    }
+
+    @Test
     fun draftsAreScopedByConversation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.getSharedPreferences("andmx_composer_drafts", Context.MODE_PRIVATE).edit().clear().commit()

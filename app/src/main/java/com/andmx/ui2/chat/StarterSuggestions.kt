@@ -1,7 +1,8 @@
 package com.andmx.ui2.chat
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.material3.HorizontalDivider
+import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -137,16 +138,18 @@ fun StarterSuggestions(
 ) {
     if (suggestions.isEmpty()) return
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier.fillMaxWidth().clip(Chrome.panel).background(MaterialTheme.colorScheme.surface),
     ) {
-        suggestions.forEach { suggestion ->
+        suggestions.forEachIndexed { index, suggestion ->
+            if (index > 0) HorizontalDivider(
+                Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f),
+            )
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(Chrome.control)
-                    .clickable { onPick(suggestion.prompt) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .pressAction(.99f) { onPick(suggestion.prompt) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {

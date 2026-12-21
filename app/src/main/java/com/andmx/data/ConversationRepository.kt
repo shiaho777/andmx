@@ -64,17 +64,75 @@ class ConversationRepository(context: Context) {
                 archived = false,
                 pinned = false,
                 taskStatus = "idle",
+                goalText = "",
+                goalPhase = "",
+                goalStartedAt = 0L,
+                goalUpdatedAt = 0L,
+                goalNote = "",
+                goalTokenBudget = 0,
+                goalTokensUsed = 0,
                 pendingQueueJson = "",
+                dispatchJson = "",
+                pendingTools = "",
                 worktreePath = worktreePath ?: src.worktreePath,
                 permissionGrantsJson = "",
                 unreadAt = null,
             ),
         )
-        dao.messagesFor(fromId).filter { it.id < untilMessageId }.forEach { m ->
-            dao.insertMessage(m.copy(id = 0, conversationId = newId))
-        }
+        dao.copyPrefix(fromId, newId, untilMessageId)
         dao.touchConversation(newId, src.title.ifBlank { "未命名会话" } + " · 分叉", now)
         newId
+    }
+
+    suspend fun prompt(id: Long, promptId: Long) = requireNotNull(dao.prompt(id, promptId))
+
+    fun versions(id: Long) = dao.versions(id)
+
+    suspend fun answerBranch(id: Long, promptId: Long, queue: (String) -> String): Pair<Long, String> = database.withTransaction {
+        val source = requireNotNull(dao.getConversation(id))
+        check(source.taskStatus !in setOf("running", "interrupted"))
+        val prompt = prompt(id, promptId)
+        val key = prompt.versionKey ?: java.util.UUID.randomUUID().toString()
+        dao.markVersion(promptId, key)
+        val branch = requireNotNull(forkConversation(id, promptId))
+        rename(branch, source.title.substringBefore(" · 版本 ") + " · 版本 $branch")
+        dao.setPendingQueue(branch, queue(key))
+        branch to key
+    }
+
+    suspend fun claimInput(id: Long, request: String, payload: String, remaining: String) =
+        database.withTransaction { !dao.admitted(request) && dao.claimInput(id, payload, remaining) == 1 }
+
+    suspend fun acknowledge(id: Long, queue: String?) = database.withTransaction {
+        if (dao.acknowledgeInterruption(id) != 1) return@withTransaction false
+        if (queue != null) dao.setPendingQueue(id, queue)
+        true
+    }
+
+    suspend fun rejectInput(id: Long) = database.withTransaction {
+        dao.admitInput(id)
+        dao.setTaskStatus(id, "failed")
+    }
+
+    suspend fun settleTurn(id: Long) = dao.settleTurn(id)
+
+    suspend fun setPendingTools(id: Long, names: String) = dao.setPendingTools(id, names)
+
+    suspend fun admitUser(id: Long, text: String, images: List<String>, videos: List<com.andmx.llm.VideoAttachment>,
+                          request: String?, version: String?): Long = database.withTransaction {
+        val task = requireNotNull(dao.getConversation(id))
+        check(task.taskStatus != "interrupted")
+        check(task.dispatchJson.isEmpty() || request != null &&
+            Json.parseToJsonElement(task.dispatchJson).let { it as kotlinx.serialization.json.JsonObject }["requestId"] ==
+                kotlinx.serialization.json.JsonPrimitive(request))
+        check(request == null || !dao.admitted(request))
+        val row = dao.insertMessage(MessageEntity(
+            conversationId = id, role = "user", content = text, requestId = request, versionKey = version,
+            imageUrlsJson = Json.encodeToString(images), videosJson = if (videos.isEmpty()) "" else Json.encodeToString(videos),
+        ))
+        dao.admitInput(id)
+        dao.touchConversation(id, task.title, System.currentTimeMillis())
+        row
     }
 
     suspend fun addMessage(
@@ -89,7 +147,7 @@ class ConversationRepository(context: Context) {
         approvalRiskDescription: String = "",
         imageUrls: List<String> = emptyList(),
         videos: List<com.andmx.llm.VideoAttachment> = emptyList(),
-    ) {
+    ): Long {
         val safeId = if (conversationId > 0 && dao.getConversation(conversationId) != null) {
             conversationId
         } else {
@@ -100,7 +158,7 @@ class ConversationRepository(context: Context) {
                 ),
             )
         }
-        dao.insertMessage(
+        val messageId = dao.insertMessage(
             MessageEntity(
                 conversationId = safeId,
                 role = role,
@@ -116,9 +174,16 @@ class ConversationRepository(context: Context) {
             ),
         )
         dao.touchConversation(safeId, titleKeep(safeId), System.currentTimeMillis())
+        return messageId
+    }
+
+    suspend fun publishDeliveries(conversation: Long, files: Map<Long, String>) = database.withTransaction {
+        files.forEach { (id, value) -> dao.publishDelivery(id, conversation, value) }
     }
 
     private suspend fun titleKeep(id: Long): String = dao.getConversation(id)?.title ?: "对话"
+
+    suspend fun messageCount(id: Long) = dao.messageCount(id)
 
     suspend fun recentMessages(id: Long, limit: Int) = dao.recentMessages(id, limit).asReversed()
 
@@ -288,17 +353,18 @@ class ConversationRepository(context: Context) {
                 ts = now / 1000,
                 tsNanos = (now % 1000).toInt(),
                 processUuid = processUuid,
-                content = content,
+                content = DiagnosticText.clean(content),
                 level = level,
             )
         )
     }
 
     suspend fun logs(conversationId: Long, limit: Int = 200): List<LogEntity> =
-        dao.logsFor(conversationId, limit)
+        dao.logsFor(conversationId, limit).map { it.copy(content = DiagnosticText.clean(it.content)) }
 
     suspend fun searchLogs(conversationId: Long, query: String): List<LogEntity> =
         if (query.isBlank()) emptyList() else dao.searchLogs(conversationId, query.trim())
+            .map { it.copy(content = DiagnosticText.clean(it.content)) }
 
     suspend fun deleteLogs(conversationId: Long) = dao.deleteLogs(conversationId)
 }

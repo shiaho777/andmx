@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,6 +18,51 @@ import org.robolectric.annotation.SQLiteMode
 @Config(application = Application::class, sdk = [34])
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class AndmxMigrationTest {
+    @Test fun deliveryAndAnswerVersionsSurviveReopening() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AndmxDatabase.resetForTests()
+        context.deleteDatabase("andmx.db")
+        try {
+            val store = ConversationRepository(context)
+            val id = store.createConversation("/sample", "Task", "/worktree")
+            store.addMessage(id, "user", "earlier")
+            store.addMessage(id, "assistant", "context")
+            val request = """{"requestId":"q1","text":"prompt"}"""
+            assertTrue(store.claimInput(id, "q1", request, "[]"))
+            assertFalse(store.claimInput(id, "q1", request, "[]"))
+            val prompt = store.admitUser(id, "prompt", listOf("photo"), emptyList(), "q1", null)
+            assertFalse(store.claimInput(id, "q1", request, "[]"))
+            store.addMessage(id, "assistant", "v1")
+            store.setTaskStatus(id, "completed")
+            val (branch, key) = store.answerBranch(id, prompt) { """[{"versionKey":"$it"}]""" }
+            assertTrue(store.conversation(branch)!!.pendingQueueJson.contains(key))
+            assertEquals("/worktree", store.conversation(branch)?.worktreePath)
+            assertEquals(listOf("earlier", "context"), store.messages(branch).map { it.content })
+            store.admitUser(branch, "prompt", listOf("photo"), emptyList(), "q2", key)
+            store.setPendingTools(branch, "Edit")
+            val other = store.createConversation("/sample", "Unclaimed")
+            assertTrue(store.claimInput(other, "q3", """{"requestId":"q3"}""", "[]"))
+            AndmxDatabase.resetForTests()
+            val restart = ConversationRepository(context)
+            assertEquals("interrupted", restart.conversation(branch)?.taskStatus)
+            assertEquals("Edit", restart.conversation(branch)?.pendingTools)
+            assertEquals("interrupted", restart.conversation(other)?.taskStatus)
+            assertTrue(restart.acknowledge(other, """[{"requestId":"q3"}]"""))
+            assertFalse(restart.acknowledge(other, null))
+            assertTrue(restart.conversation(other)!!.pendingQueueJson.contains("q3"))
+            assertEquals("v1", restart.messages(id).last().content)
+            assertEquals(listOf(id, branch), restart.versions(id).first().map { it.conversationId })
+            assertTrue(restart.acknowledge(branch, null))
+            restart.setArchived(branch, true)
+            assertEquals(listOf(id), restart.versions(id).first().map { it.conversationId })
+        } finally {
+            AndmxDatabase.resetForTests()
+            context.deleteDatabase("andmx.db")
+        }
+        Unit
+    }
+
+
     @Test
     fun productionMigrationRegistrationPreservesVersionOneRows() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -41,7 +87,7 @@ class AndmxMigrationTest {
         val database = AndmxDatabase.get(context)
         try {
             val sqlite = database.openHelper.writableDatabase
-            assertEquals(25, sqlite.version)
+            assertEquals(26, sqlite.version)
             val dao = database.dao()
             val conversation = requireNotNull(dao.getConversation(41))
             assertEquals("/offline/project", conversation.project)
@@ -100,7 +146,7 @@ class AndmxMigrationTest {
             }
             sqlite.query("PRAGMA foreign_key_check").use { assertFalse(it.moveToFirst()) }
         } finally {
-            database.close()
+            AndmxDatabase.resetForTests()
             context.deleteDatabase("andmx.db")
         }
     }

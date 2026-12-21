@@ -13,7 +13,11 @@ data class QueuedMessage(
     val images: List<String> = emptyList(),
     val videos: List<VideoAttachment> = emptyList(),
     val goalCommand: Boolean = false,
+    val requestId: String = "",
+    val versionKey: String? = null,
 ) {
+    fun identified() = if (requestId.isBlank()) copy(requestId = java.util.UUID.randomUUID().toString()) else this
+
     companion object {
         fun decode(raw: String): List<QueuedMessage> = runCatching {
             (Json.parseToJsonElement(raw) as? JsonArray).orEmpty().mapNotNull { item ->

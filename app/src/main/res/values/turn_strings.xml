@@ -1,0 +1,19 @@
+<resources>
+    <string name="str_turn_generate_version">"生成新版本"</string>
+    <string name="str_turn_version_details">"保留原回答和后续对话，在同一工作区重新发送这条提问及附件。新版本可能再次调用工具，切换版本不会还原文件。"</string>
+    <string name="str_turn_previous_version">"上一版"</string>
+    <string name="str_turn_next_version">"下一版"</string>
+    <string name="str_turn_version_failed">"无法生成新版本"</string>
+    <string name="str_turn_interrupted">"任务中断"</string>
+    <string name="str_turn_review_first">"请先核对中断任务"</string>
+    <string name="str_turn_unconfirmed">"消息尚未确认接收，可放回队列后手动发送。"</string>
+    <string name="str_turn_tool_unknown">"工具结果未知，请先核对改动。"</string>
+    <string name="str_turn_unfinished">"上次运行未完成，请核对最后一条消息。不会自动重试。"</string>
+    <string name="str_turn_requeue">"放回队列"</string>
+    <string name="str_turn_discard">"丢弃未发送消息"</string>
+    <string name="str_turn_reviewed">"已核对"</string>
+    <string name="str_turn_view_interrupted">"查看中断任务"</string>
+    <string name="str_turn_save_status">"无法保存任务状态"</string>
+    <string name="str_turn_save_queue">"无法保存队列"</string>
+    <string name="str_turn_restore_failed">"无法恢复对话"</string>
+</resources>

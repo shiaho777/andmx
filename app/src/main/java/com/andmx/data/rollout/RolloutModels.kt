@@ -77,6 +77,9 @@ data class EventMsg(
     val outputTokens: Int? = null,
     val reasoningOutputTokens: Int? = null,
     val totalTokens: Int? = null,
+    val eventId: String? = null,
+    val usageScope: String? = null,
+    val cacheWriteTokens: Int? = null,
 )
 
 // ── Convenience builders ─────────────────────────────────

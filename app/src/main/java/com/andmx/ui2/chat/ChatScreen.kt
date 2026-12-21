@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.SheetSystemBars
 import com.andmx.ui2.settings.UiLang
 import com.andmx.ui2.settings.tr
 
@@ -10,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.transitionBlur
 import com.andmx.ui2.theme.LocalMotion
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.key.key
@@ -128,7 +130,6 @@ fun ChatScreen(
     val contextTokens by viewModel.contextTokens.collectAsState()
     val contextWindow by viewModel.contextWindow.collectAsState()
     val contextBreakdown by viewModel.contextBreakdown.collectAsState()
-    val tokenUsage by viewModel.tokenUsage.collectAsState()
     val goal by viewModel.goal.collectAsState()
     val lastTurnMetrics by viewModel.lastTurnMetrics.collectAsState()
     val compactNotice by viewModel.compactNotice.collectAsState()
@@ -163,6 +164,28 @@ fun ChatScreen(
     }
     val turnCodeComments = remember(messages) { assistantCodeCommentsByTail(messages) }
     val currentConversationId by viewModel.currentConversationId.collectAsState()
+    val runningConversationIds by viewModel.runningConversationIds.collectAsState()
+    val stopHandle = if (currentConversationId in runningConversationIds) viewModel.turnHandle(currentConversationId) else null
+    val interrupted by viewModel.interruptions.collectAsState()
+    val versions by viewModel.answerVersions.collectAsState()
+    val versionsByPrompt = remember(versions, currentConversationId) {
+        versions.groupBy { it.versionKey }.values.filter { it.size > 1 }.mapNotNull { group ->
+            group.firstOrNull { it.conversationId == currentConversationId }?.let { it.promptId to group }
+        }.toMap()
+    }
+    var retryId by remember(currentConversationId) { mutableStateOf<Long?>(null) }
+    retryId?.let { id ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { retryId = null },
+            title = { Text(tr("生成新版本")) },
+            text = { Text(tr("保留原回答和后续对话，在同一工作区重新发送这条提问及附件。新版本可能再次调用工具，切换版本不会还原文件。")) },
+            confirmButton = { TextButton(onClick = {
+                retryId = null
+                viewModel.retryFromAssistant(id)
+            }) { Text(tr("生成新版本")) } },
+            dismissButton = { TextButton(onClick = { retryId = null }) { Text(tr("取消")) } },
+        )
+    }
     val pendingApprovals by viewModel.pendingApprovals.collectAsState()
     val pendingApproval = pendingApprovals[currentConversationId]
     val visibleTools = remember(toolCalls, appSettings.showTodos, pendingApproval) {
@@ -233,8 +256,9 @@ fun ChatScreen(
     val modelSwitchGuard by viewModel.modelSwitchGuard.collectAsState()
     val contextChips by viewModel.contextChips.collectAsState()
     val recentConversations by viewModel.recentConversations.collectAsState()
-    val skills by viewModel.skills.collectAsState()
-    val pluginSlashSpecs by viewModel.pluginSlashSpecs.collectAsState()
+    val slim = com.andmx.android.Workbench.read().slim
+    val skills = if (slim) emptyList() else viewModel.skills.collectAsState().value
+    val pluginSlashSpecs = if (slim) emptyList() else viewModel.pluginSlashSpecs.collectAsState().value
     val customSlashSpecs by viewModel.customSlashSpecs.collectAsState()
     val subAgentCatalog by viewModel.subAgentCatalog.collectAsState()
 
@@ -337,6 +361,8 @@ fun ChatScreen(
     var showGitActions by remember { mutableStateOf(false) }
     var showConflictResolver by remember { mutableStateOf(false) }
     var showProjectImport by remember(currentConversationId) { mutableStateOf(false) }
+    var showTaskArchive by remember(currentConversationId) { mutableStateOf(false) }
+    var showDeliveries by remember { mutableStateOf(false) }
     var reviewApprovals by remember { mutableStateOf(false) }
     var showCollaboration by remember { mutableStateOf(false) }
     var showRemoteDialog by remember { mutableStateOf(false) }
@@ -376,9 +402,20 @@ fun ChatScreen(
         }
         draftOwner = currentConversationId
     }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) draftStore.save(draftOwner, inputText)
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            draftStore.save(draftOwner, inputText)
+        }
+    }
     LaunchedEffect(inputText, currentConversationId) {
         if (currentConversationId <= 0L || draftOwner != currentConversationId) return@LaunchedEffect
-        delay(400)
+        if (inputText.isNotBlank()) delay(400)
         draftStore.save(currentConversationId, inputText)
     }
 
@@ -594,7 +631,7 @@ fun ChatScreen(
     }
 
     // ── 输入触发：/ 与 # 建议 ──
-    val slashSuggestions by remember(inputText, pluginSlashSpecs, customSlashSpecs, skills, subAgentCatalog) {
+    val slashSuggestions by remember(inputText, pluginSlashSpecs, customSlashSpecs, skills, subAgentCatalog, slim) {
         derivedStateOf {
             val t = inputText
             // ZCode 对齐：中文 IME 的 、/／ 归一为 / 触发斜杠命令联想。
@@ -606,7 +643,8 @@ fun ChatScreen(
             if (normalized != null && !normalized.contains(' ')) {
                 val skillCommands = skills.filter { it.hasSkillMd }.map { SlashCommands.Spec("/${it.name}", it.description.ifBlank { tr("技能") }) }
                 val agentCommands = subAgentCatalog.filter { it.enabled }.map { SlashCommands.Spec("/${it.name}", it.description) }
-                SlashCommands.suggestions(normalized, 8, extras = pluginSlashSpecs + customSlashSpecs + skillCommands + agentCommands)
+                SlashCommands.suggestions(normalized, if (slim) 10 else 8, extras = pluginSlashSpecs + customSlashSpecs + skillCommands + agentCommands)
+                    .filterNot { slim && it.name in setOf("/skill", "/plugins") }.take(8)
             } else emptyList()
         }
     }
@@ -673,7 +711,7 @@ fun ChatScreen(
                 .take(8)
         }
     }
-    val skillSuggestions by remember {
+    val skillSuggestions by remember(skills) {
         derivedStateOf {
             val t = inputText
             // 行尾 $query 触发技能联想
@@ -695,7 +733,7 @@ fun ChatScreen(
             }.getOrNull()
         } ?: emptyList()
     }
-    val mentionSuggestions by remember {
+    val mentionSuggestions by remember(pluginSlashSpecs) {
         derivedStateOf {
             val t = inputText
             val match = Regex("""(?:^|\s)@([^\s@]*)$""").find(t) ?: return@derivedStateOf emptyList()
@@ -789,11 +827,11 @@ fun ChatScreen(
         }
     }
 
-    val runningConversationIds by viewModel.runningConversationIds.collectAsState()
     val streamingConversationIds = runningConversationIds
 
     ConversationDrawer(
         open = drawerOpen,
+        sheetOpen = showCommandCenter || showTerminal,
         onDismiss = { drawerOpen = false },
         onSelectConversation = { id ->
             pendingFind = null
@@ -938,7 +976,11 @@ fun ChatScreen(
             val composerBoundsModifier = Modifier.onGloballyPositioned { coords ->
                 composerBounds = coords.boundsInRoot()
             }
-            var pendingHistoryJump by remember(currentConversationId) { mutableStateOf<Long?>(null) }
+            var versionTarget by remember { mutableStateOf<com.andmx.data.VersionLink?>(null) }
+            var pendingHistoryJump by remember(currentConversationId) {
+                mutableStateOf(versionTarget?.takeIf { it.conversationId == currentConversationId }?.promptId)
+            }
+            LaunchedEffect(currentConversationId) { versionTarget = null }
             val inputHistory = remember(messages) {
                 messages.filter { it.role == "user" && it.content.isNotBlank() }
                     .takeLast(50)
@@ -957,6 +999,7 @@ fun ChatScreen(
             @Composable
             fun ComposerBlock() {
                 Composer(
+                    draftId = currentConversationId,
                     contextHeader = if (isEmpty) {
                         {
                             EmptyWorkspaceHeader(
@@ -999,7 +1042,7 @@ fun ChatScreen(
                         }
                     },
                     onSend = {
-                        if (!restoringConversation &&
+                        if (!restoringConversation && interrupted.none { it.id == currentConversationId } &&
                             (importingVideo || inputText.isNotBlank() || attachments.isNotEmpty() || contextChips.isNotEmpty())
                         ) {
                             val videoError = if (importingVideo) tr("正在添加视频，请稍后发送。")
@@ -1015,7 +1058,7 @@ fun ChatScreen(
                     steeringPending = steeringMessage != null,
                     onCancelSteer = { viewModel.cancelSteer() },
                     isLoading = isLoading,
-                    onStop = { viewModel.stop() },
+                    onStop = { viewModel.stopIfCurrent(currentConversationId, stopHandle) },
                     modelLabel = config.modelLabel,
                     selectedModel = config.settings.model,
                     activeProviderId = config.settings.activeProviderId
@@ -1039,6 +1082,7 @@ fun ChatScreen(
                         filePickerOwner = currentConversationId
                         imagePicker.launch("image/*")
                     },
+                    onProjectImport = { showProjectImport = true },
                     onAddDocument = {
                         filePickerOwner = currentConversationId
                         documentPicker.launch("*/*")
@@ -1248,7 +1292,7 @@ fun ChatScreen(
                 },
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (!isEmpty) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ExtensionSlotHost(ExtensionSlotIds.NAV_PRIMARY, Modifier.fillMaxWidth())
 
             if (restoringConversation) {
@@ -1259,18 +1303,7 @@ fun ChatScreen(
                     androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                 }
             } else if (isEmpty) {
-                Box(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    Text(
-                        tr("新任务"),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        modifier = Modifier.padding(bottom = 14.dp),
-                    )
-                }
+                WorkbenchTitle(Modifier.weight(1f))
             } else {
                 val viewport = rememberConversationViewport(
                     currentConversationId, timelineReversed, restoringConversation, scrollMemory,
@@ -1375,6 +1408,7 @@ fun ChatScreen(
                     items(
                         items = timelineReversed,
                         key = { it.stableId },
+                        contentType = { it.javaClass },
                     ) { item ->
                         Box(Modifier.animateItem()) {
                             when (item) {
@@ -1387,100 +1421,124 @@ fun ChatScreen(
                                     val bubbleHighlights = if (findOpen && findMi != null) {
                                         ChatFind.highlightsFor(findHits, findMi, activeFindIndex)
                                     } else emptyList()
-                                    MessageBubble(
-                                        message = item.message,
-                                        fileExists = previewFileExists,
-                                        mergedCodeComments = turnCodeComments[item.message.id],
-                                        highlightRanges = bubbleHighlights,
-                                        selectionActions = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
-                                            SelectionActions(
-                                                onCopy = { viewModel.copyMessage(it) },
-                                                onQuote = { text ->
-                                                    val quote = ChatFind.quote(text)
-                                                    if (quote.isNotEmpty()) {
-                                                        inputText = if (inputText.isBlank()) quote else inputText.trimEnd() + "\n" + quote
-                                                    }
-                                                },
-                                                onAnnotate = { annotated ->
-                                                    if (annotated.isNotEmpty()) {
-                                                        inputText = if (inputText.isBlank()) annotated else inputText.trimEnd() + "\n" + annotated
-                                                    }
-                                                },
-                                                onSideChat = if (
-                                                    item.message.role == "assistant" &&
-                                                    !item.message.isProcess &&
-                                                    !isLoading
-                                                ) {
-                                                    { sideChatExcerpt = it }
-                                                } else null,
-                                            )
-                                        } else null,
-                                        onCopy = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
-                                            {
-                                                if (item.message.role == "user") {
-                                                    viewModel.copyMessage(item.message.content)
-                                                } else {
-                                                    viewModel.copyTurnLog(item.message.id)
-                                                }
-                                            }
-                                        } else null,
-                                        onBranch = if (
-                                            item.message.role == "assistant" &&
-                                            !item.message.isStreaming &&
-                                            !item.message.isProcess &&
-                                            !isLoading
-                                        ) {
-                                            { viewModel.branchFromMessage(item.message.id) }
-                                        } else null,
-                                        onRegenerate = if (
-                                            item.message.role == "assistant" &&
-                                            !item.message.isStreaming &&
-                                            !item.message.isProcess &&
-                                            !isLoading
-                                        ) {
-                                            { viewModel.retryFromAssistant(item.message.id) }
-                                        } else null,
-                                        onEdit = if (
-                                            item.message.role == "user" &&
-                                            !isLoading &&
-                                            item.message.content.isNotBlank()
-                                        ) {
-                                            {
-                                                val text = viewModel.beginEditUserMessage(item.message.id)
-                                                if (text != null) inputText = text
-                                            }
-                                        } else null,
-                                        isEditing = item.message.id == editingMessageId,
-                                        onQuote = if (
-                                            !item.message.isStreaming &&
-                                            !item.message.isProcess &&
-                                            item.message.content.isNotBlank()
-                                        ) {
-                                            {
-                                                selectionError = viewModel.addMessageSelection(
-                                                    item.message.id,
-                                                    item.message.role,
-                                                    item.message.content,
+                                    Column {
+                                        val shown = if (item.message.isStreaming) {
+                                            val frame by viewModel.liveAssistant.frame.collectAsState()
+                                            if (frame.first == item.message.id.toString()) {
+                                                item.message.copy(content = streamPresentation(frame.first, frame.second, motion.baseMs > 0))
+                                            } else item.message
+                                        } else item.message
+                                        MessageBubble(
+                                            message = shown,
+                                            fileExists = previewFileExists,
+                                            mergedCodeComments = turnCodeComments[item.message.id],
+                                            highlightRanges = bubbleHighlights,
+                                            selectionActions = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
+                                                SelectionActions(
+                                                    onCopy = { viewModel.copyMessage(it) },
+                                                    onQuote = { text ->
+                                                        val quote = ChatFind.quote(text)
+                                                        if (quote.isNotEmpty()) {
+                                                            inputText = if (inputText.isBlank()) quote else inputText.trimEnd() + "\n" + quote
+                                                        }
+                                                    },
+                                                    onAnnotate = { annotated ->
+                                                        if (annotated.isNotEmpty()) {
+                                                            inputText = if (inputText.isBlank()) annotated else inputText.trimEnd() + "\n" + annotated
+                                                        }
+                                                    },
+                                                    onSideChat = if (
+                                                        item.message.role == "assistant" &&
+                                                        !item.message.isProcess &&
+                                                        !isLoading
+                                                    ) {
+                                                        { sideChatExcerpt = it }
+                                                    } else null,
                                                 )
+                                            } else null,
+                                            onCopy = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
+                                                {
+                                                    if (item.message.role == "user") {
+                                                        viewModel.copyMessage(item.message.content)
+                                                    } else {
+                                                        viewModel.copyTurnLog(item.message.id)
+                                                    }
+                                                }
+                                            } else null,
+                                            onBranch = if (
+                                                item.message.role == "assistant" &&
+                                                !item.message.isStreaming &&
+                                                !item.message.isProcess &&
+                                                !isLoading
+                                            ) {
+                                                { viewModel.branchFromMessage(item.message.id) }
+                                            } else null,
+                                            onRegenerate = if (
+                                                item.message.role == "assistant" &&
+                                                !item.message.isStreaming &&
+                                                !item.message.isProcess &&
+                                                !isLoading
+                                            ) {
+                                                { retryId = item.message.id }
+                                            } else null,
+                                            onEdit = if (
+                                                item.message.role == "user" &&
+                                                !isLoading &&
+                                                item.message.content.isNotBlank()
+                                            ) {
+                                                {
+                                                    val text = viewModel.beginEditUserMessage(item.message.id)
+                                                    if (text != null) inputText = text
+                                                }
+                                            } else null,
+                                            isEditing = item.message.id == editingMessageId,
+                                            onQuote = if (
+                                                !item.message.isStreaming &&
+                                                !item.message.isProcess &&
+                                                item.message.content.isNotBlank()
+                                            ) {
+                                                {
+                                                    selectionError = viewModel.addMessageSelection(
+                                                        item.message.id,
+                                                        item.message.role,
+                                                        item.message.content,
+                                                    )
+                                                }
+                                            } else null,
+                                            onSideChat = if (
+                                                item.message.role == "assistant" &&
+                                                !item.message.isStreaming &&
+                                                !item.message.isProcess &&
+                                                item.message.content.isNotBlank() &&
+                                                !isLoading
+                                            ) {
+                                                { sideChatExcerpt = item.message.content }
+                                            } else null,
+                                            onFeedback = if (
+                                                item.message.role == "assistant" &&
+                                                !item.message.isStreaming &&
+                                                !item.message.isProcess
+                                            ) {
+                                                { v -> viewModel.setMessageFeedback(item.message.id, v) }
+                                            } else null,
+                                        )
+                                        versionsByPrompt[item.message.id]?.let { group ->
+                                            val at = group.indexOfFirst { it.conversationId == currentConversationId }
+                                            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                                                TextButton(enabled = at > 0, onClick = {
+                                                    val target = group[at - 1]
+                                                    versionTarget = target
+                                                    viewModel.switchToConversation(target.conversationId)
+                                                }) { Text(tr("上一版")) }
+                                                Text("${at + 1} / ${group.size}", style = MaterialTheme.typography.labelMedium)
+                                                TextButton(enabled = at < group.lastIndex, onClick = {
+                                                    val target = group[at + 1]
+                                                    versionTarget = target
+                                                    viewModel.switchToConversation(target.conversationId)
+                                                }) { Text(tr("下一版")) }
                                             }
-                                        } else null,
-                                        onSideChat = if (
-                                            item.message.role == "assistant" &&
-                                            !item.message.isStreaming &&
-                                            !item.message.isProcess &&
-                                            item.message.content.isNotBlank() &&
-                                            !isLoading
-                                        ) {
-                                            { sideChatExcerpt = item.message.content }
-                                        } else null,
-                                        onFeedback = if (
-                                            item.message.role == "assistant" &&
-                                            !item.message.isStreaming &&
-                                            !item.message.isProcess
-                                        ) {
-                                            { v -> viewModel.setMessageFeedback(item.message.id, v) }
-                                        } else null,
-                                    )
+                                        }
+                                    }
                                 }
                                 is TimelineItem.Tool -> ToolCallCard(
                                     item.tool,
@@ -1492,7 +1550,13 @@ fun ChatScreen(
                                     workflowStatus = { viewModel.workflowStatusLine(it) },
                                     changedPaths = changedPaths,
                                 )
-                                is TimelineItem.Reasoning -> ReasoningCard(item.item)
+                                is TimelineItem.Reasoning -> {
+                                    val row = item.item
+                                    if (row.isStreaming) {
+                                        val frame by viewModel.liveReasoning.frame.collectAsState()
+                                        ReasoningCard(if (frame.first == row.id) row.copy(content = frame.second) else row)
+                                    } else ReasoningCard(row)
+                                }
                                 is TimelineItem.Working -> WorkingIndicator(retryStatus)
                                 is TimelineItem.TurnProcess -> TurnProcessRow(
                                     fold = item.fold,
@@ -1626,18 +1690,12 @@ fun ChatScreen(
                     enter = fadeIn(motion.enter),
                     exit = fadeOut(motion.enter),
                 ) {
-                    error?.let {
-                        Snackbar(
-                            modifier = Modifier.padding(8.dp),
-                            action = {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { viewModel.clearError() },
-                                ) {
-                                    Text(tr("关闭"))
-                                }
-                            },
-                        ) {
-                            Text(it)
+                    error?.let { message ->
+                        androidx.compose.runtime.key(currentConversationId) {
+                            FailureNotice(message, { viewModel.clearError() }, {
+                                settingsInitialPage = it
+                                showSettings = true
+                            }) { viewModel.compressContext() }
                         }
                     }
                 }
@@ -1673,6 +1731,30 @@ fun ChatScreen(
                     compactRunning = compactNotice?.running == true,
                     compactResult = compactNotice?.takeIf { !it.running }?.text,
                 )
+                if (interrupted.isNotEmpty()) {
+                    val task = interrupted.firstOrNull { it.id == currentConversationId } ?: interrupted.first()
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Text(tr("任务中断") + " · " + task.title, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+                        if (task.id == currentConversationId) {
+                            Text(when {
+                                task.unclaimed -> tr("消息尚未确认接收，可放回队列后手动发送。")
+                                task.tools.isNotBlank() -> tr("工具结果未知，请先核对改动。") + " " + task.tools
+                                else -> tr("上次运行未完成，请核对最后一条消息。不会自动重试。")
+                            }, style = MaterialTheme.typography.bodySmall)
+                            Row {
+                                if (task.unclaimed) TextButton(enabled = !restoringConversation, onClick = {
+                                    viewModel.resolveInterrupted(task.id, true)
+                                }) { Text(tr("放回队列")) }
+                                if (fileChanges.isNotEmpty()) TextButton(onClick = viewModel::openFileRewind) { Text(tr("查看改动")) }
+                                TextButton(enabled = !restoringConversation, onClick = {
+                                    viewModel.resolveInterrupted(task.id, false)
+                                }) { Text(if (task.unclaimed) tr("丢弃未发送消息") else tr("已核对")) }
+                            }
+                        } else TextButton(onClick = { viewModel.switchToConversation(task.id) }) {
+                            Text(tr("查看中断任务") + " (" + interrupted.size + ")")
+                        }
+                    }
+                }
                 PendingCommandRecoveryBanner(
                     items = recoverableQueue.map { it.text },
                     onRecover = { viewModel.recoverPendingQueue() },
@@ -1846,6 +1928,8 @@ fun ChatScreen(
             if (workflowsOpen) {
                 WorkflowsDialog(
                     onProjectImport = { viewModel.dismissWorkflows(); showProjectImport = true },
+                    onArchive = { viewModel.dismissWorkflows(); showTaskArchive = true },
+                    onDeliveries = { viewModel.dismissWorkflows(); showDeliveries = true },
                     onCollaborate = { viewModel.dismissWorkflows(); showCollaboration = true },
                     defs = workflowDefs,
                     runs = workflowRuns,
@@ -1887,7 +1971,7 @@ fun ChatScreen(
                 exit = overlayMotion.overlayExit(),
             ) {
                 FilesScreen(
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.fillMaxSize().then(transitionBlur()).background(MaterialTheme.colorScheme.background),
                     initialPath = filesInitialPath,
                     review = fileReview,
                     conversationId = currentConversationId,
@@ -1900,7 +1984,7 @@ fun ChatScreen(
                 exit = overlayMotion.overlayExit(),
             ) {
                 SettingsScreen(
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.fillMaxSize().then(transitionBlur()).background(MaterialTheme.colorScheme.background),
                     onClose = {
                         showSettings = false
                         settingsInitialPage = SettingsPage.HOME
@@ -1961,7 +2045,7 @@ fun ChatScreen(
                         showCommandCenter = false
                         showBackgroundTasks = true
                     },
-                ),
+                ).filterNot { slim && it.id == "skills" },
             )
         } // end Box
 
@@ -1990,6 +2074,7 @@ fun ChatScreen(
                 dragHandle = null,
                 shape = Chrome.sheet,
             ) {
+                SheetSystemBars()
                 TerminalScreen(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2073,6 +2158,8 @@ fun ChatScreen(
         }
 
         if (showProjectImport) ProjectImportDialog(currentConversationId) { showProjectImport = false }
+        if (showTaskArchive) TaskArchiveDialog(currentConversationId) { showTaskArchive = false }
+        if (showDeliveries) DeliveryCenter(currentConversationId) { showDeliveries = false }
         if (showCollaboration && !showRemoteDialog) {
             com.andmx.collaboration.CollaborationPanel(viewModel, { showRemoteDialog = true }, {
                 showCollaboration = false

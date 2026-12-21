@@ -7,14 +7,60 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class DeliveryRow(val conversationId: Long, val content: String)
+
 data class ConversationMessageMatch(
     val conversationId: Long,
     val messageId: Long,
     val excerpt: String,
 )
 
+data class VersionLink(val promptId: Long, val conversationId: Long, val versionKey: String)
+
 @Dao
 interface AndmxDao {
+    @Query("""UPDATE conversations SET taskStatus = CASE
+        WHEN dispatchJson != '' OR pendingTools != '' THEN 'interrupted'
+        ELSE 'failed' END WHERE id = :id AND
+        (taskStatus = 'running' OR dispatchJson != '' OR pendingTools != '')""")
+    suspend fun settleTurn(id: Long)
+
+    @Query("UPDATE conversations SET dispatchJson = :payload, pendingQueueJson = :remaining, taskStatus = 'running' WHERE id = :id AND dispatchJson = '' AND taskStatus NOT IN ('interrupted', 'running')")
+    suspend fun claimInput(id: Long, payload: String, remaining: String): Int
+
+    @Query("UPDATE conversations SET dispatchJson = '', taskStatus = 'running' WHERE id = :id")
+    suspend fun admitInput(id: Long)
+
+    @Query("UPDATE conversations SET pendingTools = :names WHERE id = :id")
+    suspend fun setPendingTools(id: Long, names: String)
+
+    @Query("UPDATE conversations SET dispatchJson = '', pendingTools = '', taskStatus = 'idle' WHERE id = :id AND taskStatus = 'interrupted'")
+    suspend fun acknowledgeInterruption(id: Long): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE requestId = :request)")
+    suspend fun admitted(request: String): Boolean
+
+    @Query("SELECT * FROM messages WHERE id = :promptId AND conversationId = :id AND role = 'user'")
+    suspend fun prompt(id: Long, promptId: Long): MessageEntity?
+
+    @Query("""INSERT INTO messages (
+        conversationId, role, content, toolName, toolArgs, toolError, approvalRisk, approvalModeLabel,
+        approvalRiskDescription, imageUrlsJson, videosJson, feedback, createdAt
+    ) SELECT :target, role, content, toolName, toolArgs, toolError, approvalRisk, approvalModeLabel,
+        approvalRiskDescription, imageUrlsJson, videosJson, feedback, createdAt
+    FROM messages WHERE conversationId = :source AND id < :untilId ORDER BY id""")
+    suspend fun copyPrefix(source: Long, target: Long, untilId: Long)
+
+    @Query("UPDATE messages SET versionKey = :key WHERE id = :id AND role = 'user'")
+    suspend fun markVersion(id: Long, key: String)
+
+    @Query("""SELECT m.id AS promptId, m.conversationId, m.versionKey FROM messages m
+        JOIN conversations c ON c.id = m.conversationId
+        WHERE c.archived = 0 AND m.versionKey IN
+        (SELECT versionKey FROM messages WHERE conversationId = :id AND versionKey IS NOT NULL)
+        ORDER BY m.id""")
+    fun versions(id: Long): Flow<List<VersionLink>>
+
 
     @Insert
     suspend fun insertConversation(c: ConversationEntity): Long
@@ -110,6 +156,12 @@ interface AndmxDao {
     @Insert
     suspend fun insertMessage(m: MessageEntity): Long
 
+    @Query("UPDATE messages SET content = :content WHERE id = :id AND conversationId = :conversation AND role = 'tool' AND toolName = 'deliver_file' AND toolError = 0")
+    suspend fun publishDelivery(id: Long, conversation: Long, content: String)
+
+    @Query("SELECT m.conversationId, m.content FROM messages m JOIN conversations c ON m.conversationId = c.id WHERE c.project = :project AND m.role = 'tool' AND m.toolName = 'deliver_file' AND m.toolError = 0 AND m.content LIKE '{%' ORDER BY m.id DESC")
+    fun deliveries(project: String): Flow<List<DeliveryRow>>
+
     @Query("SELECT * FROM thread_spawn_edges WHERE childConversationId IN (:ids)")
     fun observeParents(ids: List<Long>): Flow<List<ThreadSpawnEdgeEntity>>
 
@@ -121,6 +173,13 @@ interface AndmxDao {
 
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY id ASC")
     suspend fun messagesFor(conversationId: Long): List<MessageEntity>
+
+    @Query("""SELECT id, role, CASE WHEN role = 'tool' THEN substr(content, 1, 600) ELSE content END AS body,
+        toolName, toolError, CASE WHEN :media THEN imageUrlsJson ELSE '' END AS images,
+        CASE WHEN :media THEN videosJson ELSE '' END AS videos FROM messages
+        WHERE conversationId = :id AND id > :after AND (role IN ('user','assistant') OR (:tools AND role = 'tool'))
+        ORDER BY id LIMIT 32""")
+    suspend fun archivePage(id: Long, after: Long, tools: Boolean, media: Boolean): List<ArchiveRow>
 
     /** 该会话的消息数（用于空会话检测：新建时若已有空会话则不重复创建）。 */
     @Query("SELECT COUNT(*) FROM messages WHERE conversationId = :conversationId")

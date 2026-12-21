@@ -4,9 +4,15 @@ import com.andmx.ui2.settings.tr
 
 import com.andmx.ui2.theme.Chrome
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.sp
+import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -46,18 +51,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.Calendar
-
-private val userMessageShape = RoundedCornerShape(
-    topStart = 12.dp,
-    topEnd = 4.dp,
-    bottomEnd = 12.dp,
-    bottomStart = 12.dp,
-)
 
 @Composable
 fun MessageBubble(
@@ -117,7 +114,8 @@ private fun UserProcessBubble(
     highlightRanges: List<FindHighlight> = emptyList(),
     selectionActions: SelectionActions? = null,
 ) {
-    val maxBubble = (LocalConfiguration.current.screenWidthDp * 0.82f).dp
+    val maxBubble = (LocalConfiguration.current.screenWidthDp * .84f).dp.coerceAtMost(560.dp)
+    val colors = MaterialTheme.colorScheme
     val currentHighlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     val otherHighlight = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
     val userText = remember(message.content, highlightRanges, currentHighlight, otherHighlight) {
@@ -145,13 +143,13 @@ private fun UserProcessBubble(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Chrome.gutter, vertical = 6.dp),
+            .padding(horizontal = Chrome.gutter).padding(top = 14.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.End,
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = maxBubble)
-                .clip(userMessageShape)
+                .clip(Chrome.bubble)
                 .then(
                     if (onCopy != null && selectionActions == null) {
                         Modifier.pointerInput(message.id) {
@@ -160,18 +158,11 @@ private fun UserProcessBubble(
                     } else Modifier,
                 )
                 .background(
-                    if (isEditing) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
+                    if (isEditing) colors.tertiaryContainer
+                    else lerp(colors.primaryContainer, colors.primary, .07f),
                 )
-                .border(
-                    1.dp,
-                    if (isEditing) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant,
-                    userMessageShape,
-                )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .then(if (isEditing) Modifier.border(1.dp, colors.tertiary, Chrome.bubble) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             if (message.imageUrls.isNotEmpty()) {
                 ScreenshotStrip(message.imageUrls)
@@ -181,11 +172,11 @@ private fun UserProcessBubble(
                 val body = @Composable {
                     Text(
                         text = userText,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.andmx.ui2.theme.LocalReadingFont.current, lineHeight = 24.sp),
                         color = if (isEditing) {
                             MaterialTheme.colorScheme.onTertiaryContainer
                         } else {
-                            MaterialTheme.colorScheme.onSurface
+                            MaterialTheme.colorScheme.onPrimaryContainer
                         },
                     )
                 }
@@ -219,7 +210,7 @@ private fun UserActionBar(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier
-            .padding(top = 4.dp),
+            .padding(top = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -234,6 +225,7 @@ private fun UserActionBar(
             ActionChip(
                 icon = Icons.Outlined.Edit,
                 label = if (isEditing) tr("编辑中") else tr("编辑"),
+                active = isEditing,
                 onClick = onEdit,
             )
         }
@@ -294,7 +286,7 @@ private fun AssistantProcessBlock(
             MessagePreview.plan(commentProjection.text)
         }
     }
-    var showFull by remember(message.id) { mutableStateOf(false) }
+    var showFull by rememberSaveable(message.id) { mutableStateOf(false) }
     val revealMatch = remember(previewPlan, message.content, highlightRanges) {
         previewPlan.truncated && highlightRanges.any { it.isCurrent } &&
             ChatFind.rebase(message.content, previewPlan.preview, highlightRanges).none { it.isCurrent }
@@ -311,8 +303,8 @@ private fun AssistantProcessBlock(
             .padding(
                 start = Chrome.gutter,
                 end = Chrome.gutter,
-                top = if (process) 3.dp else 7.dp,
-                bottom = if (process) 2.dp else 5.dp,
+                top = if (process) 4.dp else 10.dp,
+                bottom = if (process) 4.dp else 8.dp,
             ),
     ) {
         StreamingText(
@@ -325,10 +317,11 @@ private fun AssistantProcessBlock(
         if (showPreview) {
             Row(
                 Modifier
-                    .padding(top = 2.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { showFull = true }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(top = 8.dp)
+                    .clip(Chrome.inset)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .pressAction { showFull = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -399,47 +392,11 @@ private fun AssistantActionBar(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (onCopy != null) {
-                ActionChip(
-                    icon = Icons.Outlined.ContentCopy,
-                    label = tr("复制"),
-                    onClick = onCopy,
-                )
-            }
-            if (onBranch != null) {
-                ActionChip(
-                    icon = Icons.Outlined.AccountTree,
-                    label = tr("分支"),
-                    onClick = onBranch,
-                )
-            }
-            if (onRegenerate != null) {
-                ActionChip(
-                    icon = Icons.Outlined.Refresh,
-                    label = tr("重新生成"),
-                    onClick = onRegenerate,
-                )
-            }
-            if (onQuote != null) {
-                ActionChip(
-                    icon = Icons.Outlined.FormatQuote,
-                    label = tr("引用"),
-                    onClick = onQuote,
-                )
-            }
-            if (onSideChat != null) {
-                ActionChip(
-                    icon = Icons.Outlined.ChatBubbleOutline,
-                    label = tr("侧聊"),
-                    onClick = onSideChat,
-                )
-            }
+            if (onCopy != null) ActionChip(Icons.Outlined.ContentCopy, tr("复制"), onClick = onCopy)
+            if (onRegenerate != null) ActionChip(Icons.Outlined.Refresh, tr("重新生成"), onClick = onRegenerate)
             if (onFeedback != null) {
                 ActionChip(
                     icon = if (feedback == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
@@ -453,6 +410,28 @@ private fun AssistantActionBar(
                     active = feedback == -1,
                     onClick = { onFeedback(-1) },
                 )
+            }
+            if (onQuote != null || onBranch != null || onSideChat != null) {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    ActionChip(Icons.Outlined.MoreHoriz, tr("更多操作")) { open = true }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = Chrome.panel) {
+                        listOfNotNull(
+                            onQuote?.let { Triple(Icons.Outlined.FormatQuote, tr("引用"), it) },
+                            onBranch?.let { Triple(Icons.Outlined.AccountTree, tr("分支"), it) },
+                            onSideChat?.let { Triple(Icons.Outlined.ChatBubbleOutline, tr("侧聊"), it) },
+                        ).forEach { (icon, label, action) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) },
+                                onClick = {
+                                    open = false
+                                    action()
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
         val timeLabel = formatMessageTime(createdAt, completedAt)
@@ -476,9 +455,10 @@ private fun ActionChip(
 ) {
     Box(
         modifier = Modifier
-            .size(42.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .size(40.dp)
+            .clip(Chrome.inset)
+            .then(if (active == true) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier)
+            .pressAction(.91f, onClick)
             .then(if (active == null) Modifier else Modifier.semantics { selected = active }),
         contentAlignment = Alignment.Center,
     ) {
@@ -486,7 +466,7 @@ private fun ActionChip(
             imageVector = icon,
             contentDescription = label,
             tint = if (active == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(17.dp),
         )
     }
 }

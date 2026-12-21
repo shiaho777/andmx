@@ -64,6 +64,8 @@ data class ConversationEntity(
     /** idle | running | completed | failed。归档只收 completed。 */
     val taskStatus: String = "idle",
     val worktreePath: String = "",
+    val dispatchJson: String = "",
+    val pendingTools: String = "",
 )
 
 @Entity(tableName = "task_groups")
@@ -86,7 +88,7 @@ data class TaskGroupEntity(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("conversationId")],
+    indices = [Index("conversationId"), Index("requestId", unique = true), Index("versionKey")],
 )
 data class MessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -108,6 +110,8 @@ data class MessageEntity(
     val approvalRiskDescription: String = "",
     val imageUrlsJson: String = "",
     val videosJson: String = "",
+    val requestId: String? = null,
+    val versionKey: String? = null,
     /** 上游 assistant-feedback：0 无, 1 赞, -1 踩。 */
     val feedback: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
