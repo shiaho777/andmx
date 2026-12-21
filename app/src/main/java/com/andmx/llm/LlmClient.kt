@@ -149,6 +149,7 @@ class LlmClient(
         }
 
         conn.inputStream.bufferedReader().use { reader ->
+            var snapshot = JsonObject(emptyMap())
             val message = adapter.parseStream(
                 lines = reader.lineSequence(),
                 onContent = { delta -> emit(LlmStreamEvent.Content(delta)) },
@@ -156,12 +157,13 @@ class LlmClient(
                 onToolCall = { index, id, name, argDelta ->
                     emit(LlmStreamEvent.ToolCallDelta(index, id, name, argDelta))
                 },
-                onUsage = { usage ->
-                    val parsed = TokenUsageTracker.parseUsage(usage)
-                    tracker?.recordTurn(parsed)
-                    emit(LlmStreamEvent.UsageUpdate(parsed))
-                },
+                onUsage = { usage -> snapshot = JsonObject(snapshot + usage) },
             )
+            if (snapshot.isNotEmpty()) {
+                val parsed = TokenUsageTracker.parseUsage(snapshot)
+                tracker?.recordTurn(parsed)
+                emit(LlmStreamEvent.UsageUpdate(parsed))
+            }
             conn.disconnect()
             emit(LlmStreamEvent.Completed(message))
         }

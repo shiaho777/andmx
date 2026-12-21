@@ -8,6 +8,17 @@ import org.junit.Test
 class AttachmentTextTest {
 
     @Test
+    fun readsOnlyOneBytePastTheLimitEvenWhenSizeIsUnknown() {
+        for (size in listOf(0, 1023, 1024, 1025, 9000)) {
+            val input = ByteArray(size) { it.toByte() }.inputStream()
+            val out = java.io.ByteArrayOutputStream()
+            assertEquals(size <= 1024, copyAttachment(input, out, 1024))
+            assertEquals(minOf(size, 1024), out.size())
+            assertEquals((size - 1025).coerceAtLeast(0), input.available())
+        }
+    }
+
+    @Test
     fun readableDocumentsAreInlinedInFencedBlocks() {
         val attachment = Attachment(
             name = "notes.md",

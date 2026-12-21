@@ -215,6 +215,18 @@ class WhisperBridgeTest {
     }
 
     @Test
+    fun offlinePreviewReadsOnlyLastTwelveSecondsAndFinalKeepsWholeRecording() = runTest {
+        val backend = FakeWhisper()
+        val m = manager(whisperModel = models(), whisperBackend = backend)
+        val file = tmp.newFile()
+        RandomAccessFile(file, "rw").use { it.setLength(44 + 2 * 16000 * 15L) }
+        assertNotNull(m.transcribeWhisper(file, preview = true))
+        assertEquals(16000 * 12, backend.pcmSize)
+        assertNotNull(m.transcribeWhisper(file))
+        assertEquals(16000 * 15, backend.pcmSize)
+    }
+
+    @Test
     fun releaseFreesWhisperBackend() {
         val backend = FakeWhisper()
         val m = manager(whisperModel = models(), whisperBackend = backend)

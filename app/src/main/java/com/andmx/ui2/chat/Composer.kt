@@ -8,11 +8,11 @@ import androidx.compose.ui.input.key.isAltPressed
 import com.andmx.ui2.settings.tr
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.blockSurface
+import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,6 +70,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -82,9 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,7 +103,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -166,6 +165,7 @@ fun Composer(
     attachments: List<Attachment> = emptyList(),
     onRemoveAttachment: (Int) -> Unit = {},
     onAddAttachment: () -> Unit = {},
+    onProjectImport: () -> Unit = {},
     onAddDocument: () -> Unit = {},
     onAddVideo: (() -> Unit)? = null,
     onPasteClipboardImage: (android.net.Uri) -> Unit = {},
@@ -193,6 +193,7 @@ fun Composer(
     inputModifier: Modifier = Modifier,
     contextHeader: (@Composable () -> Unit)? = null,
     onManageModels: (() -> Unit)? = null,
+    draftId: Long = 0L,
 ) {
     val motion = LocalMotion.current
     val canSend = value.isNotBlank() || attachments.isNotEmpty() || contextChips.isNotEmpty()
@@ -201,15 +202,35 @@ fun Composer(
         if (modelMenuToken > 0) modelMenuOpen = true
     }
     var inputFocused by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    var editFull by remember(draftId) { mutableStateOf(false) }
+    var editing by remember(draftId) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val returnFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var restoreFocus by remember(draftId) { mutableStateOf(false) }
     val fieldValue = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
     SideEffect { if (editing != fieldValue) editing = fieldValue }
+    if (editFull) DraftEditor(fieldValue, attachments.size, { updated ->
+        editing = updated
+        if (updated.text != value) onValueChange(updated.text)
+    }) {
+        editFull = false
+        restoreFocus = true
+    }
+    LaunchedEffect(editFull, restoreFocus) {
+        if (!editFull && restoreFocus) {
+            returnFocus.requestFocus()
+            restoreFocus = false
+        }
+    }
     val focusAmount by animateFloatAsState(
         targetValue = if (inputFocused) 1f else 0f,
         animationSpec = motion.fastEffects,
         label = "composerFocus",
     )
-    val borderColor = lerp(MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.outline, focusAmount)
+    val borderColor = lerp(
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = .42f),
+        MaterialTheme.colorScheme.primary.copy(alpha = .55f),
+        focusAmount,
+    )
     var historyBrowse by remember { mutableStateOf<HistoryBrowseState?>(null) }
     val suggestions = when {
         slashSuggestions.isNotEmpty() -> slashSuggestions.map {
@@ -248,14 +269,16 @@ fun Composer(
     val voiceContext = LocalContext.current
     val latestValue by rememberUpdatedState(value)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
-    val voiceState = remember(voiceContext, voiceTranscribe) {
-        val whisperModels = WhisperModelManager(voiceContext)
+    val workbench = com.andmx.android.Workbench.read()
+    val whisperModels = remember(voiceContext) { WhisperModelManager(voiceContext) }
+    val voiceState = remember(voiceContext, voiceTranscribe, draftId, workbench.offlineVoice, workbench.slim) {
         VoiceCapsuleState(
             manager = VoiceInputManager(
                 voiceContext,
                 transcribe = voiceTranscribe,
                 whisperModel = whisperModels,
                 whisperBackend = NativeWhisperBackend,
+                preferOffline = workbench.offlineVoice,
             ),
             onInsertText = { spoken ->
                 latestOnValueChange(appendVoiceText(latestValue, spoken))
@@ -393,15 +416,15 @@ fun Composer(
         Box(
             Modifier
                 .fillMaxWidth()
-                .blockSurface(outline = borderColor)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .blockSurface(outline = borderColor, shape = RoundedCornerShape(20.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
             Column {
                 if (contextHeader != null) {
                     contextHeader()
                     HorizontalDivider(
-                        modifier = Modifier.padding(bottom = 6.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f),
                     )
                 }
                 VoiceCapsuleBar(voiceState)
@@ -446,14 +469,7 @@ fun Composer(
                             ExtensionSlotHost(ExtensionSlotIds.COMPOSER_MENTION, inline = true)
                         }
                     }
-                    Box(Modifier.fillMaxWidth()) {
-                        if (value.isEmpty() && contextChips.isEmpty()) {
-                            Text(
-                                placeholder,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         BasicTextField(
                             value = fieldValue,
                             onValueChange = {
@@ -468,15 +484,35 @@ fun Composer(
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             maxLines = 8,
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth().padding(start = 4.dp, top = 9.dp, bottom = 8.dp)) {
+                                    if (value.isEmpty() && contextChips.isEmpty() && attachments.isEmpty()) {
+                                        val hint = if (!inputFocused && !isLoading && inputHistory.isNotEmpty()) {
+                                            tr("继续这个任务…")
+                                        } else placeholder
+                                        Text(
+                                            hint,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
                             modifier = inputModifier
-                                .fillMaxWidth()
+                                .focusRequester(returnFocus)
+                                .weight(1f)
                                 .onFocusChanged { inputFocused = it.isFocused }
-                                .heightIn(min = 30.dp, max = 168.dp),
+                                .heightIn(min = 44.dp, max = 168.dp),
                         )
+                        if (inputFocused || value.isNotEmpty()) {
+                            CircleIcon(Icons.Outlined.OpenInFull, "全屏编辑") { editFull = true }
+                        }
+                        if (inputHistory.isNotEmpty()) {
+                            InputHistoryMenu(history = inputHistory, onPick = onPickHistory)
+                        }
                     }
                 }
-
-                Spacer(Modifier.size(8.dp))
 
                 if (isLoading && steeringPending) {
                     SteerBar(
@@ -492,6 +528,7 @@ fun Composer(
                 val contextActions: @Composable RowScope.() -> Unit = {
                     PlusMenu(
                         onAddAttachment = onAddAttachment,
+                        onProjectImport = onProjectImport,
                         onAddDocument = onAddDocument,
                         onAddVideo = onAddVideo,
                         onPasteClipboardImage = onPasteClipboardImage,
@@ -500,9 +537,6 @@ fun Composer(
                         onInsertCommand = onInsertCommand,
                         onInsertSkill = onInsertSkill,
                     )
-                    if (inputHistory.isNotEmpty()) {
-                        InputHistoryMenu(history = inputHistory, onPick = onPickHistory)
-                    }
                 }
                 val modelActions: @Composable RowScope.() -> Unit = {
                     ExecModePill(
@@ -530,7 +564,7 @@ fun Composer(
                     )
                 }
                 val sendActions: @Composable RowScope.() -> Unit = {
-                    VoiceMicButton(voiceState)
+                    if (!workbench.slim) VoiceMicButton(voiceState)
                     SendStopButton(
                         isLoading = isLoading,
                         canSend = canSend,
@@ -540,14 +574,14 @@ fun Composer(
                     )
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val minToolbarWidth = 326.dp +
-                        (if (inputHistory.isNotEmpty()) 44.dp else 0.dp) +
+                    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val minToolbarWidth = 180.dp + 126.dp * scale +
                         (if (isLoading && canSend) 44.dp else 0.dp)
                     if (maxWidth >= minToolbarWidth && !planOverlayActive) {
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
                             contextActions()
                             modelActions()
@@ -667,6 +701,7 @@ private fun InputHistoryMenu(
 @Composable
 private fun PlusMenu(
     onAddAttachment: () -> Unit,
+    onProjectImport: () -> Unit,
     onAddDocument: () -> Unit,
     onAddVideo: (() -> Unit)?,
     onPasteClipboardImage: (android.net.Uri) -> Unit,
@@ -691,11 +726,15 @@ private fun PlusMenu(
             }
             PlusMenuItem(
                 Icons.AutoMirrored.Outlined.InsertDriveFile,
-                tr("添加文档"),
+                tr("添加文档给模型"),
                 tr("文本/代码/JSON 等可读文档会直接内联为上下文"),
             ) {
                 expanded = false
                 onAddDocument()
+            }
+            PlusMenuItem(Icons.AutoMirrored.Outlined.InsertDriveFile, "放入项目", "先检查目标，不发送给模型") {
+                expanded = false
+                onProjectImport()
             }
             // 上游 app-clipboard-image 等价：剪贴板含图片时提供直接粘贴为附件。
             val clipCtx = androidx.compose.ui.platform.LocalContext.current
@@ -729,7 +768,7 @@ private fun PlusMenu(
                 expanded = false
                 onInsertCommand()
             }
-            PlusMenuItem(Icons.Outlined.Bolt, "插入 \$ 技能", tr("调用已安装的技能")) {
+            if (!com.andmx.android.Workbench.read().slim) PlusMenuItem(Icons.Outlined.Bolt, "插入 \$ 技能", tr("调用已安装的技能")) {
                 expanded = false
                 onInsertSkill()
             }
@@ -772,14 +811,17 @@ private fun ExecModePill(
     onExitPlan: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val modeColor = if (mode == ExecMode.YOLO) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+    val modeColor = if (mode == ExecMode.YOLO) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Box {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { expanded = true }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(vertical = 4.dp)
+                .clip(Chrome.inset)
+                .background(if (mode == ExecMode.YOLO) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer)
+                .pressAction { expanded = true }
+                .heightIn(min = 36.dp)
+                .padding(horizontal = 8.dp),
         ) {
             // pill 图标跟随当前模式（ZCode：每档不同图标）
             Icon(
@@ -795,13 +837,7 @@ private fun ExecModePill(
                 color = modeColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 72.dp),
-            )
-            Icon(
-                Icons.Outlined.KeyboardArrowDown,
-                contentDescription = null,
-                tint = modeColor,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.widthIn(max = 72.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.55f)),
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -916,12 +952,13 @@ private fun ModelPill(
                 .fillMaxWidth()
                 .clip(Chrome.control)
                 .semantics { contentDescription = tr("选择模型") }
-                .clickable {
+                .pressAction {
                     onExpandedChange(true)
                     focusProviderId = activeProviderId.ifBlank { enabledProviders.firstOrNull()?.id.orEmpty() }
                     query = ""
                 }
-                .padding(horizontal = 4.dp, vertical = 6.dp),
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 4.dp),
         ) {
             AnimatedContent(
                 targetState = modelLabel,
@@ -1198,7 +1235,7 @@ private fun SendStopButton(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onStop()
             },
-            shape = Chrome.control,
+            shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -1215,7 +1252,11 @@ private fun SendStopButton(
                 onSend()
             },
             enabled = canSend,
-            shape = Chrome.control,
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
             modifier = Modifier.size(44.dp),
         ) {
             AnimatedContent(
@@ -1231,7 +1272,8 @@ private fun SendStopButton(
                 Icon(
                     if (queued) Icons.AutoMirrored.Outlined.PlaylistAdd else Icons.Outlined.ArrowUpward,
                     description,
-                    modifier = Modifier.size(20.dp),
+                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -1261,9 +1303,9 @@ private fun ContextChipView(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .clip(Chrome.inset)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
     ) {
         Icon(
             icon,
@@ -1277,17 +1319,17 @@ private fun ContextChipView(
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 160.dp),
+            modifier = Modifier.weight(1f, fill = false).widthIn(max = 176.dp),
         )
         Box(
             Modifier
                 .padding(start = 2.dp)
-                .size(18.dp)
+                .size(32.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onRemove),
+                .pressAction(onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.Close, tr("移除"), Modifier.size(12.dp))
+            Icon(Icons.Outlined.Close, tr("移除"), Modifier.size(16.dp))
         }
     }
 }
@@ -1298,94 +1340,25 @@ private fun MentionChipView(
     label: String,
     onRemove: () -> Unit,
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val (fg, bg) = when (kind) {
-        ContextChipKind.SKILL -> {
-            val c = if (isDark) Color(0xFFE8E8E8) else Color(0xFF1A1A1A)
-            val bg = if (isDark) Color(0xFF2B2B2B) else Color(0xFF161616).copy(alpha = 0.08f)
-            c to bg
-        }
-        ContextChipKind.COMMAND -> {
-            val c = if (isDark) Color(0xFFCAD5E2) else Color(0xFF475569)
-            c to c.copy(alpha = if (isDark) 0.16f else 0.10f)
-        }
-        ContextChipKind.FILE -> {
-            val c = if (isDark) Color(0xFF8FC5EF) else Color(0xFF1A70B8)
-            c to c.copy(alpha = if (isDark) 0.16f else 0.10f)
-        }
-        ContextChipKind.CONVERSATION -> {
-            val c = if (isDark) Color(0xFF7DD3FC) else Color(0xFF0284C7)
-            c to c.copy(alpha = if (isDark) 0.16f else 0.10f)
-        }
-        ContextChipKind.ATTACHMENT -> {
-            val c = MaterialTheme.colorScheme.onSurfaceVariant
-            c to MaterialTheme.colorScheme.surfaceContainerHighest
-        }
-        ContextChipKind.MESSAGE -> {
-            val c = if (isDark) Color(0xFFC4B5FD) else Color(0xFF6D28D9)
-            c to c.copy(alpha = if (isDark) 0.16f else 0.10f)
-        }
-        ContextChipKind.PASTE -> {
-            val c = if (isDark) Color(0xFFFDBA74) else Color(0xFFC2410C)
-            c to c.copy(alpha = if (isDark) 0.16f else 0.10f)
-        }
-        ContextChipKind.AGENT -> {
-            val c = if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
-            c to c.copy(alpha = if (isDark) 0.16f else 0.10f)
-        }
-    }
     val display = when (kind) {
         ContextChipKind.SKILL -> label.removePrefix("$")
         ContextChipKind.COMMAND -> label.removePrefix("/")
         else -> label
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .padding(start = 6.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
-    ) {
-        Icon(
-            kind.icon(),
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
-            tint = fg,
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            display,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 180.dp),
-        )
-        Box(
-            Modifier
-                .padding(start = 2.dp)
-                .size(18.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onRemove),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Close, tr("移除"), Modifier.size(12.dp), tint = fg.copy(alpha = 0.75f))
-        }
-    }
+    ContextChipView(kind.icon(), display, onRemove)
 }
 
 private data class ComposerSuggestion(val label: String, val detail: String, val icon: ImageVector?, val pick: () -> Unit)
 
 @Composable
 private fun SuggestionPanel(content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Chrome.panel
     Box(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(MaterialTheme.colorScheme.surface),
     ) {
         Column(
             Modifier

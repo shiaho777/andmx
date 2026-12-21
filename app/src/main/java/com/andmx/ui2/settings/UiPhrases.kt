@@ -180,6 +180,8 @@ internal val phraseTemplates: List<PhraseTemplate> = listOf(
     "上次有 {*} 条排队输入未发送" to "{} queued inputs weren't sent last time",
     "… 另有 {*} 条" to "… {} more",
     "… 另有 {*} 个" to "… {} more",
+    "{*} 步" to "{} steps",
+    "{*} 失败" to "{} failed",
     "{*} 步工具调用" to "{} tool steps",
     "{*} 段说明" to "{} notes",
     "{*} 个子代理" to "{} subagents",

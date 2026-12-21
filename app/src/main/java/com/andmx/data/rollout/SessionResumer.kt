@@ -37,6 +37,8 @@ class SessionResumer(
         val totalInputTokens: Long,
         val totalOutputTokens: Long,
         val totalCachedTokens: Long,
+        val totalCacheWrites: Long,
+        val totalTokens: Long,
         val turnCount: Int,
         val rolloutFile: File,
         /** True if the rollout was truncated due to incomplete data (crash recovery). */
@@ -51,15 +53,13 @@ class SessionResumer(
      */
     suspend fun resume(file: File): ResumedSession = withContext(Dispatchers.IO) {
         if (!file.exists()) {
-            return@withContext ResumedSession(null, emptyList(), null, 0, 0, 0, 0, file, false)
+            return@withContext ResumedSession(null, emptyList(), null, 0, 0, 0, 0, 0, 0, file, false)
         }
 
         val replay = reader.read(file)
         val messages = mutableListOf<ApiMessage>()
         var lastTurnCtx: TurnContext? = null
-        var totalInput = 0L
-        var totalOutput = 0L
-        var totalCached = 0L
+        val usage = UsageReplay()
         var turnCount = 0
         var wasTruncated = false
 
@@ -110,11 +110,7 @@ class SessionResumer(
         for (event in replay.events) {
             when (event.type) {
                 "task_started" -> turnCount++
-                "token_usage" -> {
-                    event.inputTokens?.let { totalInput += it }
-                    event.outputTokens?.let { totalOutput += it }
-                    event.cachedInputTokens?.let { totalCached += it }
-                }
+                "token_usage" -> usage.accept(event)
             }
         }
 
@@ -196,9 +192,11 @@ class SessionResumer(
             sessionMeta = replay.sessionMeta,
             messages = coalesceToolCalls(messages),
             lastTurnContext = lastTurnCtx,
-            totalInputTokens = totalInput,
-            totalOutputTokens = totalOutput,
-            totalCachedTokens = totalCached,
+            totalInputTokens = usage.sum.inputTokens.toLong(),
+            totalOutputTokens = usage.sum.outputTokens.toLong(),
+            totalCachedTokens = usage.sum.cachedInputTokens.toLong(),
+            totalCacheWrites = usage.sum.cacheWriteTokens.toLong(),
+            totalTokens = usage.sum.totalTokens.toLong(),
             turnCount = turnCount,
             rolloutFile = file,
             wasTruncated = wasTruncated,

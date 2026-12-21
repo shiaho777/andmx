@@ -266,15 +266,18 @@ private class SpeechRecognizerSystemBackend(
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {
+                    if (recognizer !== rec) return
                     listener.onRms(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
                 }
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
+                    if (recognizer !== rec) return
                     listener.onError(systemErrorMessage(error))
                     cancel()
                 }
                 override fun onResults(results: Bundle?) {
+                    if (recognizer !== rec) return
                     val text = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -287,6 +290,7 @@ private class SpeechRecognizerSystemBackend(
                     }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (recognizer !== rec) return
                     partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -309,11 +313,10 @@ private class SpeechRecognizerSystemBackend(
     }
 
     override fun cancel() {
-        recognizer?.let { rec ->
-            runCatching { rec.cancel() }
-            runCatching { rec.destroy() }
-        }
+        val rec = recognizer ?: return
         recognizer = null
+        runCatching { rec.cancel() }
+        runCatching { rec.destroy() }
     }
 
     private fun systemIntent(): Intent =
@@ -359,6 +362,7 @@ class VoiceInputManager(
     private val whisperBackend: WhisperBackend? = null,
     private val pcmRecorderBackend: PcmRecorderBackend = AudioRecordPcmBackend(),
     private val whisperNativeAvailable: () -> Boolean = { WhisperNative.isAvailable },
+    private val preferOffline: Boolean = false,
 ) {
     interface SystemListener {
         fun onPartial(text: String)
@@ -379,7 +383,8 @@ class VoiceInputManager(
             whisperNativeAvailable() && !whisperModel.isReady()
 
     fun currentEngine(): VoiceEngine =
-        chooseVoiceEngine(systemAvailable(), transcribe != null, hasMicrophone(), whisperReady())
+        if (preferOffline && hasMicrophone() && whisperReady()) VoiceEngine.WHISPER_OFFLINE
+        else chooseVoiceEngine(systemAvailable(), transcribe != null, hasMicrophone(), whisperReady())
 
     fun fallbackEngine(): VoiceEngine =
         chooseVoiceEngine(false, transcribe != null, hasMicrophone(), whisperReady())
@@ -446,17 +451,25 @@ class VoiceInputManager(
         runCatching { transcribe?.invoke(file.readBytes()) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    suspend fun transcribeWhisper(file: File): String? = withContext(Dispatchers.IO) {
+    private var verifiedRecording: File? = null
+
+    suspend fun transcribeWhisper(file: File, preview: Boolean = false): String? = withContext(Dispatchers.IO) {
         val model = whisperModel ?: return@withContext null
         val backend = whisperBackend ?: return@withContext null
         if (!model.isReady()) return@withContext null
+        if (verifiedRecording !== file) {
+            if (!model.verifyForLoad()) return@withContext null
+            verifiedRecording = file
+        }
         runCatching {
             val raf = RandomAccessFile(file, "r")
             val bytes = raf.use {
                 val dataBytes = (it.length() - 44).coerceAtLeast(0).coerceAtMost(Int.MAX_VALUE.toLong())
                 if (dataBytes <= 0L) return@use ByteArray(0)
-                it.seek(44)
-                ByteArray(dataBytes.toInt()).also { buf -> it.readFully(buf) }
+                val available = dataBytes - dataBytes % 2
+                val amount = if (preview) minOf(available, pcmRecorderBackend.sampleRate * 2L * 12) else available
+                it.seek(44 + available - amount)
+                ByteArray(amount.toInt()).also { buf -> it.readFully(buf) }
             }
             val pcm = WhisperPcm.prepare(bytes, pcmRecorderBackend.sampleRate)
             backend.transcribe(
@@ -470,7 +483,9 @@ class VoiceInputManager(
     fun release() {
         cancelSystem()
         cancelRecording()
-        runCatching { whisperBackend?.release() }
+        if (whisperBackend === NativeWhisperBackend) {
+            kotlinx.coroutines.Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) { NativeWhisperBackend.release() }
+        } else runCatching { whisperBackend?.release() }
     }
 
     private fun cleanup(dir: File) {

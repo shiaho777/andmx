@@ -103,6 +103,14 @@ fun VoiceMicButton(state: VoiceCapsuleState) {
 @Composable
 fun VoiceCapsuleBar(state: VoiceCapsuleState) {
     val motion = LocalMotion.current
+    androidx.compose.runtime.LaunchedEffect(state, state.phase) {
+        if (state.phase == VoicePhase.RECORDING) state.previewOffline()
+    }
+    if (state.preview.isNotBlank()) {
+        val source = if (state.offlineRecording()) "离线预览 · 最近 12 秒" else "临时转写"
+        Text("$source · 首字 ${state.firstPreviewMs} ms\n${state.preview}",
+            style = MaterialTheme.typography.bodySmall, maxLines = 5, modifier = Modifier.fillMaxWidth().padding(8.dp))
+    }
     AnimatedVisibility(
         visible = state.phase != VoicePhase.IDLE,
         enter = motion.riseIn(),
@@ -192,6 +200,7 @@ private fun RecordingCapsule(state: VoiceCapsuleState) {
             fontFamily = FontFamily.Monospace,
         )
         Spacer(Modifier.weight(1f))
+        TextButton(onClick = state::cancel) { Text("取消", color = error) }
         FilledIconButton(
             onClick = state::stop,
             modifier = Modifier.size(28.dp),

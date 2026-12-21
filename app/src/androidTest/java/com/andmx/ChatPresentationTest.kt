@@ -1,0 +1,131 @@
+package com.andmx
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.andmx.ui2.chat.ChatMessage
+import com.andmx.ui2.chat.Composer
+import com.andmx.ui2.chat.ExecMode
+import com.andmx.ui2.chat.InputHistoryEntry
+import com.andmx.ui2.chat.MessageBubble
+import com.andmx.ui2.chat.ReasoningCard
+import com.andmx.ui2.chat.ReasoningItem
+import com.andmx.ui2.markdown.CodeBlockThemed
+import com.andmx.ui2.markdown.CodeThemes
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.AndMX2Theme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ChatPresentationTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun reasoningKeepsManualExpansionWhenStreamingEndsAndHistoryOmitsUnknownDuration() {
+        val state = mutableStateOf(ReasoningItem("live", "Inspecting the file"))
+        compose.setContent { AndMX2Theme { ReasoningCard(state.value) } }
+        compose.onNodeWithText(tr("正在思考")).performClick()
+        compose.runOnIdle { state.value = state.value.copy(content = "Finished reading", isStreaming = false, durationMs = 3100) }
+        compose.onNodeWithText("Finished reading").assertIsDisplayed()
+        compose.onNodeWithText(tr("思考 · 持续了 3 秒")).performClick()
+        compose.onNodeWithText("Finished reading").assertDoesNotExist()
+        compose.runOnIdle { state.value = ReasoningItem("history", "Restored", isStreaming = false) }
+        compose.onNodeWithText(tr("思考过程")).assertHasClickAction().performClick()
+        compose.onNodeWithText("Restored").assertIsDisplayed()
+    }
+
+    @Test
+    fun wrappedCodeLabelsOnlyLogicalLines() {
+        compose.setContent {
+            AndMX2Theme {
+                Column(Modifier.width(244.dp)) {
+                    CodeBlockThemed(
+                        code = "a".repeat(34) + "\nnext",
+                        theme = CodeThemes.OneDarkPro,
+                        showLineNumbers = true,
+                        wrapLongLines = true,
+                        fontSize = 13,
+                        lineNumberStart = 98,
+                        language = "kotlin",
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("98\n\n99").assertIsDisplayed()
+        val wrap = compose.onNodeWithContentDescription(tr("自动换行"))
+        wrap.assertIsSelected().performClick()
+        wrap.assertIsNotSelected()
+        compose.onNodeWithText("98\n99").assertIsDisplayed()
+        compose.onNodeWithContentDescription(tr("复制代码")).performClick()
+        compose.onNodeWithContentDescription(tr("已复制")).assertIsDisplayed()
+    }
+
+    @Test
+    fun secondaryMessageActionsRemainReachable() {
+        var action = ""
+        compose.setContent {
+            AndMX2Theme {
+                MessageBubble(
+                    message = ChatMessage(role = "assistant", content = "Done"),
+                    onQuote = { action = "quote" },
+                    onSideChat = { action = "side" },
+                    onBranch = { action = "branch" },
+                )
+            }
+        }
+        for ((label, expected) in listOf("引用" to "quote", "侧聊" to "side", "分支" to "branch")) {
+            compose.onNodeWithContentDescription(tr("更多操作")).performClick()
+            compose.onNodeWithText(tr(label)).performClick()
+            compose.runOnIdle { assertEquals(expected, action) }
+        }
+    }
+
+    @Test
+    fun compactComposerKeepsHistoryAndSendAvailable() {
+        var picked = 0L
+        compose.setContent {
+            AndMX2Theme {
+                Composer(
+                    value = "Continue",
+                    onValueChange = {},
+                    onSend = {},
+                    isLoading = false,
+                    onStop = {},
+                    modelLabel = "A very long model name",
+                    selectedModel = "",
+                    activeProviderId = "",
+                    providers = emptyList(),
+                    onSwitchModel = { _, _ -> },
+                    reasoningEffort = "",
+                    reasoning = null,
+                    onReasoningSelected = {},
+                    execMode = ExecMode.BUILD,
+                    onExecModeSelected = {},
+                    inputHistory = listOf(InputHistoryEntry(8L, "Previous request", 1L)),
+                    onPickHistory = { picked = it.messageId },
+                    modifier = Modifier.width(288.dp),
+                )
+            }
+        }
+        compose.onNodeWithContentDescription(tr("发送")).assertIsDisplayed()
+        compose.onNodeWithContentDescription(tr("选择模型")).assertIsDisplayed()
+        compose.onNodeWithContentDescription(tr("历史提示词")).performClick()
+        compose.onNodeWithText("Previous request").performClick()
+        compose.runOnIdle { assertEquals(8L, picked) }
+    }
+}

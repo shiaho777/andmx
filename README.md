@@ -137,6 +137,14 @@ For an x86_64 test emulator, add `-PtestAbi=x86_64` to the instrumentation comma
 
 </details>
 
+## Cross-device collaboration
+
+Open the collaboration board in Workflows to connect an SSH host, assign work and review remote permission requests. [ACP · SSH](docs/collaboration.md)
+
+See the [workspace and recovery guide (Chinese)](docs/workspace-recovery.md) for file delivery, approval filters, MCP imports and offline Alpine checks.
+
+[Mobile workbench guide (Chinese)](docs/mobile-workbench.md) covers the full-screen editor, local transcription previews, interactive cards, resource limits and Android Use controls.
+
 ## License and credits
 
-The AndMX repository is publicly visible on GitHub and currently declares no project-wide license. Bundled components retain their own terms. See the [third-party inventory](THIRD_PARTY.md).
+Original AndMX code is licensed under the [Apache License 2.0](LICENSE) unless otherwise indicated. Bundled components retain their own terms. See the [third-party inventory](THIRD_PARTY.md).

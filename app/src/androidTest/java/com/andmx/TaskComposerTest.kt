@@ -40,6 +40,74 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class TaskComposerTest {
     @Test
+    fun retryPreservesOriginalAndSendsOnePrompt() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ConversationRepository(context)
+        val providers = ProviderStore(context)
+        val settings = SettingsStore(context)
+        val before = settings.settings.first()
+        val source = repo.createConversation("/workspace", "Original")
+        val vm = withContext(Dispatchers.Main) { ChatViewModel(context) }
+        val provider = "andmx-version-test"
+        val server = MockWebServer()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val prompt = "Version request 777"
+        var branch = 0L
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = JSONObject(request.body.readUtf8())
+                if (!body.optBoolean("stream")) return MockResponse().setResponseCode(400)
+                requests.add(body.getJSONArray("messages").toString())
+                return MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+                    """data: {"choices":[{"delta":{"content":"Alternative"}}]}""" + "\n\n" +
+                        """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}""" + "\n\ndata: [DONE]\n\n",
+                )
+            }
+        }
+        try {
+            server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+            providers.upsert(ProviderDefinition(
+                id = provider, name = provider, kind = ProviderKind.OPENAI,
+                baseUrl = server.url("/v1").toString(), apiKey = "fixture",
+                models = mapOf("fixture" to ModelDefinition(contextWindow = 64000)),
+                requestMaxRetries = 0, streamMaxRetries = 0,
+            ))
+            settings.update(before.copy(activeProviderId = provider, model = "fixture"))
+            repo.addMessage(source, "user", prompt)
+            repo.addMessage(source, "assistant", "Original answer")
+            repo.addMessage(source, "user", "Later question")
+            repo.addMessage(source, "assistant", "Later answer")
+            withTimeout(30000) {
+                withContext(Dispatchers.Main) {
+                    vm.switchToConversation(source)
+                    vm.restoringConversation.first { !it }
+                    vm.retryFromAssistant(vm.messages.value[1].id)
+                    branch = vm.currentConversationId.first { it > 0 && it != source }
+                    vm.messages.first { rows -> rows.any { it.content == "Alternative" && !it.isStreaming } }
+                    vm.runningConversationIds.first { branch !in it }
+                    assertEquals(1, requests.size)
+                    assertEquals(1, Regex(prompt).findAll(requests.single()).count())
+                    assertFalse(requests.single().contains("Later question"))
+                    assertEquals(listOf(source, branch), repo.versions(source).first().map { it.conversationId })
+                    vm.switchToConversation(source)
+                    vm.restoringConversation.first { !it }
+                    assertEquals("Later answer", vm.messages.value.last().content)
+                }
+            }
+        } finally {
+            withContext(Dispatchers.Main) {
+                if (branch > 0) ChatController.get(context).cancelTurn(branch)
+                vm.viewModelScope.cancel()
+            }
+            settings.update(before)
+            providers.delete(provider)
+            if (branch > 0) repo.delete(branch)
+            repo.delete(source)
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun queuedGoalStartsOnlyInItsOriginalTaskWhenTheTurnEnds() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = ConversationRepository(context)
@@ -90,15 +158,25 @@ class TaskComposerTest {
                     vm.sendMessage("Start the first fixture")
                     firstRequest.await()
                     vm.sendMessage("/goal replace " + objective)
-                    assertEquals(listOf(QueuedMessage("/goal replace " + objective, goalCommand = true)), vm.queue.value)
+                    assertTrue(vm.queue.value.single().requestId.isNotBlank())
+                    assertEquals(QueuedMessage("/goal replace " + objective, goalCommand = true), vm.queue.value.single().copy(requestId = ""))
                     assertFalse(controller.goalFor(a).hasGoal)
                     vm.switchToConversation(b)
                     vm.restoringConversation.first { !it }
                     finishFirst.countDown()
-                    goalRequest.await()
+                    if (kotlinx.coroutines.withTimeoutOrNull(10000) { goalRequest.await() } == null) {
+                        val task = repo.conversation(a)
+                        error("Goal dispatch stalled: status=${task?.taskStatus}, running=${controller.isTurnRunning(a)}, queued=${task?.pendingQueueJson?.length}, claimed=${task?.dispatchJson?.length}, goal=${controller.goalFor(a).status}")
+                    }
                     assertEquals(objective, controller.goalFor(a).text)
                     assertEquals(GoalStatus.ACTIVE, controller.goalFor(a).status)
                     assertFalse(controller.goalFor(b).hasGoal)
+                    vm.switchToConversation(a)
+                    vm.restoringConversation.first { !it }
+                    vm.messages.first { rows -> rows.any { it.content == objective } }
+                    assertEquals(1, vm.messages.value.count { it.content == objective })
+                    assertEquals(1, vm.messages.value.count { it.content == "Start the first fixture" })
+                    assertTrue(vm.queue.value.isEmpty())
                     controller.cancelTurn(a)
                     finishGoal.countDown()
                     controller.runningIds.first { a !in it }

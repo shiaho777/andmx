@@ -97,7 +97,9 @@ internal object ChatControllerLogic {
             val m = msgs[i]
             when (m.role) {
                 "user" -> {
-                    out += ApiMessage(role = "user", content = m.content, videos = com.andmx.llm.VideoAttachments.decode(m.videosJson))
+                    out += ApiMessage(role = "user", content = m.content,
+                        imageUrls = runCatching { kotlinx.serialization.json.Json.decodeFromString<List<String>>(m.imageUrlsJson) }.getOrNull()?.ifEmpty { null },
+                        videos = com.andmx.llm.VideoAttachments.decode(m.videosJson))
                     i++
                 }
                 "assistant" -> {

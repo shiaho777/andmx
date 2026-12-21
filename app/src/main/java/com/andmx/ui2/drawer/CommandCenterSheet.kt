@@ -1,8 +1,10 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.ui2.theme.SheetSystemBars
+import com.andmx.ui2.settings.ResourceSearchField
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +27,6 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Terminal
@@ -33,7 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -111,6 +111,7 @@ fun CommandCenterSheet(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = Chrome.sheet,
     ) {
+        SheetSystemBars()
         Column(
             Modifier
                 .fillMaxWidth()
@@ -124,18 +125,11 @@ fun CommandCenterSheet(
                 ),
             )
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
+            ResourceSearchField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-                singleLine = true,
-                placeholder = { Text(tr("搜索命令、设置与入口…")) },
-                leadingIcon = {
-                    Icon(Icons.Outlined.Search, null, Modifier.size(18.dp))
-                },
-                shape = RoundedCornerShape(12.dp),
+                placeholder = tr("搜索命令、设置与入口…"),
+                modifier = Modifier.focusRequester(focusRequester),
             )
             LaunchedEffect(Unit) {
                 focusRequester.requestFocus()
@@ -227,7 +221,7 @@ private fun CommandResultRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .pressAction(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

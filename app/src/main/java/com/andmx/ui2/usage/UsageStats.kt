@@ -29,6 +29,11 @@ data class ToolCallUsage(
 
 data class UsageStats(
     val totalTokens: Long = 0L,
+    val cacheWrites: Long = 0L,
+    val cacheReads: Long = 0L,
+    val outputTokens: Long = 0L,
+    val inputTokens: Long = 0L,
+    val reportedTokens: Long = 0L,
     val sessions: Int = 0,
     val messages: Int = 0,
     val activeDays: Int = 0,
@@ -105,6 +110,11 @@ object UsageCalculator {
             val lifetimeDayTokens = HashMap<String, Long>()
             var lifetimeTotalTokens = 0L
             var totalTokens = 0L
+            var cacheWrites = 0L
+            var cacheReads = 0L
+            var outputTokens = 0L
+            var inputTokens = 0L
+            var reportedTokens = 0L
             var messageCount = 0
             var sessionCount = 0
             var longestSessionMs = 0L
@@ -157,6 +167,13 @@ object UsageCalculator {
                 }.getOrDefault(emptyList())
                 if (real.isNotEmpty()) {
                     real.forEach { event ->
+                        if (event.atMs >= cutoff) {
+                            reportedTokens += event.tokens
+                            inputTokens += event.usage.inputTokens
+                            outputTokens += event.usage.outputTokens
+                            cacheReads += event.usage.cachedInputTokens
+                            cacheWrites += event.usage.cacheWriteTokens
+                        }
                         addLifetime(event.atMs, event.tokens)
                         addInRange(event.atMs, event.tokens, event.model, turn = true)
                     }
@@ -227,6 +244,11 @@ object UsageCalculator {
 
             UsageStats(
                 totalTokens = totalTokens,
+                cacheWrites = cacheWrites,
+                cacheReads = cacheReads,
+                outputTokens = outputTokens,
+                inputTokens = inputTokens,
+                reportedTokens = reportedTokens,
                 sessions = sessionCount,
                 messages = messageCount,
                 activeDays = activeDates.size,

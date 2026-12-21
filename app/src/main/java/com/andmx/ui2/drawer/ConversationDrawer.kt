@@ -1,5 +1,8 @@
 package com.andmx.ui2.drawer
 
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.FilterChipDefaults
+import com.andmx.ui2.theme.settleContent
 import com.andmx.ui2.settings.tr
 
 import android.content.Context
@@ -47,7 +50,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalDensity
+import com.andmx.ui2.theme.modalDepth
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
@@ -83,6 +88,7 @@ private const val KEY_SORT_MODE = "sort_mode"
 @Composable
 fun ConversationDrawer(
     open: Boolean,
+    sheetOpen: Boolean = false,
     onDismiss: () -> Unit,
     onSelectConversation: (Long) -> Unit,
     onNewConversation: () -> Unit = {},
@@ -265,15 +271,18 @@ fun ConversationDrawer(
         buildGroupKeys(conversations, taskGroups, viewMode)
     }
 
+    val width = drawerWidth()
+    val widthPx = with(LocalDensity.current) { width.roundToPx().toFloat() }
     ModalNavigationDrawer(
+        scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = .26f),
         drawerState = drawerState,
         gesturesEnabled = open || drawerState.isOpen,
         drawerContent = {
             ModalDrawerSheet(
-                drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                drawerShape = RectangleShape,
+                drawerContainerColor = MaterialTheme.colorScheme.surface,
+                drawerShape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                modifier = Modifier.width(drawerWidth()),
+                modifier = Modifier.width(width),
             ) {
                 Column(
                     Modifier
@@ -313,11 +322,11 @@ fun ConversationDrawer(
                                 onClick = { searchOpen = true },
                             )
                             DrawerQuickAction(
-                                icon = Icons.Outlined.Search,
+                                icon = Icons.Outlined.Terminal,
                                 label = tr("搜索命令"),
                                 onClick = { closeAnd(onOpenSearch) },
                             )
-                            DrawerQuickAction(
+                            if (!com.andmx.android.Workbench.read().slim) DrawerQuickAction(
                                 icon = Icons.Outlined.AutoAwesome,
                                 label = tr("技能"),
                                 onClick = { closeAnd(onOpenSkills) },
@@ -377,13 +386,21 @@ fun ConversationDrawer(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            val chipColors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
                             FilterChip(
+                                colors = chipColors,
+                                border = null,
                                 selected = !showRunningOnly,
                                 onClick = { showRunningOnly = false },
                                 label = { Text(tr("全部")) },
                                 shape = Chrome.control,
                             )
                             FilterChip(
+                                colors = chipColors,
+                                border = null,
                                 selected = showRunningOnly,
                                 onClick = { showRunningOnly = true },
                                 label = { Text(tr("进行中") + " · " + runningCount) },
@@ -516,7 +533,7 @@ fun ConversationDrawer(
                             onOpenFiles = { project ->
                                 openFileTree(project.ifBlank { null })
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).settleContent(viewMode to showRunningOnly),
                         )
                     }
 
@@ -527,7 +544,12 @@ fun ConversationDrawer(
                 }
             }
         },
-        content = content,
+        content = {
+            Box(Modifier.fillMaxSize().modalDepth(sheetOpen) {
+                val offset = drawerState.currentOffset
+                if (offset.isFinite() && widthPx > 0f) 1f + offset / widthPx else 0f
+            }) { content() }
+        },
     )
 
     renameTarget?.let { target ->

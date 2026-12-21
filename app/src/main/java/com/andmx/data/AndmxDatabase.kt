@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DiscoveredToolEntity::class,
         BackgroundTaskEntity::class,
     ],
-    version = 25,
+    version = 26,
     exportSchema = false,
 )
 abstract class AndmxDatabase : RoomDatabase() {
@@ -62,7 +62,13 @@ abstract class AndmxDatabase : RoomDatabase() {
                     MIGRATION_22_23,
                     MIGRATION_23_24,
                     MIGRATION_24_25,
+                    MIGRATION_25_26,
                 )
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        db.execSQL("UPDATE conversations SET taskStatus = 'interrupted' WHERE taskStatus = 'running' OR dispatchJson != '' OR pendingTools != ''")
+                    }
+                })
                 .build()
                 .also { instance = it }
         }
@@ -72,6 +78,17 @@ abstract class AndmxDatabase : RoomDatabase() {
             synchronized(this) {
                 instance?.close()
                 instance = null
+            }
+        }
+
+        internal val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversations ADD COLUMN dispatchJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE conversations ADD COLUMN pendingTools TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE messages ADD COLUMN requestId TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN versionKey TEXT")
+                db.execSQL("CREATE UNIQUE INDEX index_messages_requestId ON messages(requestId)")
+                db.execSQL("CREATE INDEX index_messages_versionKey ON messages(versionKey)")
             }
         }
 

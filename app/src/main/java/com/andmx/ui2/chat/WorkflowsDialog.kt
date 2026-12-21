@@ -42,7 +42,9 @@ fun WorkflowsDialog(
     onPickRun: (String) -> Unit,
     onDismiss: () -> Unit,
     onCollaborate: () -> Unit = {},
+    onDeliveries: () -> Unit = {},
     onProjectImport: () -> Unit = {},
+    onArchive: () -> Unit = {},
 ) {
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     AlertDialog(
@@ -51,6 +53,8 @@ fun WorkflowsDialog(
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 TextButton(onClick = onProjectImport) { Text("放入项目") }
+                TextButton(onClick = onArchive) { Text("任务树归档") }
+                TextButton(onClick = onDeliveries) { Text("交付文件") }
                 TextButton(onClick = onCollaborate) { Text("跨设备协作 · Agent 看板") }
                 Text(tr("定义"), style = MaterialTheme.typography.titleSmall)
                 defs.forEach { def ->

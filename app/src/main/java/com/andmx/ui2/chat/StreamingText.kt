@@ -1,6 +1,10 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import com.andmx.ui2.theme.LocalMotion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,11 +58,16 @@ fun StreamingText(
 
 @Composable
 private fun StreamingSignal() {
+    val motion = LocalMotion.current
+    val pulse = if (motion.inkMs > 0) {
+        rememberInfiniteTransition(label = "stream").animateFloat(.35f, 1f, motion.cursorPulse, label = "pulse")
+    } else null
     Box(
         Modifier
             .padding(top = 7.dp, bottom = 4.dp)
-            .size(width = 12.dp, height = 3.dp)
-            .background(MaterialTheme.colorScheme.onSurfaceVariant, Chrome.tile)
+            .size(7.dp)
+            .graphicsLayer { alpha = pulse?.value ?: 1f }
+            .background(MaterialTheme.colorScheme.primary, Chrome.tile)
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate },
     )
 }

@@ -113,7 +113,7 @@ class SessionControlTurnTest {
             },
         )
 
-        val second = control.activeTurnJob(1L) ?: control.startTurnJob(
+        val second = control.startTurnJob(
             conversationId = 1L,
             scope = scope(),
             acquire = {},

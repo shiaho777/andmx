@@ -1,5 +1,6 @@
 package com.andmx.data.rollout
 
+import com.andmx.llm.TokenUsage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -20,11 +21,13 @@ object RolloutUsageReader {
         val atMs: Long,
         val model: String,
         val tokens: Long,
+        val usage: TokenUsage = TokenUsage(),
     )
 
     fun read(file: File): List<UsageEvent> {
         if (!file.isFile) return emptyList()
         val events = mutableListOf<UsageEvent>()
+        val replay = UsageReplay()
         var model = ""
         file.useLines { lines ->
             for (line in lines) {
@@ -40,11 +43,9 @@ object RolloutUsageReader {
                         val payload = entry["payload"] as? JsonObject ?: continue
                         if (payload.string("type") != "token_usage") continue
                         val at = parseTime(entry.string("timestamp")) ?: continue
-                        val input = payload.long("inputTokens")
-                        val output = payload.long("outputTokens")
-                        val total = payload.long("totalTokens").takeIf { it > 0 } ?: (input + output)
-                        if (total <= 0) continue
-                        events += UsageEvent(atMs = at, model = model, tokens = total)
+                        val msg = runCatching { json.decodeFromJsonElement(EventMsg.serializer(), payload) }.getOrNull() ?: continue
+                        val delta = replay.accept(msg) ?: continue
+                        if (delta.totalTokens > 0) events += UsageEvent(at, model, delta.totalTokens.toLong(), delta)
                     }
                 }
             }
@@ -55,9 +56,26 @@ object RolloutUsageReader {
     private fun JsonObject.string(key: String): String =
         (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
 
-    private fun JsonObject.long(key: String): Long =
-        (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
-
     private fun parseTime(raw: String): Long? =
         runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull()
+}
+
+internal class UsageReplay {
+    private val seen = hashSetOf<String>()
+    var sum = TokenUsage()
+        private set
+
+    fun accept(event: EventMsg): TokenUsage? {
+        val id = event.eventId?.takeIf { it.isNotBlank() } ?: event.turnId
+        val input = event.inputTokens ?: 0
+        val output = event.outputTokens ?: 0
+        val usage = TokenUsage(
+            input, event.cachedInputTokens ?: 0, output, event.reasoningOutputTokens ?: 0,
+            event.totalTokens?.takeIf { it > 0 } ?: (input + output), event.cacheWriteTokens ?: 0,
+        )
+        if (usage.totalTokens <= 0 || (!id.isNullOrBlank() && !seen.add(id))) return null
+        val delta = usage.deltaFrom(if (event.usageScope == "session") sum else TokenUsage())
+        sum += delta
+        return delta
+    }
 }

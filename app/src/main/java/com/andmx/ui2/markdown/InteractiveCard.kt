@@ -1,6 +1,11 @@
 package com.andmx.ui2.markdown
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,14 +33,34 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-internal data class InteractiveCardSpec(val title: String, val fields: List<InteractiveField>) {
+internal data class InteractiveCardSpec(
+    val title: String,
+    val fields: List<InteractiveField> = emptyList(),
+    val kind: String = "form",
+    val items: List<String> = emptyList(),
+    val columns: List<String> = emptyList(),
+    val rows: List<List<String>> = emptyList(),
+    val values: List<Double> = emptyList(),
+) {
     companion object {
         private val fieldId = Regex("[A-Za-z][A-Za-z0-9_-]{0,39}")
 
         fun parse(raw: String): InteractiveCardSpec? {
             if (raw.length > 8192) return null
             return runCatching { Json.decodeFromString<InteractiveCardSpec>(raw) }.getOrNull()?.takeIf { card ->
-                card.title.isNotBlank() && card.title.length <= 120 &&
+                if (card.title.isBlank() || card.title.length > 120) return@takeIf false
+                val labels = card.items.size in 1..16 && card.items.distinct().size == card.items.size &&
+                    card.items.all { it.isNotBlank() && it.length <= 120 }
+                if (card.kind != "form") return@takeIf card.fields.isEmpty() && when (card.kind) {
+                    "checklist" -> labels && card.values.isEmpty() && card.columns.isEmpty() && card.rows.isEmpty()
+                    "chart" -> labels && card.rows.isEmpty() && card.columns.isEmpty() &&
+                        card.values.size == card.items.size && card.values.all { it.isFinite() && it in 0.0..1.0e12 }
+                    "table" -> card.items.isEmpty() && card.values.isEmpty() && card.columns.size in 1..6 &&
+                        card.columns.all { it.isNotBlank() && it.length <= 40 } && card.rows.size in 1..24 &&
+                        card.rows.all { row -> row.size == card.columns.size && row.all { it.length <= 160 } }
+                    else -> false
+                }
+                card.items.isEmpty() && card.values.isEmpty() && card.columns.isEmpty() && card.rows.isEmpty() &&
                     card.fields.size in 1..8 &&
                     card.fields.map { it.id }.distinct().size == card.fields.size &&
                     card.fields.all { field ->
@@ -72,6 +97,36 @@ internal fun InteractiveCard(spec: InteractiveCardSpec) {
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(spec.title, style = MaterialTheme.typography.titleSmall)
+                when (spec.kind) {
+                    "checklist" -> {
+                        Text("已完成 ${values.count { it.value == "true" }} / ${spec.items.size}")
+                        spec.items.forEachIndexed { index, label ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(values[index.toString()] == "true", { set(index.toString(), it.toString()) })
+                                Text(label)
+                            }
+                        }
+                    }
+                    "table" -> Column(Modifier.horizontalScroll(rememberScrollState())) {
+                        (listOf(spec.columns) + spec.rows).forEachIndexed { index, cells ->
+                            Row {
+                                cells.forEach { cell ->
+                                    Text(cell, Modifier.width(132.dp).padding(6.dp),
+                                        style = if (index == 0) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            androidx.compose.material3.HorizontalDivider()
+                        }
+                    }
+                    "chart" -> {
+                        val maximum = spec.values.max().takeIf { it > 0 } ?: 1.0
+                        spec.items.forEachIndexed { index, label ->
+                            val amount = spec.values[index]
+                            Text("$label · $amount", style = MaterialTheme.typography.bodySmall)
+                            LinearProgressIndicator(progress = { (amount / maximum).toFloat() }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
                 spec.fields.forEach { field ->
                     val value = values[field.id].orEmpty()
                     when (field.type) {
@@ -101,12 +156,16 @@ internal fun InteractiveCard(spec: InteractiveCardSpec) {
                         }
                     }
                 }
-                TextButton(onClick = {
+                if (spec.kind == "form") TextButton(onClick = {
                     val submitted = spec.fields.associate { field ->
                         field.id to (values[field.id] ?: if (field.type == "toggle") "false" else "")
                     }
                     ChatComposerBus.insert("[Interactive card: ${spec.title}]\n${Json.encodeToString(submitted)}")
                 }) { Text(tr("将选项加入对话")) }
+                if (spec.kind == "checklist") TextButton(onClick = {
+                    val chosen = spec.items.filterIndexed { i, _ -> values[i.toString()] == "true" }
+                    ChatComposerBus.insert("${spec.title} · 已完成\n" + Json.encodeToString(chosen))
+                }) { Text("将勾选结果加入草稿") }
             }
         }
     }

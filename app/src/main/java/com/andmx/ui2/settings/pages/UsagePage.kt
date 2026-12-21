@@ -234,6 +234,10 @@ fun UsagePage(onBack: () -> Unit) {
                     }
                 }
             } else {
+                Text("供应商上报 ${stats.reportedTokens} · 旧记录估算 ${stats.totalTokens - stats.reportedTokens}",
+                    color = onSurface, style = MaterialTheme.typography.titleSmall)
+                Text("输入 ${stats.inputTokens}（含缓存读 ${stats.cacheReads}、写 ${stats.cacheWrites}） · 输出 ${stats.outputTokens}",
+                    color = muted, style = MaterialTheme.typography.bodySmall)
                 DailyTrendCard(
                     daily = stats.daily,
                     cardBg = cardBg,

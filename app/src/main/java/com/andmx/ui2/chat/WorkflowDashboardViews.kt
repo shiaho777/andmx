@@ -66,7 +66,7 @@ fun WorkflowTableView(
                         append(column.label)
                         column.unit?.let { append(" (").append(it).append(')') }
                     },
-                    style = AndMXType.cardTitle,
+                    style = AndMXType.cardTitle.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -82,7 +82,7 @@ fun WorkflowTableView(
                         val cell = row.getOrElse(index) { "" }
                         Text(
                             cell,
-                            style = AndMXType.cardMeta,
+                            style = AndMXType.cardMeta.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                             color = if (WorkflowDashboard.statusTone(cell) == "none") {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
@@ -123,13 +123,13 @@ fun WorkflowMetricsView(
                     ) {
                         Text(
                             metric.value,
-                            style = AndMXType.statLarge,
+                            style = AndMXType.statLarge.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                             color = MaterialTheme.colorScheme.primary,
                         )
                         metric.unit?.let { unit ->
                             Text(
                                 unit,
-                                style = AndMXType.micro,
+                                style = AndMXType.micro.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 2.dp),
                             )
@@ -137,7 +137,7 @@ fun WorkflowMetricsView(
                     }
                     Text(
                         metric.label,
-                        style = AndMXType.cardMeta,
+                        style = AndMXType.cardMeta.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -170,7 +170,7 @@ fun WorkflowBoardView(
                     ) {
                         Text(
                             lane.name,
-                            style = AndMXType.cardTitle,
+                            style = AndMXType.cardTitle.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                             color = statusColor(lane.name),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -178,7 +178,7 @@ fun WorkflowBoardView(
                         )
                         Text(
                             "${lane.cards.size}",
-                            style = AndMXType.micro,
+                            style = AndMXType.micro.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -192,7 +192,7 @@ fun WorkflowBoardView(
                     ) {
                         Text(
                             card.title,
-                            style = AndMXType.cardMeta,
+                            style = AndMXType.cardMeta.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                             color = cardContent(card.status),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -203,7 +203,7 @@ fun WorkflowBoardView(
                 if (lane.cards.isEmpty()) {
                     Text(
                         "—",
-                        style = AndMXType.micro,
+                        style = AndMXType.micro.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )

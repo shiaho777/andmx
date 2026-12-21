@@ -98,9 +98,13 @@
     <string name="str_product_100">贡献指南</string>
     <string name="str_product_101">在 GitHub 反馈</string>
     <string name="str_product_102">预览并复制诊断信息</string>
-    <string name="str_product_103">包括版本、平台和构建信息。由你选择是否粘贴到反馈中。</string>
+    <string name="str_product_103">包含版本、网络状态和 Alpine 耗时。由你选择是否粘贴到反馈中。</string>
     <string name="str_product_104">诊断信息</string>
     <string name="str_product_close_diff">关闭差异</string>
     <string name="str_product_offline_guide">离线使用指南</string>
     <string name="str_product_stable_channel">GitHub 正式渠道</string>
+    <string name="shared_image_unreadable">无法导入图片。请确认文件可读，且大小不超过 5 MiB。</string>
+    <string name="str_network_offline">设备当前离线</string>
+    <string name="str_network_blocked">Android 已限制此应用联网</string>
+    <string name="str_stop_screen_capture">停止屏幕录制</string>
 </resources>

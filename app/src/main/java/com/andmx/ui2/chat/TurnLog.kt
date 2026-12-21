@@ -112,9 +112,9 @@ internal fun turnLog(
         )
     }
 
-    if (lines.isEmpty()) return target.content.trim()
-    return lines
+    if (lines.isEmpty()) return com.andmx.data.DiagnosticText.clean(target.content.trim())
+    return com.andmx.data.DiagnosticText.clean(lines
         .sortedWith(compareBy<Line> { it.key }.thenBy { it.order })
         .joinToString("\n\n") { it.text }
-        .trim() + "\n"
+        .trim() + "\n")
 }

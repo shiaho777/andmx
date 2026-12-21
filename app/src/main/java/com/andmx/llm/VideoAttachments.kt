@@ -85,6 +85,8 @@ object VideoAttachments {
         }
     }
 
+    internal fun archiveBytes(video: VideoAttachment): ByteArray? = fileFor(video)?.readBytes()
+
     fun isAvailable(video: VideoAttachment): Boolean = fileFor(video) != null
 
     fun discard(video: VideoAttachment) {

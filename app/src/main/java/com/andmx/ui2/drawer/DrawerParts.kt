@@ -1,5 +1,8 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.ui2.theme.pressAction
+import com.andmx.ui2.theme.SlidingChoices
+import androidx.compose.foundation.layout.widthIn
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
 
@@ -26,11 +29,9 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.AlertDialog
@@ -69,8 +70,8 @@ fun NewTaskButton(onClick: () -> Unit) {
             .fillMaxWidth()
             .height(48.dp)
             .clip(Chrome.inset)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .pressAction(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -78,20 +79,20 @@ fun NewTaskButton(onClick: () -> Unit) {
             Modifier
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .background(MaterialTheme.colorScheme.onPrimaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.Outlined.Add,
                 null,
                 Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = MaterialTheme.colorScheme.primaryContainer,
             )
         }
         Spacer(Modifier.width(12.dp))
         Text(tr("新建任务"),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -110,7 +111,7 @@ fun DrawerQuickAction(
             .fillMaxWidth()
             .height(44.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .pressAction(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -138,66 +139,11 @@ fun ViewModeSegmented(
     onViewChange: (ViewMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-    val selectedBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
-    Row(
-        modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(50))
-            .background(track)
-            .padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SegmentedChip(
-            label = tr("分组"),
-            icon = Icons.Outlined.Tag,
-            selected = viewMode == ViewMode.GROUPED,
-            selectedBg = selectedBg,
-            onClick = { onViewChange(ViewMode.GROUPED) },
-        )
-        SegmentedChip(
-            label = tr("项目"),
-            icon = Icons.Outlined.Folder,
-            selected = viewMode == ViewMode.BY_PROJECT || viewMode == ViewMode.TIMELINE,
-            selectedBg = selectedBg,
-            onClick = { onViewChange(ViewMode.BY_PROJECT) },
-        )
-    }
-}
-
-@Composable
-private fun SegmentedChip(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    selectedBg: Color,
-    onClick: () -> Unit,
-) {
-    val bg = if (selected) selectedBg else Color.Transparent
-    val fg = if (selected) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-    }
-    Row(
-        Modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(50))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Icon(icon, null, Modifier.size(14.dp), tint = fg)
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = fg,
-        )
-    }
+    SlidingChoices(
+        labels = listOf(tr("分组"), tr("项目")),
+        selected = if (viewMode == ViewMode.GROUPED) 0 else 1,
+        modifier = modifier.widthIn(max = 166.dp).clip(Chrome.panel).background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) { onViewChange(if (it == 0) ViewMode.GROUPED else ViewMode.BY_PROJECT) }
 }
 
 @Composable
@@ -254,7 +200,9 @@ fun TaskToolbar(
             return
         }
 
-        ViewModeSegmented(viewMode = viewMode, onViewChange = onViewChange)
+        Box(Modifier.weight(1f)) {
+            ViewModeSegmented(viewMode = viewMode, onViewChange = onViewChange)
+        }
 
         if (canToggleExpand) {
             Spacer(Modifier.width(2.dp))
@@ -265,8 +213,6 @@ fun TaskToolbar(
                 onClick = onToggleExpandAll,
             )
         }
-
-        Spacer(Modifier.weight(1f))
 
         Box {
             ToolbarIcon(
@@ -347,10 +293,10 @@ fun ToolbarIcon(
     }
     Box(
         Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .size(40.dp)
+            .clip(Chrome.inset)
             .background(bg)
-            .clickable(onClick = onClick),
+            .pressAction(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -393,10 +339,10 @@ fun SearchField(
                 }
             }
         } else null,
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-            unfocusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
         ),
@@ -487,7 +433,7 @@ fun DrawerFooter(onOpenSettings: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .clickable(onClick = onOpenSettings)
+                .pressAction(onClick = onOpenSettings)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
