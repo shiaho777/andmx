@@ -1,10 +1,12 @@
 package com.andmx.ui2.settings
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import com.andmx.ui2.theme.Chrome
-import com.andmx.ui2.theme.LocalMotion
-import com.andmx.ui2.theme.blockSurface
+import com.andmx.ui2.theme.PageTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +21,6 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Anchor
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
@@ -29,10 +30,11 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.QueryStats
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Terminal
@@ -43,11 +45,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,30 +83,31 @@ import com.andmx.ui2.settings.pages.WorkspaceIgnorePage
 import com.andmx.ui2.settings.pages.UsagePage
 
 enum class SettingsPage(val title: String, val icon: ImageVector) {
-    HOME(tr("设置"), Icons.Outlined.Tune),
-    GENERAL(tr("常规"), Icons.Outlined.Tune),
-    PERSONALIZATION(tr("个性化"), Icons.Outlined.Person),
-    CODE_PREVIEW(tr("代码预览"), Icons.Outlined.Code),
-    MODEL(tr("模型设置"), Icons.Outlined.Dns),
-    SKILLS(tr("技能"), Icons.Outlined.Bolt),
-    SUBAGENT(tr("子智能体"), Icons.Outlined.SmartToy),
-    MCP(tr("MCP 服务器"), Icons.Outlined.Storage),
-    PLUGIN(tr("插件"), Icons.Outlined.Extension),
-    COMMAND(tr("命令"), Icons.Outlined.Terminal),
-    AUTOMATIONS(tr("自动化"), Icons.Outlined.Alarm),
+    HOME("设置", Icons.Outlined.Tune),
+    APPEARANCE("外观", Icons.Outlined.Palette),
+    GENERAL("常规", Icons.Outlined.Tune),
+    PERSONALIZATION("个性化", Icons.Outlined.Person),
+    CODE_PREVIEW("代码预览", Icons.Outlined.Code),
+    MODEL("模型设置", Icons.Outlined.Dns),
+    SKILLS("技能", Icons.Outlined.Bolt),
+    SUBAGENT("子智能体", Icons.Outlined.SmartToy),
+    MCP("MCP 服务器", Icons.Outlined.Storage),
+    PLUGIN("插件", Icons.Outlined.Extension),
+    COMMAND("命令", Icons.Outlined.Terminal),
+    AUTOMATIONS("自动化", Icons.Outlined.Alarm),
     HOOKS("Hooks", Icons.Outlined.Anchor),
-    BROWSER(tr("浏览器控制"), Icons.Outlined.Language),
+    BROWSER("浏览器控制", Icons.Outlined.Language),
     COMPUTER("Android Use", Icons.Outlined.PhoneAndroid),
-    SHORTCUTS(tr("键盘快捷键"), Icons.Outlined.Keyboard),
-    WORKSPACE_SEARCH(tr("工作区搜索"), Icons.Outlined.Search),
-    INDEX(tr("索引库"), Icons.AutoMirrored.Outlined.ManageSearch),
-    USAGE(tr("使用统计"), Icons.Outlined.QueryStats),
-    MODEL_TRAJECTORY(tr("模型调用轨迹"), Icons.Outlined.QueryStats),
-    MEMORY(tr("记忆"), Icons.Outlined.Storage),
-    QUICK_START(tr("快速入门"), Icons.Outlined.PlayCircleOutline),
-    PRIVACY(tr("隐私与权限"), Icons.Outlined.Security),
-    UPDATES(tr("应用更新"), Icons.Outlined.Download),
-    ABOUT(tr("关于"), Icons.Outlined.Info),
+    SHORTCUTS("键盘快捷键", Icons.Outlined.Keyboard),
+    WORKSPACE_SEARCH("工作区搜索", Icons.Outlined.Search),
+    INDEX("索引库", Icons.AutoMirrored.Outlined.ManageSearch),
+    USAGE("使用统计", Icons.Outlined.QueryStats),
+    MODEL_TRAJECTORY("模型调用轨迹", Icons.Outlined.QueryStats),
+    MEMORY("记忆", Icons.Outlined.Storage),
+    QUICK_START("快速入门", Icons.Outlined.PlayCircleOutline),
+    PRIVACY("隐私与权限", Icons.Outlined.Security),
+    UPDATES("应用更新", Icons.Outlined.Download),
+    ABOUT("关于", Icons.Outlined.Info),
 }
 
 @Composable
@@ -128,19 +129,20 @@ fun SettingsScreen(
     }
 
     val openIntro = LocalOpenProductIntro.current
-    val motion = LocalMotion.current
-    AnimatedContent(
+    val home = rememberSaveableStateHolder()
+    PageTransition(
         targetState = page,
-        transitionSpec = {
-            if (targetState == SettingsPage.HOME) motion.pop() else motion.push()
-        },
+        isRoot = { it == SettingsPage.HOME },
         label = "settingsPage",
         modifier = modifier.fillMaxSize(),
     ) { target ->
         when (target) {
-            SettingsPage.HOME -> SettingsHome(onOpen = { selection ->
-                if (selection == SettingsPage.QUICK_START) openIntro() else page = selection
-            }, onClose = onClose)
+            SettingsPage.HOME -> home.SaveableStateProvider("home") {
+                SettingsHome(onOpen = { selection ->
+                    if (selection == SettingsPage.QUICK_START) openIntro() else page = selection
+                }, onClose = onClose)
+            }
+            SettingsPage.APPEARANCE -> AppearancePage(backFromPage)
             SettingsPage.GENERAL -> GeneralPage(backFromPage)
             SettingsPage.PERSONALIZATION -> PersonalizationPage(backFromPage)
             SettingsPage.CODE_PREVIEW -> CodePreviewPage(backFromPage)
@@ -174,10 +176,10 @@ private fun SettingsHome(
     onOpen: (SettingsPage) -> Unit,
     onClose: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val groups = listOf(
         tr("基础设置") to listOf(
-            SettingsPage.GENERAL, SettingsPage.CODE_PREVIEW, SettingsPage.MODEL,
+            SettingsPage.GENERAL, SettingsPage.APPEARANCE, SettingsPage.CODE_PREVIEW, SettingsPage.MODEL,
             SettingsPage.BROWSER, SettingsPage.COMPUTER, SettingsPage.SHORTCUTS,
             SettingsPage.WORKSPACE_SEARCH,
         ),
@@ -192,7 +194,8 @@ private fun SettingsHome(
         tr("帮助与支持") to listOf(SettingsPage.QUICK_START, SettingsPage.PRIVACY, SettingsPage.UPDATES, SettingsPage.ABOUT),
     )
     val descriptions = mapOf(
-        SettingsPage.GENERAL to tr("语言与当前窗口体验"),
+        SettingsPage.APPEARANCE to tr("应用主题、主题色、底色浓度、字体与字号"),
+        SettingsPage.GENERAL to tr("语言、精简模式、离线语音和资源用量"),
         SettingsPage.PERSONALIZATION to tr("写一段全局指令，应用到本机 Agent 的后续会话。"),
         SettingsPage.CODE_PREVIEW to tr("设置代码内容的主题、字号和显示方式，不受界面字号影响。"),
         SettingsPage.MODEL to tr("模型供应商与默认模型"),
@@ -216,7 +219,10 @@ private fun SettingsHome(
         SettingsPage.UPDATES to tr("检查签名更新、设置更新偏好并查看版本记录"),
         SettingsPage.ABOUT to tr("版本、构建与诊断信息"),
     )
-    val filtered = filterSettingsGroups(query, groups, descriptions)
+    val visibleGroups = if (com.andmx.android.Workbench.read().slim) groups.map { (title, entries) ->
+        title to entries.filterNot { it in setOf(SettingsPage.SKILLS, SettingsPage.PLUGIN) }
+    } else groups
+    val filtered = filterSettingsGroups(query, visibleGroups, descriptions)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -241,23 +247,11 @@ private fun SettingsHome(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 20.dp),
             ) {
-                OutlinedTextField(
+                ResourceSearchField(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    singleLine = true,
-                    shape = Chrome.inset,
-                    placeholder = { Text(tr("搜索设置")) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Outlined.Close, contentDescription = tr("清除"))
-                            }
-                        }
-                    },
+                    placeholder = tr("搜索设置"),
+                    modifier = Modifier.padding(horizontal = Chrome.gutter, vertical = 8.dp),
                 )
                 if (filtered.isEmpty()) {
                     Text(
@@ -275,10 +269,12 @@ private fun SettingsHome(
                             modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
                         )
                         Column(
-                            Modifier.fillMaxWidth().padding(horizontal = Chrome.gutter).blockSurface(),
+                            Modifier.fillMaxWidth().padding(horizontal = Chrome.gutter)
+                                .clip(Chrome.panel).background(MaterialTheme.colorScheme.surface),
                         ) {
                             items.forEachIndexed { index, item ->
-                                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                                if (index > 0) HorizontalDivider(Modifier.padding(start = 64.dp, end = 14.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
                                 SettingsItem(
                                     icon = item.icon,
                                     title = item.title,

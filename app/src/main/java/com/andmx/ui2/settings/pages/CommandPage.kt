@@ -2,8 +2,7 @@ package com.andmx.ui2.settings.pages
 
 import com.andmx.ui2.settings.tr
 
-import androidx.compose.animation.AnimatedContent
-import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.PageTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,12 +52,9 @@ fun CommandPage(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf<CmdView>(CmdView.List) }
 
-    val motion = LocalMotion.current
-    AnimatedContent(
+    PageTransition(
         targetState = view,
-        transitionSpec = {
-            if (targetState is CmdView.Edit) motion.push() else motion.pop()
-        },
+        isRoot = { it !is CmdView.Edit },
         label = "cmdView"
     ) { target ->
         when (target) {
@@ -107,7 +103,7 @@ private fun CommandListView(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = { backAppBar(tr("命令"), onBack) },
         floatingActionButton = {

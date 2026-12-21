@@ -2,9 +2,8 @@ package com.andmx.ui2.settings.pages
 
 import com.andmx.ui2.settings.tr
 
-import androidx.compose.animation.AnimatedContent
 import com.andmx.ui2.theme.AndMXType
-import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.PageTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,20 +94,34 @@ fun McpPage(onBack: () -> Unit) {
     var view by remember { mutableStateOf<McpView>(McpView.List) }
 
     fun persist(list: List<McpEntry>) {
-        scope.launch { store.update(settings.copy(mcpServers = list.joinToString("\n") { it.toLine() })) }
+        val expected = settings.mcpServers
+        scope.launch {
+            runCatching {
+                require(list.distinctBy { it.name.lowercase() }.size == list.size)
+                val remaining = list.associateBy { it.name }.toMutableMap()
+                val retained = expected.lineSequence().mapNotNull { line ->
+                    val old = McpEntry.parse(line).singleOrNull() ?: return@mapNotNull line
+                    val updated = remaining.remove(old.name) ?: return@mapNotNull null
+                    if (old == updated) line else updated.toLine()
+                }.toList()
+                val text = (retained.dropLastWhile { it.isEmpty() } + remaining.values.map { it.toLine() }).joinToString("\n")
+                store.replaceMcp(expected, text)
+            }.onFailure {
+                android.widget.Toast.makeText(context, "配置已变更或名称重复，请重新核对", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
-    val motion = LocalMotion.current
-    AnimatedContent(
+    PageTransition(
         targetState = view,
-        transitionSpec = {
-            if (targetState is McpView.Edit) motion.push() else motion.pop()
-        },
+        isRoot = { it !is McpView.Edit },
         label = "mcpView"
     ) { target ->
         when (target) {
             is McpView.List -> McpListView(
                 entries = entries,
+                onImport = { persist(entries + it) },
+                onToggle = { item -> persist(entries.map { if (it == item) it.copy(enabled = !item.enabled) else it }) },
                 onBack = onBack,
                 onAdd = { view = McpView.Edit(null) },
                 onEdit = { view = McpView.Edit(it) }
@@ -118,7 +131,7 @@ fun McpPage(onBack: () -> Unit) {
                 onBack = { view = McpView.List },
                 onSave = { entry ->
                     val others = entries.filterNot { it.name == target.entry?.name }
-                    persist(others + entry)
+                    persist(others + entry.copy(enabled = target.entry?.enabled ?: true, direct = entry.direct || target.entry?.direct == true))
                     view = McpView.List
                 },
                 onDelete = target.entry?.let { e ->
@@ -137,6 +150,8 @@ fun McpPage(onBack: () -> Unit) {
 @Composable
 private fun McpListView(
     entries: List<McpEntry>,
+    onImport: (List<McpEntry>) -> Unit,
+    onToggle: (McpEntry) -> Unit,
     onBack: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (McpEntry) -> Unit
@@ -178,9 +193,14 @@ private fun McpListView(
     val totalVisible = localFiltered.size + pluginFiltered.size
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        topBar = { backAppBar(tr("MCP 服务器"), onBack) },
+        topBar = {
+            Column {
+                backAppBar(tr("MCP 服务器"), onBack)
+                McpImportButton(entries.map { it.name } + pluginEntries.map { it.name }, !loadingPlugins, onImport)
+            }
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) {
                 Icon(Icons.Outlined.Add, tr("新建 MCP 服务器"))
@@ -252,6 +272,7 @@ private fun McpListView(
                         McpCard(
                             entry = entry,
                             state = connStates[entry.name] ?: ConnState.Idle,
+                            onToggle = { onToggle(entry) },
                             onEdit = { onEdit(entry) },
                             onTest = {
                                 connStates[entry.name] = ConnState.Testing
@@ -399,6 +420,7 @@ private fun McpCard(
     entry: McpEntry,
     state: ConnState,
     onEdit: () -> Unit,
+    onToggle: () -> Unit,
     onTest: () -> Unit
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -437,7 +459,7 @@ private fun McpCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        entry.target,
+                        if (entry.isRemote) android.net.Uri.parse(entry.target).host.orEmpty() else entry.target.substringBefore(" "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
@@ -453,7 +475,13 @@ private fun McpCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatusPill(if (entry.isRemote) "HTTP / SSE" else "STDIO")
-                when (state) {
+                val missing = remember(entry) {
+                    runCatching { com.andmx.mcp.McpImport.missing(entry.toConfig()) }.getOrDefault(listOf("配置"))
+                }
+                TextButton(enabled = entry.enabled || missing.isEmpty(), onClick = onToggle) {
+                    Text(if (entry.enabled) "停用" else if (missing.isNotEmpty()) "请先填写变量" else "启用")
+                }
+                if (entry.enabled) when (state) {
                     is ConnState.Testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     is ConnState.Ok -> StatusPill(
                         buildString {

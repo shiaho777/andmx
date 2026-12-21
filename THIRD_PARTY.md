@@ -4,8 +4,12 @@ This inventory records what is known about the signed AndMX release source and b
 
 | Component | Use in AndMX | Terms and source |
 | --- | --- | --- |
+| Tomlj 1.1.1 | TOML parsing for MCP imports | [Apache-2.0](LICENSE) · [Source](https://github.com/tomlj/tomlj) |
+| ANTLR 4.11.1 runtime | TOML parser runtime | [BSD-3-Clause](licenses/ANTLR-4.txt) · [Source](https://github.com/antlr/antlr4/tree/4.11.1) |
+| Checker Framework qualifiers | Type annotations for Tomlj | [MIT](licenses/Checker-Qual.txt) · [Source](https://github.com/typetools/checker-framework/tree/checker-framework-3.21.2/checker-qual) |
 | JSch 2.28.9 | In-app SSH transport and PTY channels | [BSD-style license and included notices](licenses/JSch.txt) · [Source](https://github.com/mwiede/jsch) |
 | Bouncy Castle bcprov-jdk18on 1.86 | SSH algorithm support on Android | [MIT license](licenses/Bouncy-Castle.md) · [Source](https://github.com/bcgit/bc-java) |
+| MiSans Regular | Bundled UI and reading font, SHA-256 `9c120f0a849bc0aa5048daae2a3c0f6eecd828b5b33fce682a9622833f5feea6` | [Xiaomi MiSans and font license](https://hyperos.mi.com/font/zh/) · [Original archive](https://hyperos.mi.com/font-download/MiSans.zip) |
 | ZCode | Runtime conventions, interoperability, UI and behavior reference. The imported model rule catalog identifies v3.17.2. | Apache-2.0 at both [v3.17.2](https://github.com/zai-org/ZCode/blob/v3.17.2/LICENSE) and [v3.18.2](https://github.com/zai-org/ZCode/blob/v3.18.2/LICENSE). [License text](licenses/ZCode-Apache-2.0.txt) · [AndMX comparison records](ZCODE_PARITY.md) |
 | whisper.cpp and ggml | Native on-device speech processing. The model is obtained on demand. | MIT. [Vendored license](app/src/main/cpp/whisper.cpp/LICENSE) · [Source revision and file scope](app/src/main/cpp/whisper.cpp/ANDMX_SOURCE.txt) |
 | KaTeX 0.16.11 | Offline formula rendering and associated fonts. | MIT. [License text](licenses/KaTeX-MIT.txt) · [Upstream release](https://github.com/KaTeX/KaTeX/tree/v0.16.11) |

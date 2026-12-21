@@ -55,12 +55,14 @@ data class McpEntry(
     val protocolVersion: String = "",
     val type: String = "",
     val oauthText: String = "",
+    val enabled: Boolean = true,
+    val direct: Boolean = false,
 ) {
     val isRemote: Boolean
         get() = type == "http" || type == "sse" || type == "ws" ||
             (type.isBlank() && (target.startsWith("http") || target.startsWith("ws")))
 
-    fun toLine(): String = toConfig().toLine()
+    fun toLine(): String = (if (enabled) "" else com.andmx.mcp.INACTIVE_MCP) + toConfig().toLine()
 
     fun toConfig(): McpServerConfig {
         val remote = isRemote
@@ -86,11 +88,12 @@ data class McpEntry(
             protocolVersion = protocolVersion,
             type = kind,
             oauthJson = oauthText.trim(),
+            direct = direct,
         )
     }
 
     fun toDraft(): String {
-        val line = toLine()
+        val line = toConfig().toLine()
         val body = if (line.trim().startsWith("{")) {
             Json.parseToJsonElement(line).jsonObject
         } else {
@@ -113,7 +116,11 @@ data class McpEntry(
     }
 
     companion object {
-        fun parse(text: String): List<McpEntry> = McpServerConfig.parse(text).map { it.toEntry() }
+        fun parse(text: String): List<McpEntry> = text.lineSequence().mapNotNull { raw ->
+            val line = raw.trim()
+            val active = !line.startsWith(com.andmx.mcp.INACTIVE_MCP)
+            McpServerConfig.parse(line.removePrefix(com.andmx.mcp.INACTIVE_MCP)).singleOrNull()?.toEntry()?.copy(enabled = active)
+        }.toList()
 
         fun fromDraft(text: String): McpEntry = McpServerConfig.parseDraft(text).toEntry()
     }
@@ -122,7 +129,9 @@ data class McpEntry(
 fun McpServerConfig.toEntry(): McpEntry = McpEntry(
     name = name,
     target = command,
-    args = args.joinToString(" "),
+    direct = direct,
+    args = if (direct || args.any { arg -> arg.any(Char::isWhitespace) }) kotlinx.serialization.json.JsonArray(args.map { JsonPrimitive(it) }).toString()
+        else args.joinToString(" "),
     envText = formatStringMap(env),
     headersText = formatStringMap(headers),
     timeoutMs = timeoutMs.takeIf { it > 0L }?.toString().orEmpty(),
@@ -132,7 +141,9 @@ fun McpServerConfig.toEntry(): McpEntry = McpEntry(
 )
 
 private fun splitArgs(raw: String): List<String> =
-    raw.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (raw.trim().startsWith("[")) (Json.parseToJsonElement(raw) as kotlinx.serialization.json.JsonArray).map {
+        it.jsonPrimitive.also { value -> require(value.isString) }.content
+    } else raw.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
 
 private fun formatStringMap(values: Map<String, String>): String {
     if (values.isEmpty()) return ""
@@ -202,6 +213,7 @@ fun McpEditPage(
             else -> "http"
         },
         oauthText = oauthText,
+        direct = initial?.direct == true,
     )
 
     val canSave = if (editorMode == "json") {

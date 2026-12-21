@@ -27,12 +27,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,7 +34,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.andmx.agent.plugins.PluginSystem
-import com.andmx.agent.plugins.mobile.MobilePluginConfig
+import com.andmx.agent.plugins.PluginOptions
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
 import com.andmx.ui2.settings.SettingsGroup
 import com.andmx.ui2.settings.backAppBar
 
@@ -52,18 +48,8 @@ fun PluginDetailPage(
     onToggleEnabled: (Boolean) -> Unit,
     onUninstall: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
     val m = plugin.manifest
     var confirmUninstall by remember { mutableStateOf(false) }
-    val configFields = remember(m.name) { mobileConfigFields(m.name) }
-    val drafts = remember(m.name) {
-        mutableStateMapOf<String, String>().apply {
-            configFields.forEach { (key, _) ->
-                this[key] = readMobileConfig(context, m.name, key)
-            }
-        }
-    }
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -129,30 +115,7 @@ fun PluginDetailPage(
                 }
             }
 
-            if (configFields.isNotEmpty()) {
-                SettingsGroup(tr("用户配置")) {
-                    configFields.forEach { (key, desc) ->
-                        OutlinedTextField(
-                            value = drafts[key].orEmpty(),
-                            onValueChange = {
-                                drafts[key] = it
-                                writeMobileConfig(context, m.name, key, it)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
-                            label = { Text(key) },
-                            supportingText = { Text(desc) },
-                            singleLine = true,
-                        )
-                    }
-                    Text(tr("配置会立即生效，供 android_* 工具与 preflight 使用。"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                    )
-                }
-            }
+            key(plugin.dir) { PluginSettings(plugin.dir.substringAfterLast('/')) }
 
             SettingsGroup(tr("安装信息")) {
                 InfoLine(tr("目录"), plugin.dir)
@@ -231,27 +194,78 @@ private fun sourceLabel(source: PluginSystem.PluginSource): String = when (sourc
     PluginSystem.PluginSource.LOCAL -> tr("本地")
 }
 
-private fun mobileConfigFields(pluginName: String): List<Pair<String, String>> = when (pluginName) {
-    "andmx-android-dev" -> listOf(
-        "sdk_path" to tr("Android SDK 根目录，空则自动探测"),
-        "default_avd" to tr("默认 AVD 名称"),
-        "api_level" to tr("默认 API level"),
-        "build_tools_version" to tr("build-tools 版本"),
-        "system_image_variant" to "default / google_apis / google_apis_playstore",
-        "system_image_abi" to tr("ABI，空则自动"),
-        "jdk_major" to "JDK major",
-    )
-    else -> emptyList()
-}
+@Composable
+private fun PluginSettings(id: String) {
+    val context = LocalContext.current
+    var base by remember { mutableStateOf<PluginOptions.Snapshot?>(null) }
+    val drafts = remember { mutableStateMapOf<String, String>() }
+    var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-private fun readMobileConfig(context: android.content.Context, plugin: String, key: String): String =
-    when (plugin) {
-        "andmx-android-dev" -> MobilePluginConfig.allAndroid(context)[key].orEmpty()
-        else -> ""
+    suspend fun load(save: Boolean) {
+        if (busy) return
+        busy = true
+        val original = base
+        val inputs = drafts.toMap()
+        try {
+            val updated = if (save && original != null) {
+                withTimeoutOrNull(5000) {
+                    withContext(Dispatchers.IO) { PluginOptions.save(context, original, inputs) }
+                } ?: withContext(Dispatchers.IO) {
+                    val current = PluginOptions.load(context, id)
+                    check(current.revision == original.revision + 1 && current.fields == original.fields &&
+                        current.values == inputs) { "保存超时，已重读但无法确认写入。草稿已保留" }
+                    current
+                }
+            } else withContext(Dispatchers.IO) { PluginOptions.load(context, id) }
+            base = updated
+            drafts.clear()
+            drafts.putAll(updated.values)
+            errors = emptyMap()
+            status = if (save) "已保存" else ""
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PluginOptions.Invalid) {
+            errors = e.errors
+            status = e.message.orEmpty()
+        } catch (e: Exception) {
+            status = if (save) e.message ?: "保存失败，请重新加载核对" else "配置加载失败，保留已有值"
+        } finally {
+            busy = false
+        }
     }
-
-private fun writeMobileConfig(context: android.content.Context, plugin: String, key: String, value: String) {
-    when (plugin) {
-        "andmx-android-dev" -> MobilePluginConfig.setAndroid(context, key, value)
+    LaunchedEffect(id) { load(false) }
+    if (base?.fields.isNullOrEmpty() && status.isEmpty()) return
+    SettingsGroup("用户配置") {
+        Text("版本 ${base?.revision ?: "—"} · 普通字段请勿填写密钥")
+        base?.fields?.forEach { field ->
+            val hint = when (field.type) {
+                "credential" -> "凭据名称，仅引用本插件已保存的凭据"
+                "choice" -> field.choices.joinToString(" / ")
+                else -> field.key
+            }
+            OutlinedTextField(
+                value = drafts[field.key].orEmpty(),
+                onValueChange = {
+                    drafts[field.key] = it
+                    errors = errors - field.key
+                    status = ""
+                },
+                enabled = !busy,
+                isError = field.key in errors,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                label = { Text(field.label) },
+                supportingText = { Text(errors[field.key] ?: hint) },
+                singleLine = true,
+            )
+        }
+        if (status.isNotBlank()) Text(status)
+        Row {
+            TextButton(enabled = !busy && base != null && drafts.toMap() != base?.values,
+                onClick = { scope.launch { load(true) } }) { Text("保存") }
+            TextButton(enabled = !busy, onClick = { scope.launch { load(false) } }) { Text("重新加载并丢弃草稿") }
+        }
     }
 }

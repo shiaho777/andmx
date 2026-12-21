@@ -1,9 +1,10 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.settleContent
+import com.andmx.ui2.theme.SlidingChoices
 import com.andmx.ui2.settings.tr
 
-import androidx.compose.animation.AnimatedContent
-import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.PageTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,8 +41,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -124,12 +123,9 @@ fun PluginPage(onBack: () -> Unit) {
         plugins.map { it.manifest.name.lowercase() }.toSet()
     }
 
-    val motion = LocalMotion.current
-    AnimatedContent(
+    PageTransition(
         targetState = view,
-        transitionSpec = {
-            if (targetState is PluginView.List) motion.pop() else motion.push()
-        },
+        isRoot = { it is PluginView.List },
         label = "pluginView",
     ) { target ->
         when (target) {
@@ -300,7 +296,7 @@ private fun PluginHubView(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -336,10 +332,11 @@ private fun PluginHubView(
         },
     ) { padding ->
         Column(Modifier.padding(padding)) {
-            TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { onTabChange(0) }, text = { Text(tr("已安装")) })
-                Tab(selected = tab == 1, onClick = { onTabChange(1) }, text = { Text(tr("市场")) })
-            }
+            SlidingChoices(
+                listOf(tr("已安装"), tr("市场")), selected = tab,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                onSelect = onTabChange,
+            )
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 ResourcePageDescription(
                     if (tab == 0) tr("启用或停用已安装的插件。插件可打包技能、命令、Hooks 和 MCP 服务器。")
@@ -368,16 +365,19 @@ private fun PluginHubView(
                 }
             }
 
+            val panel = Modifier.settleContent(tab)
             when (tab) {
                 0 -> {
                     if (installedFiltered.isEmpty()) {
                         EmptyState(
+                            modifier = panel,
                             icon = Icons.Outlined.Extension,
                             title = tr("还没有插件"),
                             message = tr("可从市场安装，或用 + 从 Git / 本地路径安装。"),
                         )
                     } else {
                         LazyColumn(
+                            modifier = panel,
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -411,12 +411,14 @@ private fun PluginHubView(
                 else -> {
                     if (marketItems.isEmpty()) {
                         EmptyState(
+                            modifier = panel,
                             icon = Icons.Outlined.Storefront,
                             title = tr("市场暂无结果"),
                             message = tr("下拉刷新，或检查网络后重试。官方目录会与 Claude Plugins Official 对齐。"),
                         )
                     } else {
                         LazyColumn(
+                            modifier = panel,
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -535,7 +537,7 @@ private fun MarketPluginDetailPage(
     onInstall: () -> Unit,
 ) {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text(entry.name) },

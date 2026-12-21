@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#F0E6DD</color>
+    <color name="ic_launcher_background">#F1F1ED</color>
+    <color name="ic_launcher_ink">#484639</color>
     <color name="andmx_window_bg">#FFF8F8F8</color>
     <color name="andmx_window_bg_dark">#FF161616</color>
 </resources>

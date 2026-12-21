@@ -1,8 +1,8 @@
 package com.andmx.ui2.markdown
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +20,7 @@ import com.andmx.ui2.theme.AndMXType
 fun MathBlock(tex: String, display: Boolean) {
     var renderError by remember(tex, display) { mutableStateOf<String?>(null) }
     var heightDp by remember(tex, display) { mutableStateOf(120.dp) }
-    val isDark = isSystemInDarkTheme()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < .5f
     val color = MaterialTheme.colorScheme.onSurface
     val colorHex = remember(color) {
         String.format(

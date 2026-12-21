@@ -20,9 +20,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
@@ -76,18 +76,10 @@ data class Motion(
     fun contentSize(): FiniteAnimationSpec<IntSize> = defaultExpand
 
     fun overlayEnter(): EnterTransition =
-        slideInVertically(enterOffset) { it / 12 } + fadeIn(enter)
+        slideInVertically(enterOffset) { it / 28 } + scaleIn(enter, initialScale = .98f) + fadeIn(enter)
 
     fun overlayExit(): ExitTransition =
-        slideOutVertically(enterOffset) { it / 12 } + fadeOut(enter)
-
-    fun push(): ContentTransform =
-        (slideInHorizontally(enterOffset) { it / 10 } + fadeIn(enter)) togetherWith
-            (slideOutHorizontally(enterOffset) { -it / 14 } + fadeOut(enter))
-
-    fun pop(): ContentTransform =
-        (slideInHorizontally(enterOffset) { -it / 14 } + fadeIn(enter)) togetherWith
-            (slideOutHorizontally(enterOffset) { it / 10 } + fadeOut(enter))
+        slideOutVertically(enterOffset) { it / 28 } + scaleOut(enter, targetScale = .98f) + fadeOut(enter)
 
     fun riseIn(): EnterTransition = expandVertically(defaultExpand) + fadeIn(enter)
     fun riseOut(): ExitTransition = shrinkVertically(defaultExpand) + fadeOut(enter)

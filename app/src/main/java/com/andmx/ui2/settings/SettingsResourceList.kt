@@ -1,5 +1,12 @@
 package com.andmx.ui2.settings
 
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.pressAction
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Search
@@ -35,14 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.andmx.ui2.theme.AndMXType
 
 @Composable
 fun ResourcePageDescription(text: String, modifier: Modifier = Modifier) {
@@ -61,46 +63,30 @@ fun ResourceSearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    val border = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .clip(shape)
-            .border(1.dp, border, shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            Icons.Outlined.Search,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) {
-                Text(
-                    tr(placeholder),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                )
+    val colors = MaterialTheme.colorScheme
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = CircleShape,
+        textStyle = MaterialTheme.typography.bodyMedium,
+        placeholder = { Text(tr(placeholder), style = MaterialTheme.typography.bodyMedium) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
+        trailingIcon = if (value.isEmpty()) null else {
+            {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(Icons.Outlined.Close, tr("清除"), Modifier.size(18.dp))
+                }
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = AndMXType.input.fontSize,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
+        },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = colors.surface,
+            unfocusedContainerColor = colors.surfaceContainer,
+            unfocusedBorderColor = Color.Transparent,
+            focusedBorderColor = colors.primary.copy(alpha = .55f),
+        ),
+    )
 }
 
 @Composable
@@ -187,14 +173,10 @@ fun ResourceCardGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), shape),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-        shape = shape,
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = Chrome.panel,
         content = { Column(content = content) },
     )
 }
@@ -214,15 +196,15 @@ fun ResourceRowIcon(icon: ImageVector, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(32.dp)
-            .clip(CircleShape)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), CircleShape),
+            .clip(Chrome.control)
+            .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             null,
-            Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
         )
     }
 }
@@ -261,7 +243,7 @@ fun ResourceListRow(
 ) {
     val base = Modifier
         .fillMaxWidth()
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .then(if (onClick != null) Modifier.pressAction(onClick = onClick) else Modifier)
         .padding(horizontal = 14.dp, vertical = 12.dp)
         .then(modifier)
     Row(base, verticalAlignment = Alignment.CenterVertically) {

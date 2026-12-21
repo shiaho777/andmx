@@ -90,7 +90,7 @@ fun IndexPage(onBack: () -> Unit) {
             SettingsGroup(tr("代码库")) {
                 SwitchRow(
                     title = tr("索引新文件夹"),
-                    description = "自动索引文件数少于 ${s.indexFileLimit} 的新文件夹。",
+                    description = "自动索引文件数少于 ${com.andmx.android.Workbench.read().fileLimit(s.indexFileLimit)} 的新文件夹。",
                     checked = indexFoldersChecked,
                     onCheckedChange = {
                         save(

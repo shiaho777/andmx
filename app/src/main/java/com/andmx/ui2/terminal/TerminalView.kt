@@ -45,7 +45,7 @@ fun TerminalView(
     styledLines: List<List<StyledSpan>> = emptyList(),
     followOutput: Boolean = true,
     trimUnusedRows: Boolean = false,
-) {
+) = com.andmx.ui2.theme.CodeDensity {
     val listState = rememberLazyListState()
     val hScroll = rememberScrollState()
     var fontSize by remember { mutableFloatStateOf(12f) }

@@ -1,12 +1,26 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#5CEDA5"
-        android:pathData="M54.7,48.8 H64.2 V41 Q64.2,38.2 67,38.2 H80.2 Q83,38.2 83,41 V71.2 Q83,74 80.2,74 H65 V58.4 L55.2,69.2 L54.7,68.7 Z" />
-    <path
-        android:fillColor="#003CEC"
-        android:pathData="M27.8,34 H45 Q47.6,34 47.6,36.6 V43.7 H53.2 Q55.2,43.7 55.2,45.7 V69.2 L43.8,58.4 V74 H27.8 Q25,74 25,71.2 V36.8 Q25,34 27.8,34 Z" />
+    android:viewportWidth="192"
+    android:viewportHeight="192">
+    <group android:translateX="96" android:translateY="96">
+        <path
+            android:strokeColor="@color/ic_launcher_ink"
+            android:strokeLineCap="round"
+            android:strokeWidth="4.5"
+            android:pathData="M-27,-39.5 L-18,-24.5 M27,-39.5 L18,-24.5" />
+        <path
+            android:fillColor="@color/ic_launcher_ink"
+            android:fillType="evenOdd"
+            android:pathData="M-39.5,-2.5 C-38,-20 -21.9,-33.5 0,-33.5 S38,-20 39.5,-2.5 Q39.8,-0.5 37.6,-0.5 H-37.6 Q-39.8,-0.5 -39.5,-2.5 Z
+                M-23.45,-12.1 a4.05,4.05 0,1 0,8.1,0 a4.05,4.05 0,1 0,-8.1,0 Z
+                M15.35,-12.1 a4.05,4.05 0,1 0,8.1,0 a4.05,4.05 0,1 0,-8.1,0 Z" />
+        <path
+            android:strokeColor="@color/ic_launcher_ink"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="11"
+            android:pathData="M-34,30.75 V10 H-22 Q-19,10 -16.6,11.8 L10.8,31.1
+                M34,30.75 V10 H22 Q19,10 16.6,11.8 L-10.8,31.1" />
+    </group>
 </vector>

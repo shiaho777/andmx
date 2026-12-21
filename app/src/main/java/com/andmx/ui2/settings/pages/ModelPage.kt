@@ -1,11 +1,11 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
 
-import androidx.compose.animation.AnimatedContent
+import com.andmx.ui2.theme.PageTransition
 import com.andmx.ui2.theme.LocalMotion
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,12 +76,9 @@ fun ModelPage(onBack: () -> Unit) {
     var view by remember { mutableStateOf<ModelView>(ModelView.List) }
     var saveError by remember { mutableStateOf<String?>(null) }
 
-    val motion = LocalMotion.current
-    AnimatedContent(
+    PageTransition(
         targetState = view,
-        transitionSpec = {
-            if (targetState is ModelView.Edit) motion.push() else motion.pop()
-        },
+        isRoot = { it !is ModelView.Edit },
         label = "modelView"
     ) { target ->
         when (target) {
@@ -164,7 +161,7 @@ private fun ModelListView(
         )
     }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = { backAppBar(tr("模型设置"), onBack) },
         floatingActionButton = {
@@ -249,7 +246,8 @@ private fun ProviderCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit),
+            .pressAction(.99f, onEdit),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = elevation),
     ) {
         Column(Modifier.padding(16.dp)) {

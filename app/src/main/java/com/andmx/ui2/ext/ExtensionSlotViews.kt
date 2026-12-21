@@ -116,12 +116,16 @@ object SlotDeclarationCodec {
 }
 
 @Composable
+internal fun visibleExtensionSlots(): List<SlotDeclaration> =
+    if (com.andmx.android.Workbench.read().slim) emptyList() else LocalExtensionSlots.current.collectAsState().value
+
+@Composable
 fun ExtensionSlotHost(
     slotId: String,
     modifier: Modifier = Modifier,
     inline: Boolean = false,
 ) {
-    val declarations by LocalExtensionSlots.current.collectAsState()
+    val declarations = visibleExtensionSlots()
     val matched = remember(declarations, slotId) { declarationsForSlot(declarations, slotId) }
     if (matched.isEmpty()) return
     var expandedKey by remember(slotId) { mutableStateOf<String?>(null) }

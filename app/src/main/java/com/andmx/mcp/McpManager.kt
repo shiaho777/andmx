@@ -33,6 +33,7 @@ data class McpServerConfig(
     val protocolVersion: String = "",
     val type: String = "",
     val oauthJson: String = "",
+    val direct: Boolean = false,
 ) {
     val resolvedType: String
         get() = type.ifBlank {
@@ -52,11 +53,12 @@ data class McpServerConfig(
     }
 
     fun toLine(): String {
-        val plain = args.isEmpty() && env.isEmpty() && headers.isEmpty() && timeoutMs <= 0L &&
+        val plain = !direct && args.isEmpty() && env.isEmpty() && headers.isEmpty() && timeoutMs <= 0L &&
             protocolVersion.isBlank() && oauthJson.isBlank() && type != "sse"
         if (plain) return "$name|$command"
         return buildJsonObject {
             put("name", name)
+            if (direct) put("direct", true)
             put("type", resolvedType)
             if (resolvedType == "stdio") {
                 put("command", command)
@@ -148,7 +150,7 @@ data class McpServerConfig(
             }
             val target = if (transport == McpTransport.STDIO) command else url.ifBlank { command }
             val args = when (val raw = body["args"]) {
-                is JsonArray -> raw.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                is JsonArray -> raw.mapNotNull { it.jsonPrimitive.contentOrNull }
                 is JsonPrimitive -> raw.contentOrNull?.trim()?.split(Regex("\\s+"))?.filter { it.isNotBlank() }.orEmpty()
                 else -> emptyList()
             }
@@ -169,6 +171,7 @@ data class McpServerConfig(
                 timeoutMs = body["timeoutMs"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0L } ?: 0L,
                 protocolVersion = protocol,
                 type = type,
+                direct = (body["direct"] as? JsonPrimitive)?.content == "true",
                 oauthJson = (body["oauth"] as? JsonObject)?.toString().orEmpty(),
             )
         }
@@ -284,7 +287,7 @@ class McpManager(private val context: Context) {
                 }
                 McpTransport.STDIO -> {
                     val client = clients.getOrCreate(key, sessionId) {
-                        val argv = listOf("/bin/sh", "-lc", cfg.shellCommand())
+                        val argv = if (cfg.direct) listOf(cfg.command) + cfg.args else listOf("/bin/sh", "-lc", cfg.shellCommand())
                         McpClient(
                             cfg.name,
                             argv,
