@@ -31,8 +31,11 @@ data class ProviderSettings(
     /** "system" | "light" | "dark" */
     val themeMode: String = "system",
     val dynamicColor: Boolean = false,
-    /** accent color hex, e.g. "#339CFF" */
-    val accent: String = "#339CFF",
+    val accent: String = "",
+    val customAccent: String = "",
+    val backgroundTint: BackgroundTint = BackgroundTint.Standard,
+    val uiFont: String = "",
+    val readingFont: String = "inherit",
     /** persona/tone, e.g. "务实" | "友好" | "简洁" | "幽默" */
     val persona: String = "务实",
     /** reasoning effort for capable models: "off" | "low" | "medium" | "high" */
@@ -124,6 +127,8 @@ data class ProviderSettings(
     val hasSelection: Boolean get() = activeProviderId.isNotBlank() && model.isNotBlank()
 }
 
+enum class BackgroundTint { Soft, Standard, Rich }
+
 internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "andmx_settings")
 
 class SettingsStore(
@@ -138,6 +143,10 @@ class SettingsStore(
     private val themeModeKey = stringPreferencesKey("theme_mode")
     private val dynamicColorKey = androidx.datastore.preferences.core.booleanPreferencesKey("dynamic_color")
     private val accentKey = stringPreferencesKey("accent")
+    private val customAccentKey = stringPreferencesKey("custom_accent")
+    private val backgroundTintKey = stringPreferencesKey("background_tint")
+    private val uiFontKey = stringPreferencesKey("ui_font")
+    private val readingFontKey = stringPreferencesKey("reading_font")
     private val personaKey = stringPreferencesKey("persona")
     private val reasoningKey = stringPreferencesKey("reasoning_effort")
     private val mcpKey = stringPreferencesKey("mcp_servers")
@@ -186,16 +195,22 @@ class SettingsStore(
     internal val legacyModelProviderKey = stringPreferencesKey("model_provider")
     internal val legacyWireApiKey = stringPreferencesKey("wire_api")
 
-    val settings: Flow<ProviderSettings> = context.dataStore.data.map { p ->
+    val settings: Flow<ProviderSettings> = context.dataStore.data.map(::read)
+
+    private fun read(p: Preferences): ProviderSettings {
         val def = ProviderSettings()
-        ProviderSettings(
+        return ProviderSettings(
             activeProviderId = p[activeProviderKey] ?: def.activeProviderId,
             model = p[modelKey] ?: def.model,
             approvalMode = p[approvalKey] ?: def.approvalMode,
             customInstructions = p[instructionsKey] ?: def.customInstructions,
             themeMode = p[themeModeKey] ?: def.themeMode,
             dynamicColor = p[dynamicColorKey] ?: def.dynamicColor,
-            accent = p[accentKey] ?: def.accent,
+            accent = p[accentKey]?.takeUnless { it == "#339CFF" } ?: def.accent,
+            customAccent = p[customAccentKey].orEmpty(),
+            backgroundTint = BackgroundTint.entries.find { it.name == p[backgroundTintKey] } ?: def.backgroundTint,
+            uiFont = p[uiFontKey].orEmpty(),
+            readingFont = p[readingFontKey] ?: def.readingFont,
             persona = p[personaKey] ?: def.persona,
             reasoningEffort = p[reasoningKey] ?: def.reasoningEffort,
             mcpServers = p[mcpKey] ?: def.mcpServers,
@@ -240,15 +255,35 @@ class SettingsStore(
         )
     }
 
+    private fun androidx.datastore.preferences.core.MutablePreferences.writeAppearance(settings: ProviderSettings) {
+        this[themeModeKey] = settings.themeMode
+        this[dynamicColorKey] = settings.dynamicColor
+        this[accentKey] = settings.accent
+        this[customAccentKey] = settings.customAccent
+        this[backgroundTintKey] = settings.backgroundTint.name
+        this[uiFontKey] = settings.uiFont
+        this[readingFontKey] = settings.readingFont
+        this[uiFontSizePxKey] = settings.uiFontSizePx.coerceIn(12, 20)
+    }
+
+    suspend fun updateAppearance(change: (ProviderSettings) -> ProviderSettings) {
+        context.dataStore.edit { it.writeAppearance(change(read(it))) }
+    }
+
+    suspend fun replaceMcp(expected: String, value: String) {
+        context.dataStore.edit { prefs ->
+            check(prefs[mcpKey].orEmpty() == expected)
+            prefs[mcpKey] = value
+        }
+    }
+
     suspend fun update(settings: ProviderSettings) {
         context.dataStore.edit { p ->
             p[activeProviderKey] = settings.activeProviderId
             p[modelKey] = settings.model
             p[approvalKey] = settings.approvalMode
             p[instructionsKey] = settings.customInstructions
-            p[themeModeKey] = settings.themeMode
-            p[dynamicColorKey] = settings.dynamicColor
-            p[accentKey] = settings.accent
+            p.writeAppearance(settings)
             p[personaKey] = settings.persona
             p[reasoningKey] = settings.reasoningEffort
             p[mcpKey] = settings.mcpServers
@@ -264,7 +299,6 @@ class SettingsStore(
             p[toolGroupingTerminalKey] = settings.toolGroupingTerminal
             p[toolGroupingChangesKey] = settings.toolGroupingChanges
             p[memoryEnabledKey] = settings.memoryEnabled
-            p[uiFontSizePxKey] = settings.uiFontSizePx.coerceIn(12, 20)
             p[autoArchiveKey] = settings.taskAutoArchive
             p[autoArchiveDaysKey] = settings.taskAutoArchiveDays
             p[summaryPanelModeKey] = settings.summaryPanelDisplayMode

@@ -32,7 +32,20 @@ import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.WrapText
+import androidx.compose.material.icons.automirrored.outlined.WrapText
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.andmx.ui2.theme.pressAction
+import kotlinx.coroutines.delay
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -108,32 +121,34 @@ fun MarkdownView(
     }
     val linkColor = workspaceLinkColor()
     val mutedColor = textColor.copy(alpha = 0.82f)
+    val reading = com.andmx.ui2.theme.LocalReadingFont.current
     val bodyStyle = if (bodySizeSp > 0f) {
         MaterialTheme.typography.bodyLarge.copy(
+            fontFamily = reading,
             fontSize = bodySizeSp.sp,
-            lineHeight = (bodySizeSp + 7f).sp,
+            lineHeight = (bodySizeSp * 1.6f).sp,
         )
     } else {
-        MaterialTheme.typography.bodyLarge
+        MaterialTheme.typography.bodyLarge.copy(fontFamily = reading)
     }
 
     val body = @Composable {
         Column(modifier = modifier.fillMaxWidth()) {
             positioned.forEachIndexed { index, positionedBlock ->
                 val block = positionedBlock.node
-                if (index > 0) Spacer(modifier = Modifier.height(8.dp))
+                if (index > 0) Spacer(Modifier.height(if (block is MdBlock.Heading) 16.dp else 10.dp))
                 androidx.compose.runtime.key(positionedBlock.key) {
                     when (block) {
                         is MdBlock.Heading -> {
                             val style = when (block.level) {
-                                1 -> MaterialTheme.typography.headlineLarge
-                                2 -> MaterialTheme.typography.headlineMedium
-                                3 -> MaterialTheme.typography.titleLarge
+                                1 -> MaterialTheme.typography.headlineSmall
+                                2 -> MaterialTheme.typography.titleLarge
+                                3 -> MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp)
                                 else -> MaterialTheme.typography.titleMedium
                             }
                             MarkdownText(
                                 raw = block.text,
-                                style = style.copy(fontWeight = FontWeight.Bold),
+                                style = style.copy(fontWeight = FontWeight.Bold, fontFamily = reading),
                                 color = textColor,
                                 linkColor = linkColor,
                                 highlightRanges = blockHighlights(block.text, highlightRanges, positionedBlock.key),
@@ -141,12 +156,15 @@ fun MarkdownView(
                         }
 
                         is MdBlock.Paragraph -> {
-                            val images = remember(block.text) { MarkdownImages.parseImageOnlyParagraph(block.text) }
+                            val paragraph = if (streaming && index == positioned.lastIndex) {
+                                remember(block.text) { streamingParagraph(block.text) }
+                            } else block.text
+                            val images = remember(paragraph) { MarkdownImages.parseImageOnlyParagraph(paragraph) }
                             if (images != null) {
                                 MarkdownImageParagraph(images, bodyStyle, textColor, linkColor)
                             } else {
                                 MarkdownText(
-                                    raw = block.text,
+                                    raw = paragraph,
                                     style = bodyStyle,
                                     color = textColor,
                                     linkColor = linkColor,
@@ -390,7 +408,7 @@ fun MarkdownText(
     modifier: Modifier = Modifier,
     highlightRanges: List<MarkdownHighlight> = emptyList(),
 ) {
-    val codeBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val codeBackground = MaterialTheme.colorScheme.primary.copy(alpha = .09f)
     val currentHighlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     val otherHighlight = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
     val annotated = remember(raw, color, linkColor, codeBackground, highlightRanges, currentHighlight, otherHighlight) {
@@ -727,14 +745,19 @@ fun CodeBlockThemed(
     lineNumberStart: Int = 1,
     highlightRange: IntRange? = null,
     collapsible: Boolean = false,
-) {
-    var wrapOverride by remember(code) { mutableStateOf<Boolean?>(null) }
+) = com.andmx.ui2.theme.CodeDensity {
+    var wrapOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val wrap = wrapOverride ?: wrapLongLines
     val clipboard = LocalClipboardManager.current
-    var expanded by remember(code) { mutableStateOf(false) }
-    val lineCount = remember(code, collapsible, showLineNumbers) {
-        if (collapsible || showLineNumbers) code.count { it == '\n' } + 1 else 0
+    var expanded by rememberSaveable(code) { mutableStateOf(false) }
+    var copied by remember(code) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
     }
+    val lineCount = remember(code) { code.count { it == '\n' } + 1 }
     val canFold = collapsible && lineCount > 24
     val renderedCode = remember(code, canFold, expanded) {
         if (canFold && !expanded) code.lineSequence().take(16).joinToString("\n") else code
@@ -765,92 +788,130 @@ fun CodeBlockThemed(
             }
         }
     }
-    val gutterWidth = (lineCount.toString().length * fontSize * 0.62f).dp + 12.dp
-
+    val muted = lerp(theme.foreground, theme.background, .21f)
+    val header = lerp(theme.background, theme.foreground, .045f)
+    val codeStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontFamily = FontFamily.Monospace,
+        fontSize = fontSize.sp,
+        lineHeight = (fontSize * 1.5f).sp,
+        letterSpacing = 0.sp,
+    )
     val sizeMotion = LocalMotion.current.contentSize()
     Column(
-        Modifier
-            .fillMaxWidth()
-            .blockSurface(color = theme.background, shape = Chrome.inset)
+        Modifier.fillMaxWidth()
+            .blockSurface(color = theme.background, shape = Chrome.panel, outline = lerp(theme.background, theme.foreground, .12f))
             .then(if (canFold) Modifier.animateContentSize(sizeMotion) else Modifier),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(theme.comment.copy(alpha = 0.10f))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (code.isBlank()) "" else language.ifBlank { tr("代码") },
-                style = MaterialTheme.typography.labelSmall,
-                color = theme.comment,
-            )
-            Spacer(Modifier.weight(1f))
-            androidx.compose.material3.IconButton(
-                onClick = { wrapOverride = !wrap },
-                modifier = Modifier.size(26.dp),
+        DisableSelection {
+            Row(
+                Modifier.fillMaxWidth().background(header).padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    Icons.Outlined.WrapText,
-                    tr("自动换行"),
-                    Modifier.size(14.dp),
-                    tint = if (wrap) theme.foreground else theme.comment,
-                )
-            }
-            androidx.compose.material3.IconButton(
-                onClick = { clipboard.setText(AnnotatedString(code)) },
-                modifier = Modifier.size(26.dp),
-            ) {
-                Icon(
-                    Icons.Outlined.ContentCopy,
-                    tr("复制代码"),
-                    Modifier.size(14.dp),
-                    tint = theme.comment,
-                )
-            }
-        }
-        Box(Modifier.padding(vertical = 10.dp)) {
-            val inner = @Composable {
-                Row(Modifier.padding(horizontal = 12.dp)) {
-                    if (showLineNumbers) {
+                Icon(Icons.Outlined.Code, null, Modifier.size(18.dp), tint = muted)
+                Spacer(Modifier.width(7.dp))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = language.ifBlank { tr("代码") },
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = theme.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!lightweight) {
                         Text(
-                            text = (lineNumberStart until lineNumberStart + renderedLines).joinToString("\n"),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = fontSize.sp,
-                                lineHeight = (fontSize * 1.5f).sp,
-                                color = theme.comment,
-                            ),
-                            modifier = Modifier.width(gutterWidth),
+                            tr("$lineCount 行"),
+                            Modifier.padding(start = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = muted,
                         )
                     }
-                    Text(
-                        text = highlighted,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = fontSize.sp,
-                            lineHeight = (fontSize * 1.5f).sp,
-                            color = theme.foreground,
-                        ),
+                }
+                Box(
+                    Modifier.size(40.dp).clip(Chrome.inset)
+                        .semantics { selected = wrap }
+                        .pressAction(.92f) { wrapOverride = !wrap },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.WrapText, tr("自动换行"),
+                        Modifier.background(if (wrap) theme.foreground.copy(alpha = .12f) else Color.Transparent, Chrome.control)
+                            .padding(6.dp).size(18.dp),
+                        tint = if (wrap) theme.foreground else muted,
+                    )
+                }
+                Box(
+                    Modifier.size(40.dp).clip(Chrome.inset).pressAction(.92f) {
+                        clipboard.setText(AnnotatedString(code))
+                        copied = true
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        tr(if (copied) "已复制" else "复制代码"),
+                        Modifier.size(17.dp),
+                        tint = if (copied) theme.foreground else muted,
                     )
                 }
             }
-            if (wrap) {
-                inner()
-            } else {
-                Box(Modifier.horizontalScroll(rememberScrollState())) { inner() }
+        }
+        Row(
+            Modifier.fillMaxWidth()
+                .then(if (wrap) Modifier else Modifier.horizontalScroll(rememberScrollState()))
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+        ) {
+            var numbers by remember(renderedLines, lineNumberStart, wrap, showLineNumbers) {
+                mutableStateOf(
+                    if (showLineNumbers) (lineNumberStart until lineNumberStart + renderedLines).joinToString("\n") else "",
+                )
             }
+            if (showLineNumbers) {
+                val digits = (lineNumberStart + renderedLines - 1).toString().length
+                val gutter = with(LocalDensity.current) { (digits * fontSize * .65f).sp.toDp() }
+                DisableSelection {
+                    Text(
+                        text = numbers, style = codeStyle, color = muted, textAlign = TextAlign.End,
+                        softWrap = false, modifier = Modifier.width(gutter),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                text = highlighted, style = codeStyle, color = theme.foreground,
+                onTextLayout = { layout ->
+                    if (showLineNumbers && wrap) {
+                        var number = lineNumberStart
+                        numbers = buildString {
+                            for (line in 0 until layout.lineCount) {
+                                if (line > 0) append('\n')
+                                val offset = layout.getLineStart(line)
+                                if (offset == 0 || renderedCode[offset - 1] == '\n') append(number++)
+                            }
+                        }
+                    }
+                },
+            )
         }
         if (canFold) {
-            TextButton(
-                onClick = { expanded = !expanded },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Text(
-                    if (expanded) tr("收起代码") else tr("展开代码") + " · " + lineCount,
-                    color = theme.foreground,
-                )
+            DisableSelection {
+                Row(
+                    Modifier.fillMaxWidth().background(header).pressAction { expanded = !expanded }
+                        .heightIn(min = 44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    Icon(
+                        if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                        null, Modifier.size(18.dp), tint = theme.foreground,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (expanded) tr("收起代码") else tr("展开代码") + " · " + tr("$lineCount 行"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = theme.foreground,
+                    )
+                }
             }
         }
     }

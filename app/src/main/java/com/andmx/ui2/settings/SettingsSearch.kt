@@ -16,6 +16,7 @@ internal fun filterSettingsGroups(
         val groupHit = translate(title).lowercase().contains(needle)
         title to items.filter { item ->
             groupHit ||
+                (item == SettingsPage.APPEARANCE && "misans hex 颜色 调色 壁纸 浅色 深色 导入字体 系统取色 accent wallpaper font dark light".contains(needle)) ||
                 item.name.lowercase().contains(needle) ||
                 translate(item.title).lowercase().contains(needle) ||
                 translate(descriptions[item].orEmpty()).lowercase().contains(needle)

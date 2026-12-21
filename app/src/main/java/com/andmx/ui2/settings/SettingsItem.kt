@@ -1,7 +1,8 @@
 package com.andmx.ui2.settings
 
+import androidx.compose.ui.text.font.FontWeight
+import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -31,12 +32,12 @@ fun SettingsItem(
     modifier: Modifier = Modifier
 ) {
     ListItem(
-        headlineContent = { Text(tr(title)) },
-        supportingContent = subtitle?.let { { Text(tr(it)) } },
+        headlineContent = { Text(tr(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) },
+        supportingContent = subtitle?.let { { Text(tr(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
         leadingContent = {
             Box(
                 Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(Chrome.control)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
@@ -61,6 +62,6 @@ fun SettingsItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .pressAction(.99f, onClick)
     )
 }

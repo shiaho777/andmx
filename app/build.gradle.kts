@@ -127,6 +127,7 @@ if (appAbi == "arm64-v8a") {
 }
 
 dependencies {
+    implementation("org.tomlj:tomlj:1.1.1")
     implementation("com.github.mwiede:jsch:2.28.9")
     implementation("org.bouncycastle:bcprov-jdk18on:1.86")
     implementation(libs.androidx.core.ktx)

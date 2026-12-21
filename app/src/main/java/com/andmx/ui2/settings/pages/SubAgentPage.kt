@@ -1,9 +1,9 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.SheetSystemBars
 import com.andmx.ui2.settings.tr
 
-import androidx.compose.animation.AnimatedContent
-import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.PageTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -184,6 +184,7 @@ fun SubAgentPage(onBack: () -> Unit) {
             onDismissRequest = { showFolderSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
+            SheetSystemBars()
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
                 Text(tr("用户子智能体目录"),
                     style = MaterialTheme.typography.titleMedium,
@@ -239,12 +240,9 @@ fun SubAgentPage(onBack: () -> Unit) {
         }
     }
 
-    val motion = LocalMotion.current
-    AnimatedContent(
+    PageTransition(
         targetState = view,
-        transitionSpec = {
-            if (targetState is AgentView.Edit) motion.push() else motion.pop()
-        },
+        isRoot = { it !is AgentView.Edit },
         label = "agentView"
     ) { target ->
         when (target) {
@@ -402,7 +400,7 @@ private fun AgentListView(
     val builtIns = filtered.filter { isBuiltInAgent(it) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(

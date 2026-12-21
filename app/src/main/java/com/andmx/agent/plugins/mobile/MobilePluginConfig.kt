@@ -29,10 +29,6 @@ object MobilePluginConfig {
     fun androidJdkMajor(context: Context): String =
         prefs(context).getString("android.jdk_major", "17").orEmpty().ifBlank { "17" }
 
-    fun setAndroid(context: Context, key: String, value: String) {
-        prefs(context).edit().putString("android.$key", value).apply()
-    }
-
     fun allAndroid(context: Context): Map<String, String> = mapOf(
         "sdk_path" to androidSdkPath(context),
         "default_avd" to androidDefaultAvd(context),

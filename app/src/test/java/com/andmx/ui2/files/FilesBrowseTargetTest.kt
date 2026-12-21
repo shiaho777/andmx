@@ -125,6 +125,7 @@ class FilesBrowseTargetTest {
 
     @Test
     fun remoteRelativePathResolvesUnderRemoteRoot() {
+        assertEquals("/", resolveRemoteBrowsePath("/", "/"))
         assertEquals("/home/u/app/app/src", resolveRemoteBrowsePath("app/src", "/home/u/app"))
     }
 

@@ -169,6 +169,7 @@ object ExtensionHost {
             pluginId = pluginId,
             secrets = secrets,
             storage = storage,
+            readSettings = { com.andmx.agent.plugins.PluginOptions.exposed(context, pluginId, secrets) },
             onReady = {
                 if (instance.state == ExtensionState.STARTING) {
                     instance.state = ExtensionState.ACTIVE

@@ -103,10 +103,11 @@ class MainActivity2 : ComponentActivity() {
                 com.andmx.agent.NativeSearchConfig.provider = active
                 com.andmx.agent.NativeSearchConfig.model = settings.model
             }
-            AndMX2Theme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
+            AndMX2Theme(settings) {
                 val density = LocalDensity.current
                 val fontScale = density.fontScale * (settings.uiFontSizePx.coerceIn(12, 20) / 14f)
                 androidx.compose.runtime.CompositionLocalProvider(
+                    com.andmx.ui2.theme.LocalCodeDensity provides density,
                     LocalDensity provides Density(density.density, fontScale),
                 ) {
                 Surface(

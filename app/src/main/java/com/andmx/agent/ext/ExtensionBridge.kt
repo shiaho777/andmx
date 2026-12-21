@@ -24,6 +24,7 @@ class ExtensionBridge(
     private val slots: SlotSink = SlotSink { ExtensionSlotRegistry.register(it) },
     private val onReady: () -> Unit = {},
     private val secretInvoker: SecretInvoker? = null,
+    private val readSettings: (() -> JsonObject)? = null,
 ) {
     fun interface SlotSink {
         fun register(declaration: SlotDeclaration): Boolean
@@ -43,7 +44,7 @@ class ExtensionBridge(
         }
         register("ext.log") { params ->
             val level = params["level"]?.jsonPrimitive?.contentOrNull ?: "info"
-            val message = params["message"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val message = com.andmx.data.DiagnosticText.clean(params["message"]?.jsonPrimitive?.contentOrNull.orEmpty()).take(4096)
             when (level) {
                 "warn" -> Log.w(TAG, "[$pluginId] $message")
                 "error" -> Log.e(TAG, "[$pluginId] $message")
@@ -104,6 +105,7 @@ class ExtensionBridge(
                 put("slotId", slotId)
             }
         }
+        register("ext.settings.get") { readSettings?.invoke() ?: JsonObject(emptyMap()) }
         register("ext.storage.get") { params ->
             val key = storageKey(params)
             storage.get(pluginId, key)?.let { JsonPrimitive(it) } ?: JsonNull
@@ -157,7 +159,7 @@ class ExtensionBridge(
         } catch (e: BridgeFailure) {
             return errorResponse(id, e.code, e.message)
         } catch (e: Exception) {
-            Log.w(TAG, "[$pluginId] handler for $method failed: ${e.message}")
+            Log.w(TAG, "[$pluginId] handler for $method failed: ${e.javaClass.simpleName}")
             return errorResponse(id, INTERNAL_ERROR, e.message ?: "handler failed")
         }
         if (id is JsonNull) return null

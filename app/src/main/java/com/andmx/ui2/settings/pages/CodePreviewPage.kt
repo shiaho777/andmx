@@ -1,10 +1,10 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.choice
 import com.andmx.ui2.settings.tr
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -37,7 +38,7 @@ import com.andmx.settings.SettingsStore
 import com.andmx.ui2.markdown.CodeBlockThemed
 import com.andmx.ui2.markdown.CodeTheme
 import com.andmx.ui2.markdown.CodeThemes
-import com.andmx.ui2.settings.SettingsGroup
+import com.andmx.ui2.settings.SettingsPanel
 import com.andmx.ui2.settings.StackedSettingRow
 import com.andmx.ui2.settings.SwitchRow
 import com.andmx.ui2.settings.backAppBar
@@ -59,7 +60,7 @@ fun CodePreviewPage(onBack: () -> Unit) {
     fun save(u: ProviderSettings) { scope.launch { store.update(u) } }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = { backAppBar(tr("代码预览"), onBack) }) { padding ->
         Column(
@@ -69,13 +70,13 @@ fun CodePreviewPage(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp)
         ) {
-            SettingsGroup(tr("实时预览")) {
+            SettingsPanel(tr("实时预览")) {
                 Text(tr("代码块将按当前界面主题使用对应配色。"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
-                val dark = androidx.compose.foundation.isSystemInDarkTheme()
+                val dark = MaterialTheme.colorScheme.background.luminance() < .5f
                 CodeBlockThemed(
                     code = SAMPLE,
                     theme = CodeThemes.byId(if (dark) s.darkCodeTheme else s.lightCodeTheme),
@@ -85,7 +86,7 @@ fun CodePreviewPage(onBack: () -> Unit) {
                 )
             }
 
-            SettingsGroup(tr("深色预览")) {
+            SettingsPanel(tr("深色预览")) {
                 ThemeRow(
                     themes = CodeThemes.darkThemes,
                     selected = s.darkCodeTheme,
@@ -93,7 +94,7 @@ fun CodePreviewPage(onBack: () -> Unit) {
                 )
             }
 
-            SettingsGroup(tr("浅色预览")) {
+            SettingsPanel(tr("浅色预览")) {
                 ThemeRow(
                     themes = CodeThemes.lightThemes,
                     selected = s.lightCodeTheme,
@@ -101,7 +102,7 @@ fun CodePreviewPage(onBack: () -> Unit) {
                 )
             }
 
-            SettingsGroup(tr("显示")) {
+            SettingsPanel(tr("显示")) {
                 SwitchRow(
                     title = tr("显示行号"),
                     description = tr("在代码内容和差异视图中显示行号。"),
@@ -116,7 +117,7 @@ fun CodePreviewPage(onBack: () -> Unit) {
                 )
             }
 
-            SettingsGroup(tr("代码字号")) {
+            SettingsPanel(tr("代码字号")) {
                 StackedSettingRow(
                     title = "代码字号：${s.codeFontSize}",
                     description = tr("调整代码块、文件预览和差异视图的默认字号。")
@@ -156,7 +157,7 @@ private fun ThemeSwatch(theme: CodeTheme, selected: Boolean, onClick: () -> Unit
             .width(120.dp)
             .clip(RoundedCornerShape(10.dp))
             .border(if (selected) 2.dp else 1.dp, border, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .choice(selected, onClick = onClick)
             .padding(8.dp)
     ) {
         Column(

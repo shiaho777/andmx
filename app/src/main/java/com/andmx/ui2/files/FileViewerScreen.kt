@@ -1,11 +1,13 @@
 package com.andmx.ui2.files
 
+import com.andmx.ui2.theme.settleContent
+import com.andmx.ui2.theme.SlidingChoices
 import com.andmx.ui2.settings.tr
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -62,10 +61,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.collectAsState
 import com.andmx.ui2.ext.ExtensionSlotWebView
-import com.andmx.ui2.ext.LocalExtensionSlots
+import com.andmx.ui2.ext.visibleExtensionSlots
 import com.andmx.ui2.ext.fileViewerDeclaration
 import com.andmx.ui2.markdown.CodeBlockThemed
-import com.andmx.ui2.markdown.CodeThemes
 import com.andmx.ui2.markdown.LocalCodePreviewConfig
 import com.andmx.ui2.markdown.MarkdownView
 import com.andmx.ui2.theme.AndMXType
@@ -112,7 +110,7 @@ fun FileViewerScreen(path: String, onBack: () -> Unit, review: FileReviewAnchor?
     val context = LocalContext.current
     val file = remember(path) { File(path) }
     val kind = remember(path) { kindOf(file.name) }
-    val slotDeclarations by LocalExtensionSlots.current.collectAsState()
+    val slotDeclarations = visibleExtensionSlots()
     val pluginViewer = remember(slotDeclarations, path) {
         fileViewerDeclaration(slotDeclarations, file.name)
     }
@@ -306,18 +304,11 @@ fun FileViewerScreen(path: String, onBack: () -> Unit, review: FileReviewAnchor?
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (kind == FileKind.MARKDOWN && !editing) {
-                SingleChoiceSegmentedButtonRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    SegmentedButton(
-                        selected = !mdSource, onClick = { mdSource = false },
-                        shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text(tr("预览")) }
-                    SegmentedButton(
-                        selected = mdSource, onClick = { mdSource = true },
-                        shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text(tr("源码")) }
-                }
+                SlidingChoices(
+                    listOf(tr("预览"), tr("源码")),
+                    selected = if (mdSource) 1 else 0,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                ) { mdSource = it == 1 }
             }
 
             if (chunkCount > 1 && (kind == FileKind.TEXT || kind == FileKind.MARKDOWN) && !editing) {
@@ -334,7 +325,7 @@ fun FileViewerScreen(path: String, onBack: () -> Unit, review: FileReviewAnchor?
                 ReviewAnnotationCard(activeReview)
             }
 
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().settleContent(mdSource)) {
                 when {
                     kind == FileKind.AUDIO || kind == FileKind.VIDEO ->
                         MediaPreview(file, audio = kind == FileKind.AUDIO)
@@ -517,14 +508,14 @@ private fun CodeView(
     startLine: Int,
     highlightRange: IntRange? = null,
     scrollToLine: Int? = null,
-) {
-    val theme = if (isSystemInDarkTheme()) CodeThemes.OneDarkPro else CodeThemes.GithubLight
-    val content = if (wrap) code else code
+) = com.andmx.ui2.theme.CodeDensity {
+    val config = LocalCodePreviewConfig.current
+    val theme = config.themeFor(MaterialTheme.colorScheme.background.luminance() < .5f)
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
-    LaunchedEffect(scrollToLine, code) {
+    LaunchedEffect(scrollToLine, code, config.fontSize, density) {
         val line = scrollToLine ?: return@LaunchedEffect
-        val lineHeight = with(density) { 19.5.sp.toPx() }
+        val lineHeight = with(density) { (config.fontSize * 1.5f).sp.toPx() }
         scrollState.scrollTo(((line - 1) * lineHeight).toInt().coerceAtLeast(0))
     }
     Box(
@@ -535,11 +526,11 @@ private fun CodeView(
             .padding(12.dp)
     ) {
         CodeBlockThemed(
-            code = content,
+            code = code,
             theme = theme,
             showLineNumbers = showLineNumbers,
             wrapLongLines = wrap,
-            fontSize = 13,
+            fontSize = config.fontSize,
             lineNumberStart = startLine,
             highlightRange = highlightRange,
         )

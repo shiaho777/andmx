@@ -2,8 +2,7 @@ package com.andmx.ui2.files
 
 import com.andmx.ui2.settings.tr
 
-import androidx.compose.animation.AnimatedContent
-import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.PageTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +45,6 @@ import com.andmx.workspace.ProjectManager
 import com.andmx.workspace.WorkspaceKind
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -62,15 +59,18 @@ fun FilesScreen(
     val projectManager = remember { ProjectManager(context) }
     val hostPath by projectManager.hostPath.collectAsState()
     val kind by projectManager.workspaceKind.collectAsState()
-    val remoteSpec = remember(hostPath, kind) { projectManager.currentRemoteSpec() }
+    val profile by projectManager.remoteSpecJson.collectAsState()
+    val remoteSpec = remember(hostPath, kind, profile) { projectManager.currentRemoteSpec() }
 
     if (worktree == null && kind == WorkspaceKind.REMOTE && remoteSpec != null) {
-        RemoteFilesScreen(
-            rootPath = remoteSpec.remotePath.ifBlank { "~" },
-            spec = remoteSpec,
-            initialPath = initialPath,
-            modifier = modifier,
-        )
+        androidx.compose.runtime.key(remoteSpec, initialPath) {
+            RemoteFilesScreen(
+                rootPath = remoteSpec.remotePath.ifBlank { "~" },
+                spec = remoteSpec,
+                initialPath = initialPath,
+                modifier = modifier,
+            )
+        }
         return
     }
 
@@ -95,12 +95,9 @@ fun FilesScreen(
         openFile = target.file
     }
 
-    val motion = LocalMotion.current
-    AnimatedContent(
+    PageTransition(
         targetState = openFile,
-        transitionSpec = {
-            if (targetState != null) motion.push() else motion.pop()
-        },
+        isRoot = { it == null },
         label = "filesView",
         modifier = modifier,
     ) { target ->
@@ -137,8 +134,7 @@ private fun RemoteFilesScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val client = remember(spec.id, spec.remotePath) { RemoteFsClient(context, spec) }
+    val client = remember(spec) { RemoteFsClient(context, spec) }
     val startPath = remember(initialPath, rootPath) {
         resolveRemoteBrowsePath(initialPath, rootPath)
     }
@@ -149,44 +145,50 @@ private fun RemoteFilesScreen(
     var openFile by remember { mutableStateOf<Pair<String, String>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
 
+    val health = com.andmx.workspace.remoteHealth(spec, refresh)
     fun reload(path: String) {
+        currentPath = path
         loading = true
-        error = null
-        scope.launch {
-            var target = path
-            val list = withContext(Dispatchers.IO) {
-                runCatching { client.listDir(path) }.getOrNull()
-            } ?: run {
-                val parent = remoteParentDir(path, rootPath)
-                if (parent != path) {
-                    target = parent
-                    withContext(Dispatchers.IO) {
-                        runCatching { client.listDir(parent) }.getOrNull()
-                    }
-                } else null
-            }
-            if (list == null) {
-                error = "无法访问 $path"
-                entries = emptyList()
-            } else {
-                entries = list
-                currentPath = target
-            }
-            loading = false
-        }
     }
 
-    LaunchedEffect(rootPath, refresh, initialPath) {
-        val target = resolveRemoteBrowsePath(initialPath, rootPath)
-        reload(target)
-        val want = initialPath?.trim().orEmpty()
-        if (want.isNotBlank()) {
-            val text = withContext(Dispatchers.IO) {
-                client.readText(want).getOrNull()
+    LaunchedEffect(currentPath, health, refresh) {
+        loading = health.checking
+        error = health.failure
+        if (!health.files) {
+            entries = emptyList()
+            if (!health.checking && error == null) error = "当前项目不可读取"
+            return@LaunchedEffect
+        }
+        loading = true
+        try {
+            entries = withContext(Dispatchers.IO) { client.listDir(currentPath) }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            if (currentPath == startPath && currentPath != rootPath) {
+                currentPath = remoteParentDir(startPath, rootPath).ifBlank { rootPath }
+            } else {
+                entries = emptyList()
+                error = "无法读取 $currentPath，请检查目录与 SSH 连接"
             }
-            if (text != null) {
-                openFile = want to text
+        }
+        loading = false
+    }
+
+    var requested by remember { mutableStateOf(startPath.takeIf { it.isNotBlank() && it != rootPath }) }
+    var reading by remember { mutableStateOf(false) }
+    LaunchedEffect(requested, health) {
+        val path = requested ?: return@LaunchedEffect
+        if (!health.files) return@LaunchedEffect
+        reading = true
+        try {
+            val result = withContext(Dispatchers.IO) { client.readText(path) }
+            result.onSuccess { openFile = path to it }.onFailure {
+                if (path != startPath) error = "读取失败，请检查文件大小、权限或连接"
             }
+            requested = null
+        } finally {
+            reading = false
         }
     }
 
@@ -206,7 +208,7 @@ private fun RemoteFilesScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(tr("远程工作区"), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        Text(spec.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         Text(
                             currentPath,
                             style = MaterialTheme.typography.labelSmall,
@@ -242,7 +244,9 @@ private fun RemoteFilesScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (loading) {
+            if (health.failure == null) Text(health.summary(), style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            if (loading || reading) {
                 Row(
                     Modifier.fillMaxWidth().padding(24.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -265,17 +269,7 @@ private fun RemoteFilesScreen(
                                     if (entry.isDirectory) {
                                         reload(entry.path)
                                     } else {
-                                        loading = true
-                                        scope.launch {
-                                            val text = withContext(Dispatchers.IO) {
-                                                client.readText(entry.path).getOrElse { err ->
-                                                    error = err.message
-                                                    null
-                                                }
-                                            }
-                                            loading = false
-                                            if (text != null) openFile = entry.path to text
-                                        }
+                                        requested = entry.path
                                     }
                                 }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -412,7 +406,7 @@ internal fun resolveRemoteBrowsePath(initialPath: String?, rootPath: String): St
         expanded.startsWith("/") -> expanded
         else -> rootPath.trimEnd('/') + "/" + expanded.trimStart('/')
     }
-    return candidate.trimEnd('/')
+    return candidate.trimEnd('/').ifEmpty { "/" }
 }
 
 internal fun remoteParentDir(path: String, rootPath: String): String {

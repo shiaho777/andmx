@@ -1,18 +1,22 @@
 package com.andmx.ui2.settings
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.SwitchDefaults
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.SlidingChoices
+import com.andmx.ui2.theme.controlFeedback
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,8 +60,22 @@ fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true
 ) {
-    SettingRow(title, description) {
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    val interaction = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    SettingRow(
+        title, description,
+        modifier = Modifier.clip(Chrome.inset).controlFeedback(interaction, .99f)
+            .toggleable(checked, interaction, indication = null, enabled = enabled,
+                role = Role.Switch, onValueChange = onCheckedChange),
+    ) {
+        Switch(
+            checked = checked, onCheckedChange = null, enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = colors.primaryContainer,
+                checkedThumbColor = colors.onPrimaryContainer,
+                checkedBorderColor = colors.onPrimaryContainer.copy(alpha = .45f),
+            ),
+        )
     }
 }
 
@@ -86,7 +104,6 @@ fun StackedSettingRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SegmentedRow(
     options: List<Pair<String, String>>,
@@ -95,16 +112,22 @@ fun SegmentedRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier) {
-        options.forEachIndexed { i, (value, label) ->
-            SegmentedButton(
-                selected = selected == value,
-                onClick = { onSelect(value) },
-                enabled = enabled,
-                shape = SegmentedButtonDefaults.itemShape(i, options.size)
-            ) {
-                Text(tr(label), style = MaterialTheme.typography.labelMedium)
-            }
+    SlidingChoices(
+        labels = options.map { tr(it.second) },
+        selected = options.indexOfFirst { it.first == selected },
+        modifier = modifier,
+        enabled = enabled,
+    ) { onSelect(options[it].first) }
+}
+
+@Composable
+internal fun SettingsPanel(title: String, content: @Composable () -> Unit) {
+    SettingsGroup(title) {
+        Column(
+            Modifier.fillMaxWidth().clip(Chrome.panel).background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+        ) {
+            content()
         }
     }
 }
@@ -114,12 +137,12 @@ fun SettingsGroup(
     title: String,
     content: @Composable () -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Text(
             tr(title),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 4.dp)
+            modifier = Modifier.padding(start = 2.dp, bottom = 7.dp)
         )
         content()
     }

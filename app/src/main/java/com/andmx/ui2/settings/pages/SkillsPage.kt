@@ -2,8 +2,7 @@ package com.andmx.ui2.settings.pages
 
 import com.andmx.ui2.settings.tr
 
-import androidx.compose.animation.AnimatedContent
-import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.PageTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -132,12 +131,9 @@ fun SkillsPage(onBack: () -> Unit, onCloseSettings: (() -> Unit)? = null) {
         refreshing = false
     }
 
-    val motion = LocalMotion.current
-    AnimatedContent(
+    PageTransition(
         targetState = view,
-        transitionSpec = {
-            if (targetState is SkillView.Detail) motion.push() else motion.pop()
-        },
+        isRoot = { it !is SkillView.Detail },
         label = "skillView"
     ) { target ->
         when (target) {
@@ -245,7 +241,7 @@ private fun SkillListView(
     val emptyAll = localSkills.isEmpty() && pluginSkills.isEmpty()
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(

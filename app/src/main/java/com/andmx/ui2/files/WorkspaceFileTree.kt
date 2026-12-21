@@ -41,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +67,6 @@ import com.andmx.workspace.ProjectManager
 import com.andmx.workspace.WorkspaceKind
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -84,17 +82,20 @@ fun WorkspaceFileTree(
     val projectManager = remember { ProjectManager(context) }
     val hostPath by projectManager.hostPath.collectAsState()
     val kind by projectManager.workspaceKind.collectAsState()
-    val remoteSpec = remember(hostPath, kind) { projectManager.currentRemoteSpec() }
+    val profile by projectManager.remoteSpecJson.collectAsState()
+    val remoteSpec = remember(hostPath, kind, profile) { projectManager.currentRemoteSpec() }
 
     if (kind == WorkspaceKind.REMOTE && remoteSpec != null) {
-        RemoteWorkspaceFileTree(
-            rootPath = remoteSpec.remotePath.ifBlank { "~" },
-            spec = remoteSpec,
-            initialPath = initialPath,
-            onBackToTasks = onBackToTasks,
-            onOpenFile = onOpenFile,
-            modifier = modifier,
-        )
+        androidx.compose.runtime.key(remoteSpec, initialPath) {
+            RemoteWorkspaceFileTree(
+                rootPath = remoteSpec.remotePath.ifBlank { "~" },
+                spec = remoteSpec,
+                initialPath = initialPath,
+                onBackToTasks = onBackToTasks,
+                onOpenFile = onOpenFile,
+                modifier = modifier,
+            )
+        }
         return
     }
 
@@ -202,8 +203,7 @@ private fun RemoteWorkspaceFileTree(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val client = remember(spec.id, spec.remotePath) { RemoteFsClient(context, spec) }
+    val client = remember(spec) { RemoteFsClient(context, spec) }
     val startPath = remember(initialPath, rootPath) {
         resolveRemoteBrowsePath(initialPath, rootPath)
     }
@@ -214,25 +214,34 @@ private fun RemoteWorkspaceFileTree(
     var query by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
 
+    val health = com.andmx.workspace.remoteHealth(spec, refresh)
     fun reload(path: String) {
+        currentPath = path
         loading = true
-        error = null
-        scope.launch {
-            val list = withContext(Dispatchers.IO) {
-                runCatching { client.listDir(path) }.getOrElse {
-                    error = it.message ?: tr("读取目录失败")
-                    emptyList()
-                }
-            }
-            entries = list
-            currentPath = path
-            loading = false
-        }
     }
 
-    LaunchedEffect(rootPath, refresh, initialPath) {
-        val target = resolveRemoteBrowsePath(initialPath, rootPath)
-        reload(target)
+    LaunchedEffect(currentPath, health, refresh) {
+        loading = health.checking
+        error = health.failure
+        if (!health.files) {
+            entries = emptyList()
+            if (!health.checking && error == null) error = "当前项目不可读取"
+            return@LaunchedEffect
+        }
+        loading = true
+        try {
+            entries = withContext(Dispatchers.IO) { client.listDir(currentPath) }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            if (currentPath == startPath && currentPath != rootPath) {
+                currentPath = remoteParentDir(startPath, rootPath).ifBlank { rootPath }
+            } else {
+                entries = emptyList()
+                error = "无法读取 $currentPath，请检查目录与 SSH 连接"
+            }
+        }
+        loading = false
     }
 
     val filtered = remember(entries, query) {
@@ -244,8 +253,8 @@ private fun RemoteWorkspaceFileTree(
     val relPath = currentPath.removePrefix(rootPath).ifBlank { "/" }
 
     FileTreeShell(
-        title = "Workspace",
-        subtitle = relPath,
+        title = spec.displayName,
+        subtitle = if (health.checking) "正在检查 SSH…" else relPath,
         query = query,
         onQueryChange = { query = it },
         onBackToTasks = onBackToTasks,
