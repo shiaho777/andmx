@@ -14,3 +14,4 @@
 -dontwarn com.sun.jna.**
 -dontwarn com.jcraft.jsch.jzlib.**
 -dontwarn com.jcraft.jzlib.**
+-dontwarn org.ietf.jgss.**
