@@ -4,6 +4,12 @@ The GitHub release uses Android package `com.andmx`, ABI `arm64-v8a`, and target
 
 The signed APK is named `andmx.<versionName>.APK`, for example `andmx.1.0.0.APK`. Users with an older updater that expects a fixed filename install the first release with this naming scheme manually.
 
+## Optional differential updates
+
+Set $ANDMX_BASE_APK to the absolute path of the previous signed APK before running the build command below. The script verifies both signers and compares compressed APK entries. When the patch saves more than 10%, it includes the patch metadata in the manifest and its digest in SHA256SUMS. Attach the resulting .amx file to the same release as the full APK. Use a fresh output directory per build.
+
+The client checks the installed APK digest and available space before downloading the patch. It rebuilds the exact signed APK, verifies both hashes and checks package identity, version and signer. Older clients continue to use the complete APK. If the base differs or reconstruction fails, the client downloads the complete APK. Cancellation stops the operation.
+
 ## Source and asset clearance
 
 - ZCode’s cited v3.17.2 and v3.18.2 tags both contain Apache-2.0 license blob `550d8df4cfc74878663a511caa97852f15fd9592`. The v3.17.2 model rule catalog is documented in AndMX commit `3993973`. Map any reused code and assets to the applicable versions and retain required attribution and modification notices.

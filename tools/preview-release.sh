@@ -120,12 +120,22 @@ manifest = {
 (folder / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 (folder / "SHA256SUMS").write_text(f"{sha256}  {apk_name}\n")
 with ZipFile(folder / "NOTICES.zip", "w") as notices:
-    for path in [root / "LICENSE", root / "NOTICE", root / "THIRD_PARTY.md", *sorted((root / "licenses").glob("*.txt"))]:
+    for path in [root / "LICENSE", root / "NOTICE", root / "THIRD_PARTY.md", *sorted((root / "licenses").glob("*"))]:
         if path.is_file():
             notices.write(path, path.relative_to(root))
     notices.write(root / "app/src/main/cpp/whisper.cpp/LICENSE", "licenses/whisper.cpp-MIT.txt")
     notices.write(root / "linux-runtime/LICENSE", "licenses/Android-Linux-Runtime-Apache-2.0.txt")
 PY
+
+if [[ -n "${ANDMX_BASE_APK:-}" ]]; then
+    "$build_tools/apksigner" verify --print-certs "$ANDMX_BASE_APK" > "$work/base-certificates.txt"
+    grep 'certificate SHA-256 digest:' "$work/apk-certificates.txt" > "$work/target-signers"
+    grep 'certificate SHA-256 digest:' "$work/base-certificates.txt" > "$work/base-signers"
+    cmp "$work/base-signers" "$work/target-signers"
+    delta="andmx.$version_name.amx"
+    python3 "$root/tools/apk_delta.py" "$ANDMX_BASE_APK" "$work/$apk_name" "$work/$delta" --manifest "$work/release-manifest.json"
+    if [[ -f "$work/$delta" ]]; then mv "$work/$delta" "$output/$delta"; fi
+fi
 
 cp "$root/CHANGELOG.md" "$work/CHANGELOG.md"
 cp "$root/THIRD_PARTY.md" "$work/THIRD_PARTY.md"

@@ -24,7 +24,6 @@ import org.json.JSONObject
 
 internal const val PRODUCT_REPO = "https://github.com/shiaho777/andmx"
 private const val STAGED_APK_NAME = "update.apk"
-private const val APK_LIMIT = 160L * 1024 * 1024
 private val previewTag = Regex("""v[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+""")
 private val stableTag = Regex("""v[0-9]+\.[0-9]+\.[0-9]+""")
 private val digestPattern = Regex("[a-f0-9]{64}")
@@ -40,6 +39,7 @@ internal data class PreviewRelease(
     val sha256: String,
     val certificateSha256: String,
     val notes: String,
+    val delta: ApkDelta? = null,
 ) {
     val apkUrl: String get() = "$PRODUCT_REPO/releases/download/v$versionName/${releaseApkName(versionName)}"
 }
@@ -52,7 +52,7 @@ internal fun parsePreviewRelease(tag: String, manifest: JSONObject, notes: Strin
     require(manifest.getString("packageName") == "com.andmx" && manifest.getString("apk") == releaseApkName(versionName))
     val certificate = manifest.getString("certificateSha256")
     require(versionCode > 1 && digestPattern.matches(sha256) && digestPattern.matches(certificate))
-    return PreviewRelease(versionName, versionCode, sha256, certificate, notes.take(6000))
+    return PreviewRelease(versionName, versionCode, sha256, certificate, notes.take(6000), ApkDelta.parse(manifest.optJSONObject("delta"), versionName))
 }
 
 internal class PreviewUpdates(private val app: Context) {
@@ -80,12 +80,39 @@ internal class PreviewUpdates(private val app: Context) {
         candidates.filter { it.versionCode > installed }.maxByOrNull { it.versionCode }
     }
 
-    suspend fun download(release: PreviewRelease, progress: (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
+    suspend fun download(release: PreviewRelease, stage: (String) -> Unit = {}, progress: (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
         directory.mkdirs()
         val apk = File(directory, STAGED_APK_NAME)
         val temporary = File.createTempFile("download-", ".apk", directory)
         val coroutine = currentCoroutineContext()
         try {
+            val delta = release.delta
+            val installed = File(app.applicationInfo.sourceDir)
+            if (delta != null && delta.fits(directory.usableSpace) && installed.isFile && installed.length() <= APK_LIMIT) {
+                try {
+                    stage("正在核对已安装版本")
+                    if (installed.apkDigest { coroutine.ensureActive() } == delta.base) {
+                        stage("正在下载并重建差量更新")
+                        connect("$PRODUCT_REPO/releases/download/v${release.versionName}/andmx.${release.versionName}.amx") { connection ->
+                            require(connection.contentLengthLong in listOf(-1L, delta.bytes))
+                            connection.inputStream.use {
+                                delta.rebuild(installed, temporary, it, release.sha256, { coroutine.ensureActive() }, progress)
+                            }
+                        }
+                        coroutine.ensureActive()
+                        requireMatchingPackage(temporary, release)
+                        check(temporary.renameTo(apk))
+                        return@withContext apk
+                    }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    coroutine.ensureActive()
+                    temporary.delete()
+                }
+            }
+            coroutine.ensureActive()
+            stage(if (delta == null) "正在下载完整安装包" else "差量更新不可用，正在下载完整安装包")
             val digest = MessageDigest.getInstance("SHA-256")
             connect(release.apkUrl) { connection ->
                 val total = connection.contentLengthLong
@@ -211,4 +238,4 @@ private fun InputStream.readPreviewText(): String {
     return output.toString(Charsets.UTF_8.name())
 }
 
-private fun ByteArray.asHex(): String = joinToString("") { "%02x".format(it) }
+internal fun ByteArray.asHex(): String = joinToString("") { "%02x".format(it) }
