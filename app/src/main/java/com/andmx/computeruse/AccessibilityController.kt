@@ -9,10 +9,6 @@ import android.text.TextUtils
  * [AndmxAccessibilityService] is enabled and that coordinates are in-bounds,
  * then delegates to the live [AndmxAccessibilityService.instance].
  *
- * Coordinates arrive in *real screen pixels* — the [ComputerUseTool] is
- * responsible for scaling model coordinates (relative to the screenshot) back
- * up via [ScreenCaptor.scaleFactor] before calling here.
- *
  * Safety: this is the gate that enforces the "do not automate the host app"
  * constraint (Codex Computer Use parity) — it refuses to act when the
  * foreground window is AndMX itself.
@@ -51,6 +47,7 @@ class AccessibilityController(private val context: Context) {
 
     suspend fun tap(x: Int, y: Int): Result<Unit> {
         val service = AndmxAccessibilityService.instance ?: return notConnected()
+        service.windowStamp() ?: return Result.failure(IllegalStateException("页面受保护或已锁屏，请手动操作"))
         if (!inBounds(x, y)) return Result.failure(IllegalArgumentException("坐标越界: ($x,$y)"))
         val ok = service.tap(x.toFloat(), y.toFloat())
         return if (ok) Result.success(Unit) else Result.failure(RuntimeException("点击被取消"))
@@ -58,6 +55,7 @@ class AccessibilityController(private val context: Context) {
 
     suspend fun longPress(x: Int, y: Int, durationMs: Long = 600L): Result<Unit> {
         val service = AndmxAccessibilityService.instance ?: return notConnected()
+        service.windowStamp() ?: return Result.failure(IllegalStateException("页面受保护或已锁屏，请手动操作"))
         if (!inBounds(x, y)) return Result.failure(IllegalArgumentException("坐标越界: ($x,$y)"))
         val ok = service.tap(x.toFloat(), y.toFloat(), durationMs)
         return if (ok) Result.success(Unit) else Result.failure(RuntimeException("长按被取消"))
@@ -65,17 +63,20 @@ class AccessibilityController(private val context: Context) {
 
     suspend fun doubleTap(x: Int, y: Int, gapMs: Long = 80L): Result<Unit> {
         val service = AndmxAccessibilityService.instance ?: return notConnected()
+        val stamp = service.windowStamp() ?: return Result.failure(IllegalStateException("页面受保护或已锁屏，请手动操作"))
         if (!inBounds(x, y)) return Result.failure(IllegalArgumentException("坐标越界: ($x,$y)"))
         if (!service.tap(x.toFloat(), y.toFloat())) {
             return Result.failure(RuntimeException("双击第一次点击被取消"))
         }
         kotlinx.coroutines.delay(gapMs)
+        if (service.windowStamp() != stamp) return Result.failure(IllegalStateException("页面已变化，请重新截图"))
         val ok = service.tap(x.toFloat(), y.toFloat())
         return if (ok) Result.success(Unit) else Result.failure(RuntimeException("双击第二次点击被取消"))
     }
 
     suspend fun clearNotifications(): Result<String> {
         val service = AndmxAccessibilityService.instance ?: return notConnectedResult()
+        service.windowStamp() ?: return Result.failure(IllegalStateException("页面受保护或已锁屏，请手动操作"))
         val report = service.clearNotifications()
         return if (report.ok) Result.success(report.detail)
         else Result.failure(RuntimeException(report.detail))
@@ -83,6 +84,7 @@ class AccessibilityController(private val context: Context) {
 
     suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long = 250L): Result<Unit> {
         val service = AndmxAccessibilityService.instance ?: return notConnected()
+        service.windowStamp() ?: return Result.failure(IllegalStateException("页面受保护或已锁屏，请手动操作"))
         val ok = service.swipe(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat(), durationMs)
         return if (ok) Result.success(Unit) else Result.failure(RuntimeException("滑动被取消"))
     }
@@ -95,6 +97,7 @@ class AccessibilityController(private val context: Context) {
 
     suspend fun sendKey(key: String): Result<Unit> {
         val service = AndmxAccessibilityService.instance ?: return notConnected()
+        service.windowStamp() ?: return Result.failure(IllegalStateException("页面受保护或已锁屏，请手动操作"))
         hostNavigationBlock(key, service.foregroundPackage(), context.packageName)?.let {
             return Result.failure(IllegalStateException(it))
         }
@@ -108,7 +111,7 @@ class AccessibilityController(private val context: Context) {
 
     private fun inBounds(x: Int, y: Int): Boolean {
         val (w, h) = MediaProjectionManagerHolder.realScreenSize(context)
-        return x in 0..w && y in 0..h
+        return x in 0 until w && y in 0 until h
     }
 
     private fun notConnected(): Result<Unit> =

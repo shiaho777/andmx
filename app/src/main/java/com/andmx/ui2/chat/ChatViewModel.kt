@@ -390,8 +390,8 @@ class ChatViewModel @Inject constructor(
                             tools += ToolCall(
                                 id = "hist-${msg.id}",
                                 name = msg.toolName ?: "tool",
-                                args = msg.toolArgs,
-                                output = msg.content,
+                                args = com.andmx.agent.DeviceInputPrivacy.preview(msg.toolName, msg.toolArgs),
+                                output = if (msg.toolName == "computer" && msg.content.startsWith("已输入文本:")) tr("已输入文本") else msg.content,
                                 isRunning = false,
                                 isError = msg.toolError,
                                 sortKey = msg.createdAt,

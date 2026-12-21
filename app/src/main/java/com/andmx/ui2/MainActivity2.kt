@@ -38,18 +38,22 @@ class MainActivity2 : ComponentActivity() {
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
+        projectionDialogOpen = false
         MediaProjectionManagerHolder.provideGrant(result.resultCode, result.data)
-        if (MediaProjectionManagerHolder.isAuthorized) {
-            ScreenCaptureService.start(this)
-        }
+        if (result.resultCode == RESULT_OK && result.data != null) ScreenCaptureService.start(this)
     }
 
     private var projectionRequested = false
 
-    override fun onStart() {
-        super.onStart()
-        if (!projectionRequested || MediaProjectionManagerHolder.isAuthorized) return
+    private var projectionDialogOpen = false
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (!projectionRequested) return
         projectionRequested = false
+        if (projectionDialogOpen || MediaProjectionManagerHolder.isAuthorized) return
+        projectionDialogOpen = true
+        MediaProjectionManagerHolder.beginRequest()
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projectionLauncher.launch(manager.createScreenCaptureIntent())
     }
@@ -73,6 +77,8 @@ class MainActivity2 : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        projectionDialogOpen = savedInstanceState?.getBoolean("projectionDialogOpen") == true
+        projectionRequested = savedInstanceState?.getBoolean("projectionRequested") == true
         enableEdgeToEdge()
         maybeRequestProjection(intent)
         handleInboundIntent(intent)
@@ -126,11 +132,16 @@ class MainActivity2 : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("projectionDialogOpen", projectionDialogOpen)
+        outState.putBoolean("projectionRequested", projectionRequested)
+    }
+
     private fun maybeRequestProjection(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_REQUEST_PROJECTION, false) != true) return
         intent.removeExtra(EXTRA_REQUEST_PROJECTION)
-        if (MediaProjectionManagerHolder.isAuthorized) return
-        projectionRequested = true
+        if (!projectionDialogOpen && !MediaProjectionManagerHolder.isAuthorized) projectionRequested = true
     }
 
     /**

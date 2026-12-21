@@ -23,6 +23,7 @@ private fun JsonObject.int(key: String): Int? =
 
 class AndroidDevToolset(private val context: Context) {
     private val access = WorkspaceAccess(context)
+    private val device = OnDeviceAndroidBackend(context)
 
     fun tools(): List<Tool> = listOf(
         AndroidPreflightTool(context, access),
@@ -39,15 +40,15 @@ class AndroidDevToolset(private val context: Context) {
         AndroidLaunchAppTool(context),
         AndroidTerminateAppTool(context),
         AndroidOpenUrlTool(context),
-        AndroidScreenshotTool(context, access),
+        AndroidScreenshotTool(context, access, device),
         AndroidLogsTool(context),
         AndroidUiStatusTool(context),
-        AndroidUiDescribeTool(context),
-        AndroidUiResolveTool(context),
-        AndroidUiTapTool(context),
-        AndroidUiSwipeTool(context),
-        AndroidUiTypeTextTool(context),
-        AndroidUiKeyeventTool(context),
+        AndroidUiDescribeTool(context, device),
+        AndroidUiResolveTool(context, device),
+        AndroidUiTapTool(context, device),
+        AndroidUiSwipeTool(context, device),
+        AndroidUiTypeTextTool(context, device),
+        AndroidUiKeyeventTool(context, device),
     )
 }
 
@@ -714,6 +715,7 @@ private class AndroidOpenUrlTool(private val context: Context) : Tool {
 private class AndroidScreenshotTool(
     private val context: Context,
     private val access: WorkspaceAccess,
+    private val device: OnDeviceAndroidBackend,
 ) : Tool {
     override val name = "android_screenshot"
     override val description =
@@ -737,7 +739,7 @@ private class AndroidScreenshotTool(
 
     override suspend fun execute(args: JsonObject): ToolResult {
         if (preferOnDevice(context, args)) {
-            return onDevice(context).screenshot(access, args.str("path"))
+            return device.screenshot(access, args.str("path"))
         }
         val out = access.resolvePath(
             args.str("path") ?: (access.guestCwd() + "/.andmx/screenshots/android-" + System.currentTimeMillis() + ".png"),
@@ -818,7 +820,7 @@ private class AndroidUiStatusTool(private val context: Context) : Tool {
     }
 }
 
-private class AndroidUiDescribeTool(private val context: Context) : Tool {
+private class AndroidUiDescribeTool(private val context: Context, private val device: OnDeviceAndroidBackend) : Tool {
     override val name = "android_ui_describe"
     override val description = "Return a compact UI element tree for the current Android screen."
     override val risk = ToolRisk.READ
@@ -831,7 +833,7 @@ private class AndroidUiDescribeTool(private val context: Context) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         if (preferOnDevice(context, args)) {
-            return onDevice(context).uiDescribe()
+            return device.uiDescribe()
         }
         val cmd = """
             set -e
@@ -842,7 +844,7 @@ private class AndroidUiDescribeTool(private val context: Context) : Tool {
     }
 }
 
-private class AndroidUiResolveTool(private val context: Context) : Tool {
+private class AndroidUiResolveTool(private val context: Context, private val device: OnDeviceAndroidBackend) : Tool {
     override val name = "android_ui_resolve"
     override val description = "Resolve a text, content description, resource id, or class query to screen coordinates."
     override val risk = ToolRisk.READ
@@ -858,7 +860,7 @@ private class AndroidUiResolveTool(private val context: Context) : Tool {
     override suspend fun execute(args: JsonObject): ToolResult {
         val q = args.str("query")?.trim().orEmpty()
         if (preferOnDevice(context, args)) {
-            return onDevice(context).uiResolve(q)
+            return device.uiResolve(q)
         }
         val cmd = """
             set -e
@@ -870,7 +872,7 @@ private class AndroidUiResolveTool(private val context: Context) : Tool {
     }
 }
 
-private class AndroidUiTapTool(private val context: Context) : Tool {
+private class AndroidUiTapTool(private val context: Context, private val device: OnDeviceAndroidBackend) : Tool {
     override val name = "android_ui_tap"
     override val description = "Tap screen coordinates using Android UI automation."
     override val risk = ToolRisk.EXECUTE
@@ -890,13 +892,13 @@ private class AndroidUiTapTool(private val context: Context) : Tool {
         if (preferOnDevice(context, args)) {
             val xi = x.toDoubleOrNull()?.toInt() ?: return ToolResult("bad x", isError = true)
             val yi = y.toDoubleOrNull()?.toInt() ?: return ToolResult("bad y", isError = true)
-            return onDevice(context).uiTap(xi, yi)
+            return device.uiTap(xi, yi)
         }
         return sh(context, "adb ${serialFlag(args)} shell input tap $x $y")
     }
 }
 
-private class AndroidUiSwipeTool(private val context: Context) : Tool {
+private class AndroidUiSwipeTool(private val context: Context, private val device: OnDeviceAndroidBackend) : Tool {
     override val name = "android_ui_swipe"
     override val description = "Swipe between screen coordinates using Android UI automation."
     override val risk = ToolRisk.EXECUTE
@@ -922,13 +924,13 @@ private class AndroidUiSwipeTool(private val context: Context) : Tool {
             val b = n(y1) ?: return ToolResult("y1 required", isError = true)
             val c = n(x2) ?: return ToolResult("x2 required", isError = true)
             val e = n(y2) ?: return ToolResult("y2 required", isError = true)
-            return onDevice(context).uiSwipe(a, b, c, e, d)
+            return device.uiSwipe(a, b, c, e, d)
         }
         return sh(context, "adb ${serialFlag(args)} shell input swipe $x1 $y1 $x2 $y2 $d")
     }
 }
 
-private class AndroidUiTypeTextTool(private val context: Context) : Tool {
+private class AndroidUiTypeTextTool(private val context: Context, private val device: OnDeviceAndroidBackend) : Tool {
     override val name = "android_ui_type_text"
     override val description = "Enter text into the currently focused Android control."
     override val risk = ToolRisk.EXECUTE
@@ -944,14 +946,14 @@ private class AndroidUiTypeTextTool(private val context: Context) : Tool {
     override suspend fun execute(args: JsonObject): ToolResult {
         val text = args.str("text").orEmpty()
         if (preferOnDevice(context, args)) {
-            return onDevice(context).uiType(text)
+            return device.uiType(text)
         }
         val escaped = text.replace(" ", "%s")
         return sh(context, "adb ${serialFlag(args)} shell input text ${shellQuote(escaped)}")
     }
 }
 
-private class AndroidUiKeyeventTool(private val context: Context) : Tool {
+private class AndroidUiKeyeventTool(private val context: Context, private val device: OnDeviceAndroidBackend) : Tool {
     override val name = "android_ui_keyevent"
     override val description = "Press BACK, HOME, ENTER, APP_SWITCH, MENU, or SEARCH on the selected Android device."
     override val risk = ToolRisk.EXECUTE
@@ -967,7 +969,7 @@ private class AndroidUiKeyeventTool(private val context: Context) : Tool {
     override suspend fun execute(args: JsonObject): ToolResult {
         val keyName = args.str("key").orEmpty()
         if (preferOnDevice(context, args)) {
-            return onDevice(context).uiKey(keyName)
+            return device.uiKey(keyName)
         }
         val key = when (keyName.uppercase()) {
             "BACK" -> 4

@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,12 +41,12 @@ private data class ProductPermissionStatus(
     val notifications: Boolean,
     val install: Boolean,
     val accessibility: Boolean,
-    val capture: Boolean,
 )
 
 @Composable
 internal fun ProductPrivacyPage(onBack: () -> Unit, navigate: (SettingsPage) -> Unit) {
     val context = LocalContext.current
+    val grant by MediaProjectionManagerHolder.grants.collectAsState()
     var status by remember(context) { mutableStateOf(permissionStatus(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { status = permissionStatus(context) }
 
@@ -101,7 +102,7 @@ internal fun ProductPrivacyPage(onBack: () -> Unit, navigate: (SettingsPage) -> 
             PrivacyItem(
                 "屏幕捕获",
                 "Android Use 会在使用时请求系统授权。捕获的画面可能成为任务的工具结果。",
-                status.capture,
+                grant != null,
                 "打开 Android Use",
                 { navigate(SettingsPage.COMPUTER) },
             )
@@ -168,6 +169,5 @@ private fun permissionStatus(context: Context): ProductPermissionStatus {
         install = context.packageManager.canRequestPackageInstalls(),
         accessibility = accessibility?.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             ?.any { it.resolveInfo.serviceInfo.packageName == context.packageName && it.resolveInfo.serviceInfo.name == serviceClass } == true,
-        capture = MediaProjectionManagerHolder.isAuthorized,
     )
 }

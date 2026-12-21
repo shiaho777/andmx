@@ -114,12 +114,12 @@ internal object ChatControllerLogic {
                             id = callId,
                             function = ApiFunctionCall(
                                 name = tm.toolName ?: "tool",
-                                arguments = tm.toolArgs.ifBlank { "{}" },
+                                arguments = com.andmx.agent.DeviceInputPrivacy.preview(tm.toolName, tm.toolArgs).ifBlank { "{}" },
                             ),
                         )
                         results += ApiMessage(
                             role = "tool",
-                            content = tm.content,
+                            content = if (tm.toolName == "computer" && tm.content.startsWith("已输入文本:")) "已输入文本" else tm.content,
                             toolCallId = callId,
                             name = tm.toolName,
                             videos = com.andmx.llm.VideoAttachments.decode(tm.videosJson),

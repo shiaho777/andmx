@@ -35,6 +35,11 @@
         android:theme="@style/Theme.AndMX">
 
         <activity
+            android:name=".computeruse.ControlCheckActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
+
+        <activity
             android:name=".ui2.MainActivity2"
             android:exported="true"
             android:launchMode="singleTop"

@@ -857,7 +857,7 @@ class AgentEngine(
                             id = id,
                             function = com.andmx.llm.ApiFunctionCall(name, args),
                         )
-                        emit(AgentEvent.ToolStarted(id, name, args))
+                        emit(AgentEvent.ToolStarted(id, name, DeviceInputPrivacy.preview(name, args)))
                         sessionEvents?.invoke(
                             com.andmx.data.session.SessionEventType.TOOL_CALL_STARTED,
                             buildJsonObject { put("id", id); put("name", name) },
@@ -906,7 +906,7 @@ class AgentEngine(
                                     index = index,
                                     id = nextId,
                                     name = nextName,
-                                    argumentsSoFar = toolArgBuf[index].toString(),
+                                    argumentsSoFar = DeviceInputPrivacy.preview(nextName, toolArgBuf[index].toString(), partial = true),
                                 ),
                             )
                             if (previous != null && previous != index) closeStreamingTool(previous)
@@ -939,7 +939,7 @@ class AgentEngine(
                 buildJsonObject { put("model", turn.model) },
             )
             lastAssistantCompletedAtMs = System.currentTimeMillis()
-            history += msg
+            history += msg.copy(toolCalls = msg.toolCalls?.map(DeviceInputPrivacy::record))
 
             val calls = msg.toolCalls
             if (calls.isNullOrEmpty()) {
@@ -993,11 +993,11 @@ class AgentEngine(
                 com.andmx.data.session.SessionEventType.TOOL_CALL_SCHEDULED,
                 buildJsonObject {
                     put("count", calls.size)
-                    put("calls", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(com.andmx.llm.ApiToolCall.serializer()), calls))
+                    put("calls", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(com.andmx.llm.ApiToolCall.serializer()), calls.map(DeviceInputPrivacy::record)))
                     msg.content?.let { put("text", it) }
                 },
             )
-            val displayCalls = calls.associate { it.id to displayToolCall(it) }
+            val displayCalls = calls.associate { it.id to DeviceInputPrivacy.record(displayToolCall(it)) }
             calls.forEach { call ->
                 if (call.id !in streamedStarted) {
                     val display = displayCalls.getValue(call.id)
@@ -1551,7 +1551,7 @@ class AgentEngine(
         // ── PRE_TOOL_USE: hooks may block or modify args ──
         val preCtx = com.andmx.agent.hooks.HookSystem.HookContext(
             toolName = dispatched.function.name,
-            toolArgs = dispatched.function.arguments,
+            toolArgs = DeviceInputPrivacy.preview(dispatched.function.name, dispatched.function.arguments),
         )
         val pre = hooks?.runEvent(com.andmx.agent.hooks.HookSystem.HookEvent.PRE_TOOL_USE, preCtx)
             ?: com.andmx.agent.hooks.HookSystem.HookResult(com.andmx.agent.hooks.HookSystem.HookDecision.CONTINUE)
@@ -1602,7 +1602,7 @@ class AgentEngine(
         // ── POST_TOOL_USE: hooks may rewrite the output ──
         val postCtx = com.andmx.agent.hooks.HookSystem.HookContext(
             toolName = dispatched.function.name,
-            toolArgs = dispatched.function.arguments,
+            toolArgs = DeviceInputPrivacy.preview(dispatched.function.name, dispatched.function.arguments),
             toolOutput = raw.output,
         )
         val post = hooks?.runEvent(com.andmx.agent.hooks.HookSystem.HookEvent.POST_TOOL_USE, postCtx)
