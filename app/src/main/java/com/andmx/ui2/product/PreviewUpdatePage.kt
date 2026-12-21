@@ -180,7 +180,7 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
                 if (verified == null) {
                     Button(enabled = operation == null, onClick = {
                         runUpdate {
-                            verified = updater.download(selected) { bytes, total ->
+                            verified = updater.download(selected, stage = { label -> scope.launch { status = label; progress = "" } }) { bytes, total ->
                                 scope.launch { progress = if (total > 0) "${bytes * 100 / total}%" else "${bytes / 1024} KB" }
                             }
                             progress = ""
