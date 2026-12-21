@@ -129,7 +129,7 @@ class PluginSystem(
     fun currentReloadToken(): Long {
         val stamp = readStamp()
         if (stamp != _reloadToken.value) _reloadToken.value = stamp
-        return _reloadToken.value
+        return _reloadToken.value + com.andmx.exec.alpine.RuntimeRecovery.revision(context)
     }
 
     private fun bumpReload() {
@@ -155,7 +155,7 @@ class PluginSystem(
         return (res.stdout + "\n" + res.stderr).trim()
     }
 
-    suspend fun discover(): PluginDiscovery = withContext(Dispatchers.IO) {
+    suspend fun discover(includeIsolated: Boolean = false): PluginDiscovery = withContext(Dispatchers.IO) {
         ensurePluginsDir()
         val stamp = readStamp()
         if (stamp != _reloadToken.value) _reloadToken.value = stamp
@@ -170,7 +170,11 @@ class PluginSystem(
             val name = entry.trimEnd('/')
             if (name.isBlank() || name.startsWith(".")) continue
             val pluginDir = "$PLUGINS_DIR/$name"
-            discoverPlugin(pluginDir)?.let { plugins.add(it) }
+            discoverPlugin(pluginDir)?.let {
+                val blocked = !includeIsolated && it.source != PluginSource.BUILTIN &&
+                    com.andmx.exec.alpine.RuntimeRecovery.blocked(context, name)
+                plugins.add(if (blocked) it.copy(enabled = false) else it)
+            }
         }
         val discovery = PluginDiscovery(
             plugins = plugins.sortedBy { it.manifest.name.lowercase() },
@@ -180,7 +184,7 @@ class PluginSystem(
             totalCommands = plugins.sumOf { it.manifest.commands.size },
             totalMcpServers = plugins.sumOf { it.manifest.mcpServers.size },
         )
-        _state.value = discovery
+        if (!includeIsolated) _state.value = discovery
         discovery
     }
 
@@ -795,13 +799,13 @@ suspend fun uninstall(pluginName: String): Boolean = withContext(Dispatchers.IO)
         if (manifestPath != null) {
             runCatching {
                 val content = fs.readText(manifestPath)
-                val manifest = parseManifest(content, plugin.manifest.name).copy(enabled = enabled)
-                fs.writeText(manifestPath, json.encodeToString(PluginManifest.serializer(), manifest))
+                val manifest = json.parseToJsonElement(content).jsonObject
+                fs.writeText(manifestPath, JsonObject(manifest + ("enabled" to JsonPrimitive(enabled))).toString())
             }
         }
-        discover()
+        val updated = discover(includeIsolated = true)
         bumpReload()
-        true
+        updated.plugins.any { it.dir == plugin.dir && it.enabled == enabled }
     }
 
     suspend fun skillsPromptFragment(): String {

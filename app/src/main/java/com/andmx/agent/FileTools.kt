@@ -1,5 +1,6 @@
 package com.andmx.agent
 
+import com.andmx.android.ThermalReadBudget
 import android.content.Context
 import com.andmx.workspace.ChangeTracker
 import com.andmx.workspace.WorkspaceAccess
@@ -160,7 +161,10 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
         putJsonArray("required") { add("file_path") }
     }
 
-    override suspend fun execute(args: JsonObject): ToolResult {
+    override suspend fun execute(args: JsonObject): ToolResult =
+        ThermalReadBudget.device.read(access.isRemote) { read(args) }
+
+    private suspend fun read(args: JsonObject): ToolResult {
         args.requireWirePath()?.let { return it }
         val path = args.wirePath()!!
         val rawOffset = args["offset"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()

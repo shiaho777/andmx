@@ -31,6 +31,11 @@ type windowSize struct {
 }
 
 func main() {
+	if exists(filepath.Join(control, "network.pending")) {
+		if err := applyPendingNetwork(control, "/etc"); err != nil {
+			fmt.Fprintln(os.Stderr, "Network refresh:", err)
+		}
+	}
 	if err := os.WriteFile(filepath.Join(control, "ready"), nil, 0600); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -50,6 +55,12 @@ func main() {
 			entries, _ := os.ReadDir(control)
 			for _, entry := range entries {
 				id := entry.Name()
+				if id == "network.pending" && entry.Type().IsRegular() {
+					if err := applyPendingNetwork(control, "/etc"); err != nil {
+						fmt.Fprintln(os.Stderr, "Network refresh:", err)
+					}
+					continue
+				}
 				dir := filepath.Join(control, id)
 				if !entry.IsDir() || len(id) != 32 || active[id] || !exists(filepath.Join(dir, "ready")) || exists(filepath.Join(dir, "status")) {
 					continue

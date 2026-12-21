@@ -83,6 +83,7 @@ object ExtensionHost {
 
     suspend fun acquire(pluginId: String): ExtensionInstance {
         val context = requireNotNull(appContext) { "ExtensionHost.install() has not been called" }
+        check(!com.andmx.exec.alpine.RuntimeRecovery.blocked(context, pluginId)) { "扩展已被启动救援隔离" }
         return lock.withLock {
             instances[pluginId]?.let { existing ->
                 instances.remove(pluginId)

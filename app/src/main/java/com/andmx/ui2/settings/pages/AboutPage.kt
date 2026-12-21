@@ -45,7 +45,7 @@ import com.andmx.ui2.settings.tr
 @Composable
 fun AboutPage(onBack: () -> Unit) {
     val context = LocalContext.current
-    val diagnostics = diagnostics()
+    val diagnostics = diagnostics() + "\nappInitMs=" + com.andmx.exec.alpine.RuntimeRecovery.appMs
     var reviewing by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
 
@@ -94,7 +94,8 @@ fun AboutPage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            InfoRow(tr("项目许可证"), tr("项目源码授权核验中"))
+            InfoRow(tr("项目许可证"), "Apache-2.0")
+            AlpineRecoverySection()
             SettingsItem(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 title = tr("离线使用指南"),
@@ -109,7 +110,7 @@ fun AboutPage(onBack: () -> Unit) {
             SettingsItem(
                 icon = Icons.Outlined.ContentCopy,
                 title = tr("预览并复制诊断信息"),
-                subtitle = tr("包括版本、平台和构建信息。由你选择是否粘贴到反馈中。"),
+                subtitle = tr("包含版本、网络状态和 Alpine 耗时。由你选择是否粘贴到反馈中。"),
                 onClick = { reviewing = true },
             )
         }
@@ -180,6 +181,9 @@ private fun InfoRow(label: String, value: String) {
 
 private fun diagnostics(): String = buildString {
     appendLine("AndMX ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+    appendLine("network=" + com.andmx.android.DeviceNetwork.snapshots.value.status)
+    com.andmx.exec.alpine.AlpineStartup.lastBoot?.let { appendLine("alpineBoot=$it") }
+    com.andmx.exec.alpine.AlpineStartup.lastReuse?.let { appendLine("alpineReuse=$it") }
     appendLine("buildType=${BuildConfig.BUILD_TYPE}")
     appendLine("package=${BuildConfig.APPLICATION_ID}")
     appendLine("android=${Build.VERSION.RELEASE} api=${Build.VERSION.SDK_INT}")

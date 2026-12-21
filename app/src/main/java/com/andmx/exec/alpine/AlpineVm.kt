@@ -55,15 +55,18 @@ internal class AlpineVm private constructor(private val context: Context) {
         val project = workspace?.canonicalFile
         require(project == null || project.isDirectory) { "The selected workspace is unavailable." }
 
+        val forceOffline = RuntimeRecovery.safe(context)
+        val requestedNetwork = if (forceOffline) false else network
+        val timing = AlpineStartup(context)
         var active = session
         if (requireActiveSession) {
             check(active != null && active.console.isAlive && active.project == project &&
-                (network == null || active.network == network)) {
+                (requestedNetwork == null || active.network == requestedNetwork)) {
                 "The selected workspace has no active Alpine session."
             }
         }
         if (active != null && (!active.console.isAlive || active.project != project ||
-                network != null && active.network != network)) {
+                requestedNetwork != null && active.network != requestedNetwork)) {
             check(!active.console.isAlive || active.processes.none { it.isAlive }) {
                 "Close the active Alpine processes before switching workspace or network mode."
             }
@@ -72,9 +75,17 @@ internal class AlpineVm private constructor(private val context: Context) {
             active = null
         }
         if (active == null) {
-            active = boot(project, network ?: true, progress)
+            RuntimeRecovery.begin(context)
+            active = try {
+                boot(project, requestedNetwork ?: true, progress, timing)
+            } catch (e: Exception) {
+                RuntimeRecovery.failed(context, if (e is InterruptedException || e is kotlinx.coroutines.CancellationException) BootIssue.EXTERNAL
+                    else BootIssue.classify(e.message.orEmpty()))
+                throw e
+            }
+            RuntimeRecovery.success(context)
             session = active
-        }
+        } else timing.reused()
         active.processes.removeAll { !it.isAlive }
         scheduleIdleCheck(active)
         val dir = File(active.control, UUID.randomUUID().toString().replace("-", ""))
@@ -89,13 +100,36 @@ internal class AlpineVm private constructor(private val context: Context) {
                 put("Rows", rows)
                 put("Cols", cols)
             }.toString())
-            val process = AlpineProcess(dir, active.console)
+            val process = AlpineProcess(dir, active.console, timing, rows > 0)
             active.processes += process
+            timing.mark("dispatch")
             File(dir, "ready").createNewFile()
             return process
         } catch (failure: Exception) {
             removeProtocolDirectory(dir)
             throw failure
+        }
+    }
+
+    @Synchronized fun checkOffline(): String {
+        val active = session
+        check(active == null || active.processes.none { it.isAlive }) { "请先关闭正在使用的终端和命令" }
+        active?.close()
+        session = null
+        try {
+            val result = start(ProcessSpec(listOf("/bin/true")), null, network = false).use {
+                if (!it.waitFor(20, TimeUnit.SECONDS)) {
+                    it.destroy()
+                    error("首条命令等待超时")
+                }
+                it.exitValue()
+            }
+            check(result == 0) { "首条命令退出码 $result" }
+            return "离线引导和首条命令均成功"
+        } finally {
+            val offline = session
+            session = null
+            offline?.close()
         }
     }
 
@@ -114,15 +148,16 @@ internal class AlpineVm private constructor(private val context: Context) {
         }, 45, TimeUnit.SECONDS)
     }
 
-    private fun boot(project: File?, network: Boolean, progress: (String) -> Unit): Session {
+    private fun boot(project: File?, network: Boolean, progress: (String) -> Unit, timing: AlpineStartup): Session {
         val home = GuestFs(context).resolve("/root")
         check(home.isDirectory || home.mkdirs()) { "Unable to create the Alpine home directory." }
         val controlBase = File(context.cacheDir, "alpine-control").apply { mkdirs() }
         val control = Files.createTempDirectory(controlBase.toPath(), "vm-").toFile()
         try {
-            runtime.prepare { progress(it) }
+            timing.prepared(runtime.prepare { progress(it) })
             progress("Starting Alpine")
             val console = runtime.openConsole(network, control, home, project)
+            timing.mark("spawn")
             val running = Session(project, network, control, console)
             val log = StringBuilder()
             thread(name = "AndMX Alpine console", isDaemon = true) {
@@ -142,16 +177,20 @@ internal class AlpineVm private constructor(private val context: Context) {
                 while (!Files.isRegularFile(File(control, "ready").toPath(), NOFOLLOW_LINKS)) {
                     if (!console.isAlive || System.nanoTime() >= deadline) {
                         val details = synchronized(log) { log.toString().trim() }
-                        throw IOException("Alpine did not start.${details.takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()}")
+                        val reason = if (console.isAlive) "Alpine readiness timed out after 90 s"
+                            else "Alpine exited before ready (exit ${console.waitFor()})"
+                        throw IOException("$reason.${details.takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()}")
                     }
                     Thread.sleep(35)
                 }
+                timing.report("ready")
                 return running
             } catch (failure: Exception) {
                 running.close()
                 throw failure
             }
         } catch (failure: Exception) {
+            timing.report("failed")
             removeProtocolDirectory(control)
             throw failure
         }
@@ -164,7 +203,10 @@ internal class AlpineVm private constructor(private val context: Context) {
         val console: LinuxRuntime.Console,
         val processes: MutableSet<AlpineProcess> = mutableSetOf(),
     ) {
+        private val networkUpdates = if (network) observeAlpineNetwork(control) else null
+
         fun close() {
+            networkUpdates?.cancel()
             runCatching {
                 if (console.isAlive && File(control, "ready").isFile) {
                     File(control, "shutdown").createNewFile()
@@ -191,7 +233,13 @@ internal class AlpineVm private constructor(private val context: Context) {
 internal class AlpineProcess(
     private val directory: File,
     private val console: LinuxRuntime.Console,
+    private val timing: AlpineStartup,
+    private val interactive: Boolean,
 ) : Process(), AutoCloseable {
+    private val measured = java.util.concurrent.atomic.AtomicBoolean()
+    private fun markResponse(stage: String) {
+        if (measured.compareAndSet(false, true)) timing.report(stage)
+    }
     private val status = File(directory, "status").toPath()
     @Volatile private var closed = false
     @Volatile private var exitCode: Int? = null
@@ -228,6 +276,7 @@ internal class AlpineProcess(
                 if (size > 0) String(bytes, 0, size).toIntOrNull() else null
             } ?: 125
             exitCode = code
+            markResponse("command")
         }
         return exitCode
     }
@@ -278,7 +327,10 @@ internal class AlpineProcess(
                 if (length == 0) return 0
                 while (!closed) {
                     val read = file.read(bytes, offset, length)
-                    if (read >= 0) return read
+                    if (read >= 0) {
+                        if (interactive && read > 0) markResponse("firstOutput")
+                        return read
+                    }
                     if (!isAlive) return file.read(bytes, offset, length)
                     Thread.sleep(35)
                 }

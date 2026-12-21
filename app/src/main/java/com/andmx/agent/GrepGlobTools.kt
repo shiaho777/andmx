@@ -1,5 +1,6 @@
 package com.andmx.agent
 
+import com.andmx.android.ThermalReadBudget
 import android.content.Context
 import com.andmx.workspace.ProjectManager
 import com.andmx.workspace.WorkspaceAccess
@@ -195,7 +196,10 @@ class GrepTool(
     override val riskLevel: String = "low"
     override val parameters: JsonObject = GREP_PARAMETERS
 
-    override suspend fun execute(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
+    override suspend fun execute(args: JsonObject): ToolResult =
+        ThermalReadBudget.device.read(access.isRemote) { search(args) }
+
+    private suspend fun search(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
         val pattern = args.text("pattern") ?: return@withContext ToolResult("pattern is required", isError = true)
         if (pattern.trim().isEmpty()) {
             return@withContext ToolResult("Grep pattern must not be empty", isError = true)
@@ -384,7 +388,10 @@ class GlobTool(
     override val riskLevel: String = "low"
     override val parameters: JsonObject = GLOB_PARAMETERS
 
-    override suspend fun execute(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
+    override suspend fun execute(args: JsonObject): ToolResult =
+        ThermalReadBudget.device.read(access.isRemote) { search(args) }
+
+    private suspend fun search(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
         val rawPattern = args.text("pattern") ?: return@withContext ToolResult("pattern is required", isError = true)
         val pattern = rawPattern.trim()
         if (pattern.isEmpty()) {

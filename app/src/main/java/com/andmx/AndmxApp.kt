@@ -14,14 +14,19 @@ import dagger.hilt.android.HiltAndroidApp
 @HiltAndroidApp
 class AndmxApp : Application() {
     override fun onCreate() {
+        val start = android.os.SystemClock.elapsedRealtime()
         super.onCreate()
         com.andmx.llm.VideoAttachments.initialize(this)
+        com.andmx.android.DeviceNetwork.install(this)
+        com.andmx.android.Workbench.init(this)
+        com.andmx.android.ThermalReadBudget.install(this)
         val pm = ProjectManager(this)
         ChangeTracker.install(this)
         HookTrustStore.install(this)
         ModelCallTrace.install(this)
         ExtensionHost.install(this)
         WorkspaceIndex.get(this).onProjectSelected(pm.hostPath.value)
+        com.andmx.exec.alpine.RuntimeRecovery.initialized(this, start)
         AutomationWake.onDue = { ChatController.get(this).runDueAutomationsNow() }
     }
 }

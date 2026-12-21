@@ -1010,7 +1010,7 @@ class AgentEngine(
                 }
             }
             val callById = calls.associateBy { it.id }
-            val schedule = ToolScheduler(maxConcurrency = MAX_PARALLEL_TOOL_CALLS).schedule(
+            val schedule = ToolScheduler(maxConcurrency = minOf(MAX_PARALLEL_TOOL_CALLS, com.andmx.android.Workbench.current.effective.tools)).schedule(
                 calls.map { call ->
                     toolScheduleDependency(call.id, call.function.name, toolsByName[call.function.name])
                 },
@@ -1344,7 +1344,8 @@ class AgentEngine(
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                lastError = t.message ?: tr("请求失败")
+                val restriction = if (t is java.io.IOException) com.andmx.llm.networkRestriction() else null
+                lastError = listOfNotNull(restriction?.let { tr(it) }, t.message ?: tr("请求失败")).joinToString(" · ")
                 lastModelError = lastError
                 false
             }

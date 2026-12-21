@@ -46,7 +46,7 @@ class AndroidContextProvider(private val context: Context) {
         batteryLevel = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
         isCharging = bm.isCharging
 
-        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             when (powerManager.currentThermalStatus) {
                 PowerManager.THERMAL_STATUS_LIGHT -> ThermalState.LIGHT
                 PowerManager.THERMAL_STATUS_MODERATE -> ThermalState.MODERATE

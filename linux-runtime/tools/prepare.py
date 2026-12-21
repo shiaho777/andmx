@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import urllib.request
 import zipfile
@@ -75,6 +76,25 @@ def guest_modules(modloop):
         return list(ordered.items())
 
 
+def write_disk_template(disk, template):
+    block_size = 64 * 1024
+    blank = bytes(block_size)
+    disk_size = disk.stat().st_size
+    if disk_size % block_size:
+        raise ValueError("Unaligned Alpine disk image")
+    blocks = disk_size // block_size
+    with disk.open("rb") as source, gzip.open(template, "wb") as out:
+        out.write(struct.pack(">4sQI", b"AMX1", disk_size, block_size))
+        for index in range(blocks):
+            data = source.read(block_size)
+            if len(data) != block_size:
+                raise ValueError("Incomplete Alpine disk image")
+            if data != blank:
+                out.write(struct.pack(">I", index))
+                out.write(data)
+        out.write(struct.pack(">I", blocks))
+
+
 def prepare(assets_parent, jni_parent):
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or Path.home() / "Library/Android/sdk")
     ndk = Path(os.environ.get("ANDMX_RUNTIME_NDK") or sdk / "ndk/28.2.13676358")
@@ -95,7 +115,8 @@ def prepare(assets_parent, jni_parent):
     rootfs = download(ALPINE.rsplit("/", 2)[0] + "/", ROOTFS, ROOTFS_HASH)
     guest_agent = BUILD / "guest-agent"
     subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w",
-                    "-o", str(guest_agent), str(PROJECT / "tools/guest-agent.go")],
+                    "-o", str(guest_agent), str(PROJECT / "tools/guest-agent.go"),
+                    str(PROJECT / "tools/network.go")],
                    env={**os.environ, "GOOS": "linux", "GOARCH": "arm64", "CGO_ENABLED": "0"}, check=True)
     shutil.copyfile(boot["vmlinuz-virt"], assets / "vmlinuz")
     shutil.copyfile(boot["initramfs-virt"], assets / "initramfs")
@@ -113,14 +134,17 @@ def prepare(assets_parent, jni_parent):
     for file in ("vmlinuz", "initramfs"):
         digest.update((assets / file).read_bytes())
     (assets / "boot.version").write_text(digest.hexdigest() + "\n")
+    system = ROOTFS.removeprefix("alpine-minirootfs-").removesuffix("-aarch64.tar.gz")
+    (assets / "runtime.properties").write_text(
+        f"system={system}\nbootProtocol=1\ndiskFormat=1\ndiskBytes={512 * 1024 * 1024}\n"
+        f"boot={digest.hexdigest()}\n", encoding="ascii")
     disk = BUILD / "disk.empty"
     with disk.open("wb") as out:
         out.truncate(512 * 1024 * 1024)
     try:
         mke2fs = shutil.which("mke2fs") or sdk / "platform-tools/mke2fs"
         subprocess.run([str(mke2fs), "-F", "-q", "-t", "ext4", str(disk)], check=True)
-        with disk.open("rb") as source, gzip.open(assets / "disk.template", "wb") as out:
-            shutil.copyfileobj(source, out)
+        write_disk_template(disk, assets / "disk.template")
     finally:
         disk.unlink()
     print(f"Prepared ARM64 backend and Alpine boot assets in {BUILD}")

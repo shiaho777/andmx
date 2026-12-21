@@ -20,12 +20,14 @@ import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.TimeUnit;
-import java.util.zip.GZIPInputStream;
 
 public final class LinuxRuntime {
     private static final String ASSETS = "linux-runtime/";
@@ -54,37 +56,123 @@ public final class LinuxRuntime {
         return Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a") && launcher.canExecute();
     }
 
-    public void prepare(Progress progress) throws IOException {
-        if (!isAvailable()) {
-            throw new IOException("The ARM64 Linux engine is unavailable");
+    public static final class Upgrade {
+        public final String system;
+        public final String boot;
+        public final String mode;
+        public final boolean createDisk;
+        public final long requiredBytes;
+        public final long freeBytes;
+
+        Upgrade(String system, String boot, String mode, boolean createDisk, long freeBytes) {
+            this.system = system;
+            this.boot = boot;
+            this.mode = mode;
+            this.createDisk = createDisk;
+            this.requiredBytes = (createDisk ? DISK_SIZE : 0) + ("cold".equals(mode) ? 0 : 64L * 1024 * 1024);
+            this.freeBytes = freeBytes;
         }
+    }
+
+    private static String marker(File file, int max) throws IOException {
+        if (!file.exists()) return "";
+        if (!file.isFile() || file.length() == 0 || file.length() > max || Files.isSymbolicLink(file.toPath()))
+            throw new IOException("Invalid Alpine " + file.getName().replace('.', ' '));
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.US_ASCII);
+    }
+
+    static void verifyDisk(File file) throws IOException {
+        if (!file.isFile() || Files.isSymbolicLink(file.toPath()) || file.length() != DISK_SIZE)
+            throw new IOException("Unexpected Alpine disk size. The existing disk was kept.");
+        try (RandomAccessFile image = new RandomAccessFile(file, "r")) {
+            image.seek(1024 + 56);
+            if (image.readUnsignedByte() != 0x53 || image.readUnsignedByte() != 0xef)
+                throw new IOException("Unsupported disk format. Expected ext4.");
+        }
+    }
+
+    static Upgrade inspect(File directory, Properties manifest, String bundled) throws IOException {
+        String system = manifest.getProperty("system", "");
+        if (!system.matches("3\\.24\\.[0-9]+") || !"1".equals(manifest.getProperty("bootProtocol")) ||
+                bundled == null || !bundled.matches("[a-f0-9]{64}") || !bundled.equals(manifest.getProperty("boot")))
+            throw new IOException("Invalid Alpine boot version");
+        if (!"1".equals(manifest.getProperty("diskFormat")) ||
+                !Long.toString(DISK_SIZE).equals(manifest.getProperty("diskBytes")))
+            throw new IOException("Unsupported disk format");
+        String diskVersion = marker(new File(directory, "disk.version"), 1);
+        String installed = marker(new File(directory, "system.version"), 32);
+        if ((!diskVersion.isEmpty() && !"1".equals(diskVersion)) ||
+                (!installed.isEmpty() && !installed.matches("3\\.24\\.[0-9]+")))
+            throw new IOException("Unsupported disk format");
+        File disk = new File(directory, "alpine.ext4");
+        boolean create = Files.notExists(disk.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        File version = new File(directory, "boot.version");
+        if (create && (!diskVersion.isEmpty() || !installed.isEmpty() || version.exists()))
+            throw new IOException("Alpine disk missing");
+        if (!create) verifyDisk(disk);
+        boolean pending = new File(directory, "upgrade.pending").exists();
+        boolean current = !create && version.isFile() && version.length() == 64 &&
+            bundled.equals(marker(version, 64)) && validBoot(new File(directory, "vmlinuz"), new File(directory, "initramfs"), bundled);
+        String mode = pending ? "recovery" : create ? "first-install" : current ? "cold" : "boot-update";
+        return new Upgrade(system, bundled, mode, create, directory.getUsableSpace());
+    }
+
+    private Upgrade plan() throws IOException {
+        Properties manifest = new Properties();
+        try (InputStream input = context.getAssets().open(ASSETS + "runtime.properties")) {
+            manifest.load(input);
+        }
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                context.getAssets().open(ASSETS + "boot.version"), StandardCharsets.US_ASCII))) {
+            return inspect(directory, manifest, reader.readLine());
+        }
+    }
+
+    public Upgrade preflight() throws IOException {
+        if (!isAvailable()) throw new IOException("The ARM64 Linux engine is unavailable");
         try (DiskGuard guard = lockDisk()) {
-            prepareKeymap();
+            return plan();
+        }
+    }
+
+    public String prepare(Progress progress) throws IOException {
+        if (!isAvailable()) throw new IOException("The ARM64 Linux engine is unavailable");
+        try (DiskGuard guard = lockDisk()) {
+            Upgrade upgrade = plan();
+            if (upgrade.freeBytes < upgrade.requiredBytes) throw new IOException("No space for Alpine upgrade");
             File version = new File(directory, "boot.version");
-            String bundled;
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    context.getAssets().open(ASSETS + "boot.version"), StandardCharsets.US_ASCII))) {
-                bundled = reader.readLine();
+            File diskVersion = new File(directory, "disk.version");
+            File systemVersion = new File(directory, "system.version");
+            File journal = new File(directory, "upgrade.pending");
+            String bundled = upgrade.boot;
+            prepareKeymap();
+            if ("cold".equals(upgrade.mode)) {
+                if (!diskVersion.exists()) writeMarker(diskVersion, "1");
+                if (!systemVersion.exists()) writeMarker(systemVersion, upgrade.system);
+                return upgrade.mode;
             }
-            if (bundled == null || bundled.length() != 64) throw new IOException("Invalid Alpine boot version");
-            boolean current = version.isFile() && bundled.equals(
-                new String(Files.readAllBytes(version.toPath()), StandardCharsets.US_ASCII));
-            if (current && kernel.isFile() && initramfs.isFile() && disk.length() == DISK_SIZE) return;
+            writeMarker(journal, bundled);
             progress.update("Preparing Alpine from the app");
-            copyBootAsset("vmlinuz", kernel);
-            copyBootAsset("initramfs", initramfs);
-            if (disk.length() != DISK_SIZE) createDisk();
-            File partialVersion = new File(directory, "boot.version.partial");
-            Files.write(partialVersion.toPath(), bundled.getBytes(StandardCharsets.US_ASCII));
-            replace(partialVersion, version);
+            File nextKernel = stageBootAsset("vmlinuz", kernel);
+            File nextInit = stageBootAsset("initramfs", initramfs);
+            if (!validBoot(nextKernel, nextInit, bundled)) throw new IOException("Invalid boot checksum");
+            Files.deleteIfExists(version.toPath());
+            replace(nextKernel, kernel);
+            replace(nextInit, initramfs);
+            if (upgrade.createDisk) createDisk();
+            if (!systemVersion.exists()) writeMarker(systemVersion, upgrade.system);
+            writeMarker(diskVersion, "1");
+            writeMarker(version, bundled);
+            Files.delete(journal.toPath());
             progress.update("Alpine is ready to boot");
+            return upgrade.mode;
         }
     }
 
     public Console openConsole(boolean allowNetwork, File control, File home, File workspace) throws IOException {
         DiskGuard guard = lockDisk();
         try {
-            if (!kernel.isFile() || !initramfs.isFile() || disk.length() != DISK_SIZE) {
+            if (new File(directory, "upgrade.pending").exists() || !new File(directory, "boot.version").isFile() || !kernel.isFile() || !initramfs.isFile() || disk.length() != DISK_SIZE) {
                 throw new IOException("Prepare Alpine before opening a console");
             }
             List<String> args = new ArrayList<>();
@@ -92,8 +180,6 @@ public final class LinuxRuntime {
             if (workspace != null) boot += " runtime.workspace=1";
             if (allowNetwork) {
                 boot += " runtime.dns=" + dnsServer();
-                String mirror = mirrorAddress();
-                if (mirror != null) boot += " runtime.mirror=" + mirror;
             }
             Collections.addAll(args, launcher.getAbsolutePath(), "-M", "virt", "-accel", "tcg",
                 "-cpu", "cortex-a57", "-smp", "2", "-m", "384", "-display", "none",
@@ -130,16 +216,6 @@ public final class LinuxRuntime {
             }
         }
         return "192.168.76.3";
-    }
-
-    private static String mirrorAddress() {
-        try {
-            for (InetAddress address : InetAddress.getAllByName("dl-cdn.alpinelinux.org")) {
-                if (address instanceof Inet4Address) return address.getHostAddress();
-            }
-        } catch (IOException ignored) {
-        }
-        return null;
     }
 
     private DiskGuard lockDisk() throws IOException {
@@ -179,36 +255,53 @@ public final class LinuxRuntime {
         replace(partial, keymap);
     }
 
-    private void copyBootAsset(String name, File target) throws IOException {
+    private static void writeMarker(File target, String value) throws IOException {
+        File partial = new File(target.getParentFile(), target.getName() + ".partial");
+        Files.write(partial.toPath(), value.getBytes(StandardCharsets.US_ASCII));
+        replace(partial, target);
+    }
+
+    static boolean validBoot(File kernel, File init, String expected) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[65536];
+            for (File file : new File[]{kernel, init}) {
+                if (!file.isFile() || Files.isSymbolicLink(file.toPath()) || file.length() <= 0 || file.length() > 32L * 1024 * 1024) return false;
+                try (InputStream stream = Files.newInputStream(file.toPath())) {
+                    int n;
+                    while ((n = stream.read(buffer)) != -1) digest.update(buffer, 0, n);
+                }
+            }
+            StringBuilder value = new StringBuilder();
+            for (byte b : digest.digest()) value.append(String.format(java.util.Locale.US, "%02x", b & 255));
+            return expected.contentEquals(value);
+        } catch (NoSuchAlgorithmException error) {
+            throw new IOException(error);
+        }
+    }
+
+    private File stageBootAsset(String name, File target) throws IOException {
         File partial = new File(directory, name + ".partial");
         try (InputStream input = context.getAssets().open(ASSETS + name);
              OutputStream output = new FileOutputStream(partial)) {
             copy(input, output, 32L * 1024 * 1024);
         }
-        replace(partial, target);
+        return partial;
     }
 
     private void createDisk() throws IOException {
         File partial = new File(directory, "alpine.ext4.partial");
-        try (InputStream input = new GZIPInputStream(context.getAssets().open(ASSETS + "disk.template"));
-             RandomAccessFile output = new RandomAccessFile(partial, "rw")) {
-            output.setLength(0);
-            byte[] bytes = new byte[64 * 1024];
-            long position = 0;
-            int count;
-            while ((count = input.read(bytes)) != -1) {
-                if (position + count > DISK_SIZE) throw new IOException("Invalid Alpine disk size");
-                boolean zero = true;
-                for (int index = 0; index < count && zero; index++) zero = bytes[index] == 0;
-                if (zero) output.seek(position + count);
-                else output.write(bytes, 0, count);
-                position += count;
+        try {
+            try (InputStream input = context.getAssets().open(ASSETS + "disk.template");
+                 RandomAccessFile output = new RandomAccessFile(partial, "rw")) {
+                AlpineDiskImage.expand(input, output, DISK_SIZE);
+                output.getFD().sync();
             }
-            if (position != DISK_SIZE) throw new IOException("Incomplete Alpine disk image");
-            output.setLength(DISK_SIZE);
-            output.getFD().sync();
+            verifyDisk(partial);
+            Files.move(partial.toPath(), disk.toPath());
+        } finally {
+            Files.deleteIfExists(partial.toPath());
         }
-        replace(partial, disk);
     }
 
     private static long copy(InputStream input, OutputStream output, long limit) throws IOException {
