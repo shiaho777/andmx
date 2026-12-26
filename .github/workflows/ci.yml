@@ -1,7 +1,3 @@
-# Delivery gate:
-# - Branch protection should require this workflow's merge job on PRs into main.
-# - Issues close via PR body Fixes #N / Closes #N on *merge*, not from this workflow.
-# - Do not merge while this workflow is red; do not close the linked Issue early.
 name: CI
 
 on:
@@ -9,122 +5,190 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
 jobs:
-  build:
-    name: build
+  tools:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 12
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
         with:
-          distribution: temurin
-          java-version: "17"
-
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-
+          python-version: '3.11'
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: '1.24'
           cache: false
-
-      - name: Test guest DNS updates
-        run: go test linux-runtime/tools/network.go linux-runtime/tools/network_test.go
-
-      - name: Install Alpine image build dependencies
-        run: python -m pip install -r linux-runtime/tools/requirements.txt
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - uses: actions/setup-node@v4
         with:
-          # The action default includes the removed `tools` package, which
-          # fails sdkmanager; platform-tools is all we need preinstalled here.
-          packages: platform-tools
-
-      - name: Accept Android licenses
-        run: yes | sdkmanager --licenses >/dev/null || true
-
-      - name: Install platform and build-tools
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/dwf-*/package-lock.json
+      - name: Check version, schema history and device coverage
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "ndk;28.2.13676358" "cmake;3.22.1"
-
-      - name: Gradle compile debug
-        run: ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
-
-      - name: Build native (CMake/NDK)
-        run: ./gradlew :app:externalNativeBuildDebug --no-daemon --stacktrace
-
-      - name: Assemble unsigned AndMX release
-        run: ./gradlew :app:assembleRelease -PandmxGithubRelease=true --no-daemon --stacktrace
-
-      - name: Verify the embedded Linux runtime
+          python tools/quality.py --base "$BASE"
+          python tools/test_quality.py
+          python tools/test_acp_host.py
+          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then git diff --check "$BASE" HEAD; fi
+      - name: Check guest and release tooling
         run: |
-          python - <<'PY'
-          from zipfile import ZipFile
+          test -z "$(gofmt -l linux-runtime/tools/*.go)"
+          go test linux-runtime/tools/network.go linux-runtime/tools/network_test.go
+          for script in tools/*.sh; do bash -n "$script"; done
+      - name: Verify bundled workflows and fixtures
+        run: |
+          for dir in tools/dwf-analyzer tools/dwf-runner; do
+            npm ci --prefix "$dir"
+            npm test --prefix "$dir"
+          done
+          node tools/dwf-analyzer/emit-fixtures.mjs
+          test -z "$(git status --porcelain -- app/src/main/assets/dwf app/src/test/resources/dwf)"
 
-          with ZipFile('app/build/outputs/apk/release/app-release-unsigned.apk') as apk:
-              files = set(apk.namelist())
-              assert 'lib/arm64-v8a/liblinux_runtime.so' in files
-              assert 'lib/arm64-v8a/libqemu-system-aarch64.so' in files
-              assert 'assets/linux-runtime/vmlinuz' in files
-              assert 'assets/linux-runtime/initramfs' in files
-              assert not any('libproot' in name or 'libtalloc' in name for name in files)
-          PY
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android
+      - name: Android Lint, architecture, JVM and Room migrations
+        env:
+          ANDMX_BENCHMARK: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '0' }}
+        run: |
+          test_args=()
+          if [[ "$ANDMX_BENCHMARK" == 1 ]]; then test_args+=(--rerun); fi
+          ./gradlew --build-cache --stacktrace --continue -PtestAbi=x86_64 \
+            :app:lintDebug :app:checkRuntimeDependencies :app:testDebugUnitTest "${test_args[@]}" \
+            :core:model:test :core:llm:test :core:agent:test :core:diff:test
+          git diff --exit-code -- app/schemas
+          test -z "$(git status --porcelain -- app/schemas)"
+          python tools/quality.py --jvm
+      - name: Evaluate offline Agent scenarios
+        if: always()
+        run: python tools/agent_evals.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-jvm
+          path: |
+            build/quality
+            app/build/reports/lint-results-debug.*
+            app/build/test-results/testDebugUnitTest/*.xml
+            core/*/build/test-results/test/*.xml
+          retention-days: 7
 
-      - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
-
-      - name: Compile instrumented smoke tests
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PtestAbi=x86_64 --no-daemon --stacktrace
-
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/android
+      - name: Build previous tag and candidate with one debug signer
+        run: |
+          python -m pip install -r tools/requirements-device.txt
+          tools/build-upgrade-base.sh x86_64
+          ./gradlew --build-cache --stacktrace -PtestAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-
-      - name: Offline Android UI smoke tests
+      - name: Upgrade, WebView, UI and local SSH
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ github.event_name == 'schedule' && '35' || '34' }}
           arch: x86_64
-          target: default
+          target: google_apis
           profile: pixel_2
+          emulator-port: 5554
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./gradlew :app:connectedDebugAndroidTest -PtestAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=com.andmx.SmokeTest,com.andmx.DynamicWorkflowRunnerTest,com.andmx.AndroidLifecycleTest --no-daemon --stacktrace
-
-      - name: Upload test report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unit-test-report
-          path: |
-            app/build/reports/tests/testDebugUnitTest
-            app/build/test-results/testDebugUnitTest
-            app/build/reports/androidTests/connected
-            app/build/outputs/androidTest-results
-          retention-days: 7
-          if-no-files-found: ignore
-
-      - name: Delivery policy summary
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash -o pipefail -c 'python tools/device_tests.py emulator-5554 upgrade smoke ui ssh | tee device.log'
+      - uses: actions/upload-artifact@v4
         if: always()
+        with:
+          name: quality-device
+          path: device.log
+          retention-days: 7
+
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android
+        with:
+          runtime: 'true'
+      - name: Build minified ARM64 release and verify native libraries and boot assets
+        shell: bash
         run: |
-          {
-            echo "## Delivery gate"
-            echo "- Job: \`build\` (workflow **CI**)"
-            echo "- Verifies: Kotlin · bundled ARM64 Alpine · native (CMake/NDK) · unit/Robolectric tests · x86_64 Android smoke tests"
-            echo "- Merge only when this job is green on PRs into \`main\`."
-            echo "- Issues close via PR body \`Fixes #N\` / \`Closes #N\` on **merge**, not from CI."
-            echo "- Do not close the linked Issue while CI is red or only because the PR opened."
-          } >> "$GITHUB_STEP_SUMMARY"
+          ./gradlew --build-cache --stacktrace :app:assembleRelease -PandmxGithubRelease=true
+          python tools/verify_release.py --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --apk app/build/outputs/apk/release/app-release-unsigned.apk | tee release.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-release
+          path: |
+            release.txt
+            app/build/reports/lint-results-release.*
+            app/build/outputs/mapping/release/missing_rules.txt
+          retention-days: 7
+
+  build:
+    name: build
+    needs: [tools, quality, android, release]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: quality-*
+          path: reports
+      - name: Summarize all required checks
+        if: always()
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          jobs = json.loads(os.environ["RESULTS"])
+          print("## CI / build\n\n| Job | Result |\n| --- | --- |")
+          for job, info in jobs.items():
+              print(f"| {job} | {info['result']} |")
+          for path in Path("reports").rglob("*"):
+              if path.name in ("quality.md", "agent-evals.md", "release.txt"):
+                  print("\n" + path.read_text())
+              if path.name == "device.log":
+                  for line in path.read_text().splitlines():
+                      if line.startswith(("Device ABI ", "Upgrade ", "Passed ")):
+                          print("- " + line)
+          if not jobs or any(info["result"] != "success" for info in jobs.values()):
+              raise SystemExit("All required checks must succeed")
+          PY

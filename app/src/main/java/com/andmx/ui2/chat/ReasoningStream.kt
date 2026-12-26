@@ -56,7 +56,7 @@ internal class ReasoningStream(
 
     fun reset() {
         current = null
-        text.clear()
+        text.release()
         draft.reset()
     }
 }

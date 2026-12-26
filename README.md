@@ -122,17 +122,19 @@ Workspace tools and the Alpine VM execute on the device. Model calls send prompt
 | Location | Responsibility |
 | --- | --- |
 | [`ui2/`](app/src/main/java/com/andmx/ui2) | Native Jetpack Compose workbench, task history and settings |
-| [`agent/`](app/src/main/java/com/andmx/agent), [`llm/`](app/src/main/java/com/andmx/llm) | Agent loop, permission policy, tool registry, model adapters and streaming |
+| [`core:model`](core/model), [`core:llm`](core/llm) | Provider models, serialization and streaming protocol adapters |
+| [`core:agent`](core/agent) | Tool registry, scheduling, deadlines and turn state |
+| [`agent/`](app/src/main/java/com/andmx/agent), [`llm/`](app/src/main/java/com/andmx/llm) | Agent loop, permission checks, network client and Android attachments |
 | [`exec/`](app/src/main/java/com/andmx/exec), [`cpp/`](app/src/main/cpp) | Process execution, Alpine integration and PTY bridge |
-| [`data/`](app/src/main/java/com/andmx/data), [`workspace/`](app/src/main/java/com/andmx/workspace), [`diff/`](app/src/main/java/com/andmx/diff) | Room persistence, project files, change tracking and diff rendering data |
+| [`data/`](app/src/main/java/com/andmx/data), [`workspace/`](app/src/main/java/com/andmx/workspace), [`core:diff`](core/diff) | Room persistence, project files, change tracking and diff rendering data |
 | [`app/src/test/`](app/src/test), [`app/src/androidTest/`](app/src/androidTest) | Unit and instrumentation tests |
 
 ```bash
-./gradlew :app:testDebugUnitTest
+./gradlew :core:model:test :core:llm:test :core:agent:test :core:diff:test :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-For an x86_64 test emulator, add `-PtestAbi=x86_64` to the instrumentation command. [CI workflow](.github/workflows/ci.yml) · [Agent instructions](AGENTS.md)
+For an x86_64 test emulator, add `-PtestAbi=x86_64` to the instrumentation command. [Quality gates and device profiles (Chinese)](docs/quality.md) · [Agent evaluations (Chinese)](evals/README.md) · [Architecture guide (Chinese)](docs/architecture.md) · [CI workflow](.github/workflows/ci.yml) · [Agent instructions](AGENTS.md)
 
 </details>
 

@@ -6,6 +6,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+
+data class HistoryRow(
+    val id: Long, val conversationId: Long, val role: String, val content: String,
+    val toolName: String?, val toolArgs: String, val toolError: Boolean, val imageUrlsJson: String,
+    val feedback: Int, val createdAt: Long, val deferred: Boolean,
+)
 
 data class DeliveryRow(val conversationId: Long, val content: String)
 
@@ -20,10 +28,10 @@ data class VersionLink(val promptId: Long, val conversationId: Long, val version
 @Dao
 interface AndmxDao {
     @Query("""UPDATE conversations SET taskStatus = CASE
-        WHEN dispatchJson != '' OR pendingTools != '' THEN 'interrupted'
-        ELSE 'failed' END WHERE id = :id AND
-        (taskStatus = 'running' OR dispatchJson != '' OR pendingTools != '')""")
-    suspend fun settleTurn(id: Long)
+        WHEN dispatchJson != '' OR pendingTools != '' OR EXISTS (SELECT 1 FROM workspace_changes WHERE conversationId = :id AND pending = 1) THEN 'interrupted'
+        ELSE :outcome END WHERE id = :id AND
+        (taskStatus = 'running' OR dispatchJson != '' OR pendingTools != '' OR EXISTS (SELECT 1 FROM workspace_changes WHERE conversationId = :id AND pending = 1))""")
+    suspend fun settleTurn(id: Long, outcome: String)
 
     @Query("UPDATE conversations SET dispatchJson = :payload, pendingQueueJson = :remaining, taskStatus = 'running' WHERE id = :id AND dispatchJson = '' AND taskStatus NOT IN ('interrupted', 'running')")
     suspend fun claimInput(id: Long, payload: String, remaining: String): Int
@@ -39,6 +47,9 @@ interface AndmxDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE requestId = :request)")
     suspend fun admitted(request: String): Boolean
+
+    @Query("SELECT MAX(id) FROM messages WHERE conversationId = :id AND role = 'user' AND id < :before")
+    suspend fun promptBefore(id: Long, before: Long): Long?
 
     @Query("SELECT * FROM messages WHERE id = :promptId AND conversationId = :id AND role = 'user'")
     suspend fun prompt(id: Long, promptId: Long): MessageEntity?
@@ -105,7 +116,26 @@ interface AndmxDao {
         WHERE c.archived = :archived
         """,
     )
-    fun observeConversationMessageMatches(term: String, archived: Boolean): Flow<List<ConversationMessageMatch>>
+    fun scanConversationMessages(term: String, archived: Boolean): Flow<List<ConversationMessageMatch>>
+
+    @Query("""SELECT m.id, m.content FROM pending_terms p JOIN messages m ON m.id=p.id LIMIT 32""")
+    suspend fun pendingDocuments(): List<SearchDocument>
+
+    @Query("DELETE FROM pending_terms WHERE id = :id AND EXISTS (SELECT 1 FROM messages WHERE id=:id AND content=:body)")
+    suspend fun completeDocument(id: Long, body: String): Int
+
+    @androidx.room.RawQuery(observedEntities = [MessageEntity::class, ConversationEntity::class])
+    fun indexedConversationMessages(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<List<ConversationMessageMatch>>
+
+    fun observeConversationMessageMatches(term: String, archived: Boolean): Flow<List<ConversationMessageMatch>> =
+        if (term.length < 2) scanConversationMessages(term, archived)
+        else indexedConversationMessages(MessageIndex.search(term, archived)).catch { failure ->
+            if (failure !is android.database.sqlite.SQLiteException) throw failure
+            emitAll(scanConversationMessages(term, archived))
+        }
+
+    @Query("UPDATE conversations SET project = :project WHERE id = :id AND worktreePath = '' AND taskStatus = 'idle' AND pendingQueueJson = '' AND dispatchJson = '' AND NOT EXISTS (SELECT 1 FROM messages WHERE conversationId = :id)")
+    suspend fun bindEmptyTask(id: Long, project: String): Int
 
     @Query("SELECT * FROM conversations WHERE id = :id")
     suspend fun getConversation(id: Long): ConversationEntity?
@@ -167,6 +197,26 @@ interface AndmxDao {
 
     @Query("UPDATE messages SET feedback = :v WHERE id = :id")
     suspend fun setMessageFeedback(id: Long, v: Int)
+
+    @Query("""SELECT id,conversationId,role,
+        CASE WHEN role='tool' AND length(content)>4096 AND toolName NOT IN
+            ('computer','spawn_agent','multi_agent','Agent','Task','TaskOutput','TaskStop')
+            THEN substr(content,1,4096) ELSE content END AS content,
+        toolName,toolArgs,toolError,imageUrlsJson,feedback,createdAt,
+        role='tool' AND length(content)>4096 AS `deferred`
+        FROM messages WHERE conversationId=:id AND id<:before AND role IN ('user','assistant','tool','reasoning','compact')
+        ORDER BY id DESC LIMIT :limit""")
+    suspend fun historyPage(id: Long, before: Long, limit: Int): List<HistoryRow>
+
+    @Query("SELECT content FROM messages WHERE id=:id AND role='tool'")
+    suspend fun toolOutput(id: Long): String?
+
+    @Query("""SELECT id,content FROM messages WHERE conversationId=:id AND id<:before
+        AND role IN ('user','assistant') ORDER BY id DESC LIMIT 128""")
+    suspend fun findPage(id: Long, before: Long): List<SearchDocument>
+
+    @Query("SELECT toolArgs FROM messages WHERE conversationId=:id AND role='tool' AND toolName='update_plan' AND trim(toolArgs) != '' ORDER BY id DESC LIMIT 1")
+    suspend fun latestPlan(id: Long): String?
 
     @Query("SELECT * FROM messages WHERE conversationId = :id ORDER BY id DESC LIMIT :limit")
     suspend fun recentMessages(id: Long, limit: Int): List<MessageEntity>
@@ -389,25 +439,44 @@ interface AndmxDao {
 
     // ── per-conversation file changes ─────────────────────────
 
-    @Query("SELECT * FROM workspace_changes WHERE conversationId = :conversationId ORDER BY timestamp ASC")
+    @Query("SELECT * FROM workspace_changes WHERE conversationId = :conversationId ORDER BY id")
     suspend fun workspaceChanges(conversationId: Long): List<WorkspaceChangeEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertWorkspaceChange(change: WorkspaceChangeEntity)
+    @Insert
+    suspend fun stageChanges(changes: List<WorkspaceChangeEntity>): List<Long>
 
-    @Query("DELETE FROM workspace_changes WHERE conversationId = :conversationId AND path = :path")
-    suspend fun deleteWorkspaceChange(conversationId: Long, path: String)
+    @Query("UPDATE workspace_changes SET pending = 0 WHERE conversationId = :id AND pending = 1")
+    suspend fun acknowledgeChanges(id: Long)
 
-    @Query("DELETE FROM workspace_changes WHERE conversationId = :conversationId")
-    suspend fun deleteWorkspaceChanges(conversationId: Long)
+    @Query("UPDATE workspace_changes SET pending = 0 WHERE id IN (:ids)")
+    suspend fun confirmChanges(ids: List<Long>)
 
-    @Query(
-        "INSERT OR REPLACE INTO workspace_changes " +
-            "(conversationId, path, oldContent, newContent, existedBefore, timestamp) " +
-            "SELECT :targetId, path, oldContent, newContent, existedBefore, timestamp " +
-            "FROM workspace_changes WHERE conversationId = :sourceId",
-    )
-    suspend fun copyWorkspaceChanges(sourceId: Long, targetId: Long)
+    @Query("DELETE FROM workspace_changes WHERE id IN (:ids)")
+    suspend fun discardChanges(ids: List<Long>)
+
+    @Query("SELECT id FROM messages WHERE conversationId = :id AND role = 'user' ORDER BY id DESC LIMIT 1")
+    suspend fun lastPromptId(id: Long): Long?
+
+    @Query("SELECT id FROM messages WHERE conversationId = :id AND role = 'user' ORDER BY id")
+    suspend fun promptIds(id: Long): List<Long>
+
+    @Insert
+    suspend fun insertRun(run: AutomationRunEntity)
+
+    @Query("SELECT * FROM automation_runs WHERE id = :id")
+    suspend fun runById(id: String): AutomationRunEntity?
+
+    @Query("UPDATE automation_runs SET state = :state, finishedAt = :finished WHERE id = :id AND state IN ('claimed', 'running')")
+    suspend fun changeRun(id: String, state: String, finished: Long? = null): Int
+
+    @Query("UPDATE cron_automations SET lifecycleStatus = 'running' WHERE id = :id AND enabled = 1 AND lifecycleStatus = 'active' AND nextRunAt = :due AND NOT EXISTS (SELECT 1 FROM automation_runs WHERE conversationId = cron_automations.conversationId AND state IN ('claimed','running'))")
+    suspend fun claimAutomation(id: String, due: Long): Int
+
+    @Query("UPDATE cron_automations SET nextRunAt = :next WHERE id = :id AND lifecycleStatus = 'active' AND nextRunAt = :due")
+    suspend fun deferAutomation(id: String, due: Long, next: Long)
+
+    @Query("DELETE FROM automation_runs WHERE automationId = :id")
+    suspend fun deleteRuns(id: String)
 
     // ── v23: ToolSearch discovered tools ──────────────────────
 

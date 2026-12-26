@@ -1,0 +1,63 @@
+name: ARM64 qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        description: Dedicated device in the arm64-lab environment
+        required: true
+        options:
+          - physical
+          - emulator_4k
+          - emulator_16k
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-lab
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: github.ref == 'refs/heads/main'
+    environment: arm64-lab
+    runs-on:
+      group: andmx-device-lab
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/android
+        with:
+          runtime: 'true'
+      - name: Build the tagged base and candidate
+        run: |
+          python -m pip install -r tools/requirements-device.txt
+          ./gradlew --build-cache --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+          tools/build-upgrade-base.sh arm64-v8a
+      - name: Verify upgrade and boot the embedded guest
+        shell: bash
+        env:
+          TARGET: ${{ inputs.target }}
+          PHYSICAL: ${{ vars.ANDMX_PHYSICAL_SERIAL }}
+          EMULATOR_4K: ${{ vars.ANDMX_4K_SERIAL }}
+          EMULATOR_16K: ${{ vars.ANDMX_16K_SERIAL }}
+        run: |
+          case "$TARGET" in
+            physical) device=("${PHYSICAL:?}" --physical) ;;
+            emulator_4k) device=("${EMULATOR_4K:?}" --page-size 4096) ;;
+            emulator_16k) device=("${EMULATOR_16K:?}" --page-size 16384) ;;
+            *) exit 1 ;;
+          esac
+          python tools/device_tests.py "${device[@]}" upgrade arm64 smoke ui ssh | tee device.log
+          grep -E '^(Device ABI |Upgrade |Passed )' device.log >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm64-${{ inputs.target }}
+          path: device.log
+          retention-days: 14

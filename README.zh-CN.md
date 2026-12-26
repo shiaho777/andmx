@@ -124,17 +124,19 @@ APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。[发布流程](docs/pre
 | 位置 | 职责 |
 | --- | --- |
 | [`ui2/`](app/src/main/java/com/andmx/ui2) | Jetpack Compose 工作台、历史任务和设置 |
-| [`agent/`](app/src/main/java/com/andmx/agent)、[`llm/`](app/src/main/java/com/andmx/llm) | Agent 循环、权限策略、工具注册、模型协议和流式响应 |
+| [`core:model`](core/model)、[`core:llm`](core/llm) | 消息模型、序列化、服务商协议与流式解析 |
+| [`core:agent`](core/agent) | 工具注册、调度、超时与回合状态 |
+| [`agent/`](app/src/main/java/com/andmx/agent)、[`llm/`](app/src/main/java/com/andmx/llm) | Agent 循环、权限检查、网络请求和 Android 附件 |
 | [`exec/`](app/src/main/java/com/andmx/exec)、[`cpp/`](app/src/main/cpp) | 进程执行、Alpine 接入和 PTY 桥接 |
-| [`data/`](app/src/main/java/com/andmx/data)、[`workspace/`](app/src/main/java/com/andmx/workspace)、[`diff/`](app/src/main/java/com/andmx/diff) | Room 持久化、项目文件、改动跟踪和差异数据 |
+| [`data/`](app/src/main/java/com/andmx/data)、[`workspace/`](app/src/main/java/com/andmx/workspace)、[`core:diff`](core/diff) | Room 持久化、项目文件、改动跟踪和差异数据 |
 | [`app/src/test/`](app/src/test)、[`app/src/androidTest/`](app/src/androidTest) | 单元测试与设备仪器测试 |
 
 ```bash
-./gradlew :app:testDebugUnitTest
+./gradlew :core:model:test :core:llm:test :core:agent:test :core:diff:test :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-在 x86_64 测试模拟器上运行仪器测试时，给第二条命令加 `-PtestAbi=x86_64`。[CI 工作流](.github/workflows/ci.yml) · [Agent 说明](AGENTS.md)
+在 x86_64 测试模拟器上运行仪器测试时，给第二条命令加 `-PtestAbi=x86_64`。[质量门禁、设备分组与升级验证](docs/quality.md) · [Agent 场景评测](evals/README.md) · [架构与测试](docs/architecture.md) · [CI 工作流](.github/workflows/ci.yml) · [Agent 说明](AGENTS.md)
 
 </details>
 

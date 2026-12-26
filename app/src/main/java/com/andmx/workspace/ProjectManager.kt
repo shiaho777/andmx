@@ -17,14 +17,16 @@ class ProjectManager(context: Context) {
 
     val guestMountPath: String = "/root/project"
 
+    private val credentials = SshCredentials(appContext)
     private val state = synchronized(states) {
         states.getOrPut(appContext) {
+            val ready = runCatching { credentials.migrate() }.isSuccess
             State(
                 MutableStateFlow(prefs.getString(KEY_HOST_PATH, null)),
                 MutableStateFlow(runCatching {
                     WorkspaceKind.valueOf(prefs.getString(KEY_KIND, WorkspaceKind.LOCAL.name)!!)
                 }.getOrDefault(WorkspaceKind.LOCAL)),
-                MutableStateFlow(prefs.getString(KEY_REMOTE_SPEC, null)),
+                MutableStateFlow(if (ready) prefs.getString(KEY_REMOTE_SPEC, null) else null),
                 MutableStateFlow(loadRecent()),
             )
         }
@@ -34,8 +36,34 @@ class ProjectManager(context: Context) {
     private val _remoteSpecJson = state.remote
     private val _recentPaths = state.recent
 
-    val hostPath: StateFlow<String?> = _hostPath.asStateFlow()
-    val workspaceKind: StateFlow<WorkspaceKind> = _workspaceKind.asStateFlow()
+    private val selectedPath = _hostPath.asStateFlow()
+    private val selectedKind = _workspaceKind.asStateFlow()
+
+    private fun bound() = TaskWorkspace.current()?.also { it.verify() }
+
+    internal fun bind(id: Long, project: String): TaskWorkspace {
+        val path = _hostPath.value
+        check(project == (path ?: guestMountPath) || project.isBlank() && path == null) {
+            "请先切回任务所属项目: $project"
+        }
+        val remote = if (_workspaceKind.value == WorkspaceKind.REMOTE) {
+            requireNotNull(selectedRemote()) { "SSH 配置不可用" }.also { check(it.workspaceUri == path) }
+        } else {
+            if (path != null) check(File(path).isDirectory) { "任务目录不可用: $path" }
+            null
+        }
+        val selected = _remoteSpecJson.value
+        val directory = path?.takeIf { remote == null }?.let(::File)
+        val canonical = directory?.canonicalPath
+        return TaskWorkspace(id, path, remote) {
+            path == _hostPath.value && selected == _remoteSpecJson.value &&
+                (remote != null) == (_workspaceKind.value == WorkspaceKind.REMOTE) &&
+                (directory == null || directory.isDirectory && directory.canonicalPath == canonical)
+        }
+    }
+
+    val hostPath: StateFlow<String?> get() = bound()?.let { it.pathFlow } ?: selectedPath
+    val workspaceKind: StateFlow<WorkspaceKind> get() = bound()?.kindFlow ?: selectedKind
     val remoteSpecJson: StateFlow<String?> = _remoteSpecJson.asStateFlow()
     val recentPaths: StateFlow<List<String>> = _recentPaths.asStateFlow()
 
@@ -46,9 +74,9 @@ class ProjectManager(context: Context) {
         val recent: MutableStateFlow<List<String>>,
     )
 
-    val hasProject: Boolean get() = _hostPath.value != null
+    val hasProject: Boolean get() = hostPath.value != null
 
-    val isRemote: Boolean get() = _workspaceKind.value == WorkspaceKind.REMOTE
+    val isRemote: Boolean get() = workspaceKind.value == WorkspaceKind.REMOTE
 
     val projectName: String
         get() = when {
@@ -72,7 +100,7 @@ class ProjectManager(context: Context) {
 
     fun selectRemoteProject(spec: RemoteWorkspaceSpec) {
         val uri = spec.workspaceUri
-        val encoded = json.encodeToString(RemoteWorkspaceSpec.serializer(), spec)
+        val encoded = json.encodeToString(RemoteWorkspaceSpec.serializer(), credentials.protect(spec))
         prefs.edit()
             .putString(KEY_HOST_PATH, uri)
             .putString(KEY_KIND, WorkspaceKind.REMOTE.name)
@@ -85,11 +113,20 @@ class ProjectManager(context: Context) {
     }
 
     fun currentRemoteSpec(): RemoteWorkspaceSpec? {
+        bound()?.let { return it.remote }
         if (!isRemote) return null
+        return selectedRemote()
+    }
+
+    private fun selectedRemote(): RemoteWorkspaceSpec? {
         val raw = _remoteSpecJson.value ?: return null
         return runCatching {
-            json.decodeFromString(RemoteWorkspaceSpec.serializer(), raw)
+            credentials.restore(json.decodeFromString(RemoteWorkspaceSpec.serializer(), raw))
         }.getOrNull()
+    }
+
+    internal fun selectedProfileId() = _remoteSpecJson.value?.let {
+        json.decodeFromString(RemoteWorkspaceSpec.serializer(), it).id
     }
 
     fun clearProject() {

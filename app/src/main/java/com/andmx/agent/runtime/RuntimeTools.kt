@@ -27,7 +27,7 @@ import com.andmx.agent.ApplyPatchTool
 import com.andmx.agent.GitTool
 import com.andmx.exec.policy.NetworkPolicy
 import com.andmx.agent.permission.CollaborationMode
-import com.andmx.ui2.chat.ExecMode
+import com.andmx.agent.permission.ExecMode
 import com.andmx.workspace.WorkspaceAccess
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

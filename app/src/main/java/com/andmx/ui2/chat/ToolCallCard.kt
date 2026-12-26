@@ -222,6 +222,13 @@ fun ToolCallCard(
             enter = motion.riseIn(),
             exit = motion.riseOut(),
         ) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val fullOutput by androidx.compose.runtime.produceState<String?>(null, toolCall.deferredOutputId) {
+                toolCall.deferredOutputId?.let { id ->
+                    value = com.andmx.data.AndmxDatabase.get(context).dao().toolOutput(id)
+                }
+            }
+            val toolCall = fullOutput?.let { toolCall.copy(output = it) } ?: toolCall
             Column(
                 Modifier.processRail(),
             ) {

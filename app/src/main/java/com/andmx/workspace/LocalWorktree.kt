@@ -23,7 +23,7 @@ data class LocalWorktree(val project: String, val path: String) {
 
         fun current(): LocalWorktree? = active.get()
 
-        fun inherit(): CoroutineContext = current()?.context() ?: EmptyCoroutineContext
+        fun inherit(): CoroutineContext = TaskWorkspace.inherit() + (current()?.context() ?: EmptyCoroutineContext)
 
         fun restore(project: String, path: String): LocalWorktree? =
             if (project.startsWith("/") && path.matches(Regex("$ROOT/[a-f0-9-]{36}"))) LocalWorktree(project, path)

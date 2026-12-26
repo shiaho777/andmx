@@ -6,6 +6,7 @@
 .DS_Store
 /build/
 /app/build/
+/core/*/build/
 /captures/
 .externalNativeBuild/
 .cxx/
@@ -21,3 +22,4 @@
 
 # 本地依赖（含 workspace 共享的 node_modules 符号链接）
 node_modules
+__pycache__/

@@ -7,6 +7,8 @@
         <exclude domain="database" path="andmx.db-journal" />
         <exclude domain="file" path="datastore/andmx_settings.preferences_pb" />
         <exclude domain="sharedpref" path="andmx_provider_seed.xml" />
+        <exclude domain="sharedpref" path="andmx_remote_workspace.xml" />
+        <exclude domain="sharedpref" path="andmx_project.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="andmx.db" />
@@ -15,5 +17,7 @@
         <exclude domain="database" path="andmx.db-journal" />
         <exclude domain="file" path="datastore/andmx_settings.preferences_pb" />
         <exclude domain="sharedpref" path="andmx_provider_seed.xml" />
+        <exclude domain="sharedpref" path="andmx_remote_workspace.xml" />
+        <exclude domain="sharedpref" path="andmx_project.xml" />
     </device-transfer>
 </data-extraction-rules>

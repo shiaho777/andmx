@@ -3,7 +3,15 @@ package com.andmx.collaboration
 import android.content.Context
 import android.util.AtomicFile
 import com.andmx.data.ConversationRepository
-import com.andmx.ui2.chat.ChatController
+import com.andmx.agent.TaskRunner
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Inject
+import javax.inject.Provider
+import javax.inject.Singleton
 import com.andmx.workspace.LocalWorktree
 import com.andmx.workspace.ProjectManager
 import kotlinx.coroutines.*
@@ -13,13 +21,23 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import java.io.File
 
-internal class AgentBoard private constructor(private val context: Context) {
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface BoardEntryPoint {
+    fun board(): AgentBoard
+}
+
+@Singleton
+internal class AgentBoard @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val repo: ConversationRepository,
+    private val runner: Provider<TaskRunner>,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store = AtomicFile(File(context.noBackupFilesDir, "collaboration.json"))
     private val gate = Mutex()
     private val link = AgentLink(context)
-    private val repo = ConversationRepository(context)
-    private val controller by lazy { ChatController.get(context) }
+    private val controller get() = runner.get()
     val tasks = MutableStateFlow<List<Assignment>>(emptyList())
     val busy = MutableStateFlow(emptySet<String>())
     val warnings = MutableStateFlow(emptyMap<String, String>())
@@ -120,7 +138,7 @@ internal class AgentBoard private constructor(private val context: Context) {
         val next = item.copy(conversation = id, snapshot = AgentSnapshot(phase = "running", path = worktree.ifBlank { project }))
         patch(item.id) { next }
         checkLocal(item)
-        val job = controller.launchTurn(id, next.prompt)
+        val job = controller.launchTask(id, next.prompt)
         scope.launch {
             job.join()
             refresh(next.id)
@@ -197,7 +215,7 @@ internal class AgentBoard private constructor(private val context: Context) {
     suspend fun probe(target: AgentTarget) = link.probe(target)
 
     companion object {
-        private var instance: AgentBoard? = null
-        @Synchronized fun get(context: Context) = instance ?: AgentBoard(context.applicationContext).also { instance = it }
+        fun get(context: Context): AgentBoard =
+            EntryPointAccessors.fromApplication(context.applicationContext, BoardEntryPoint::class.java).board()
     }
 }

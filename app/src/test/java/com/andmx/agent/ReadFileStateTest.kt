@@ -8,6 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadFileStateTest {
+    @Test fun partialReadDetectsChangesOutsideWindowAndCacheIsBounded() {
+        val state = ReadFileState()
+        state.record("file", "beta", offset = 1, limit = 1, snapshot = "alpha\nbeta")
+        assertTrue(!state.matches("file", "other\nbeta"))
+        repeat(140) { state.record("file-$it", "x") }
+        assertEquals(128, state.entries().size)
+        repeat(10) { state.record("large-$it", "y".repeat(256 * 1024)) }
+        assertTrue(state.entries().sumOf { it.content.length } <= 2 * 1024 * 1024)
+        state.clear()
+        state.record("new", "ok")
+        assertEquals("new", state.entries().single().path)
+    }
+
 
     private fun readCall(id: String, path: String) = ApiMessage(
         role = "assistant",

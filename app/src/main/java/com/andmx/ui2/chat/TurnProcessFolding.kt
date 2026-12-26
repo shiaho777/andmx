@@ -126,19 +126,21 @@ object TurnProcessFolding {
         if (messages.isEmpty() || toolSortKeys.isEmpty()) {
             return messages.map { if (it.role == "assistant") it.copy(isProcess = false) else it }
         }
-        val tools = toolSortKeys.sorted()
-        return messages.mapIndexed { index, message ->
-            if (message.role != "assistant") message
-            else {
-                val nextUserKey = messages.subList(index + 1, messages.size)
-                    .firstOrNull { it.role == "user" }
-                    ?.sortKey
-                val hasToolInTurn = tools.any { key ->
-                    key > message.sortKey && (nextUserKey == null || key < nextUserKey)
+        val tools = java.util.TreeSet(toolSortKeys)
+        var nextUser: Long? = null
+        val result = messages.toMutableList()
+        for (i in messages.indices.reversed()) {
+            val message = messages[i]
+            when (message.role) {
+                "user" -> nextUser = message.sortKey
+                "assistant" -> {
+                    val key = tools.higher(message.sortKey)
+                    val process = key != null && (nextUser == null || key < nextUser)
+                    if (process != message.isProcess) result[i] = message.copy(isProcess = process)
                 }
-                message.copy(isProcess = hasToolInTurn)
             }
         }
+        return result
     }
 
     /**

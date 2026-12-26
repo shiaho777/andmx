@@ -67,10 +67,11 @@ class AgentRunService : Service() {
             holders.incrementAndGet()
             val app = context.applicationContext
             val intent = Intent(app, AgentRunService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                app.startForegroundService(intent)
-            } else {
-                app.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(intent)
+                else app.startService(intent)
+            } catch (error: IllegalStateException) {
+                android.util.Log.w("AgentRunService", "Foreground service unavailable", error)
             }
         }
 
@@ -79,7 +80,11 @@ class AgentRunService : Service() {
             if (holders.get() < 0) holders.set(0)
             if (left == 0) {
                 val app = context.applicationContext
-                app.startService(Intent(app, AgentRunService::class.java).setAction(ACTION_STOP))
+                try {
+                    app.startService(Intent(app, AgentRunService::class.java).setAction(ACTION_STOP))
+                } catch (_: IllegalStateException) {
+                    app.stopService(Intent(app, AgentRunService::class.java))
+                }
             }
         }
     }

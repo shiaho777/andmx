@@ -58,7 +58,7 @@ fun GitActionDialog(
         cb(tr("当前会话不支持读取文件差异"))
     },
     onPickBranch: () -> Unit = {},
-    onLoadCommitGraph: (onDone: (List<com.andmx.ui2.files.CommitNode>) -> Unit) -> Unit = { cb -> cb(emptyList()) },
+    onLoadCommitGraph: (onDone: (List<com.andmx.workspace.CommitNode>) -> Unit) -> Unit = { cb -> cb(emptyList()) },
     onLoadCommitLog: (onDone: (List<String>) -> Unit) -> Unit = { cb -> cb(emptyList()) },
     onResolveConflicts: () -> Unit = {},
     onCheckConflicts: ((Boolean) -> Unit) -> Unit = { cb -> cb(false) },
@@ -77,7 +77,7 @@ fun GitActionDialog(
     var diffTarget by remember { mutableStateOf<String?>(null) }
     var diffText by remember { mutableStateOf("") }
     var diffLoading by remember { mutableStateOf(false) }
-    var graphNodes by remember { mutableStateOf<List<com.andmx.ui2.files.CommitNode>>(emptyList()) }
+    var graphNodes by remember { mutableStateOf<List<com.andmx.workspace.CommitNode>>(emptyList()) }
     var graphLoading by remember { mutableStateOf(false) }
     var graphFallback by remember { mutableStateOf<List<String>>(emptyList()) }
     var hasConflicts by remember { mutableStateOf(false) }

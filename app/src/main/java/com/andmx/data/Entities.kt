@@ -309,7 +309,6 @@ data class WorkflowActorMessageEntity(
  */
 @Entity(
     tableName = "workspace_changes",
-    primaryKeys = ["conversationId", "path"],
     foreignKeys = [
         ForeignKey(
             entity = ConversationEntity::class,
@@ -321,12 +320,25 @@ data class WorkflowActorMessageEntity(
     indices = [Index("conversationId")],
 )
 data class WorkspaceChangeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val conversationId: Long,
     val path: String,
-    val oldContent: String,
-    val newContent: String,
-    val existedBefore: Boolean,
+    val oldContent: String?,
+    val newContent: String?,
     val timestamp: Long,
+    val promptId: Long,
+    val peer: String?,
+    val pending: Boolean,
+)
+
+@Entity(tableName = "automation_runs", indices = [Index("automationId")])
+data class AutomationRunEntity(
+    @PrimaryKey val id: String,
+    val automationId: String,
+    val conversationId: Long,
+    val scheduledAt: Long,
+    val state: String,
+    val finishedAt: Long? = null,
 )
 
 @Entity(

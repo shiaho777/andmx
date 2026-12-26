@@ -66,14 +66,22 @@ fun FileRewindDialog(
     val targets = confirmation
     if (targets != null) {
         val single = targets.singleOrNull()
+        val linked = remember(single, changes) {
+            val paths = targets.mapTo(mutableSetOf()) { it.path }
+            do {
+                val size = paths.size
+                changes.filter { it.path in paths }.forEach { paths.addAll(it.peers) }
+            } while (paths.size > size)
+            paths
+        }
         val stillCurrent = if (single != null) single in changes else targets == changes
         AlertDialog(
             onDismissRequest = { confirmation = null },
             title = { Text(if (single == null) tr("全部还原") else tr("还原此文件")) },
             text = {
                 Column {
-                    if (single != null) Text(single.path, style = MaterialTheme.typography.bodySmall)
-                    Text(tr("将把 ${targets.size} 个文件的改动还原为 agent 修改前的内容") +
+                    if (single != null) Text(linked.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+                    Text(tr("将把 ${linked.size} 个文件的改动还原为 agent 修改前的内容") +
                         tr("（外部改动过的文件会跳过）。此操作不可撤销。"))
                 }
             },
@@ -156,7 +164,7 @@ fun FileRewindDialog(
                                 Column(Modifier.weight(1f)) {
                                     Text(change.path.substringAfterLast('/'), style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        "${if (change.isNew) tr("新建") else tr("修改")} · ${change.path.substringBeforeLast('/', "")}",
+                                        "${changeLabel(change)} · ${change.path.substringBeforeLast('/', "")}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -201,7 +209,7 @@ fun FileRewindDialog(
                         TextButton(enabled = canRevert, onClick = { confirmation = listOf(selected) }) {
                             Text(tr("还原此文件"))
                         }
-                        if (onOpenFile != null) {
+                        if (onOpenFile != null && !selected.deleted) {
                             TextButton(onClick = { onOpenFile(selected.path) }) { Text(tr("打开文件")) }
                         }
                     }
@@ -245,4 +253,13 @@ private fun RecordedChangeDiff(change: FileChange, modifier: Modifier) {
             items(hunk.lines) { DiffPreviewLine(it, showLineNumbers = true, wrapLongLines = true) }
         }
     }
+}
+
+
+private fun changeLabel(change: FileChange): String = when {
+    change.pending -> tr("待核对")
+    change.peers.isNotEmpty() -> tr("移动")
+    change.deleted -> tr("已删除")
+    change.isNew -> tr("新建")
+    else -> tr("修改")
 }

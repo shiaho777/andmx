@@ -11,12 +11,20 @@ val appAbi = providers.gradleProperty("testAbi").getOrElse("arm64-v8a")
 require(appAbi in setOf("arm64-v8a", "x86_64"))
 val runtimeSource = rootProject.layout.projectDirectory.dir("linux-runtime")
 val githubRelease = providers.gradleProperty("andmxGithubRelease").orNull == "true"
-val appVersionCode = providers.gradleProperty("andmxVersionCode").orNull?.toInt() ?: 4
-val appVersionName = providers.gradleProperty("andmxVersionName").getOrElse("1.0.0")
-val releaseVersion = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-preview\.[0-9]+)?""")
+val versionsFile = rootProject.layout.projectDirectory.file("release/versions.properties")
+val versionEntry = providers.fileContents(versionsFile).asText.get().trim().lineSequence().last()
+val appVersionName = versionEntry.substringBefore('=')
+val appVersionCode = versionEntry.substringAfter('=').toInt()
+val requestedName = providers.gradleProperty("andmxVersionName").orNull
+val requestedCode = providers.gradleProperty("andmxVersionCode").orNull
+require(appVersionCode > 1 && Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-preview\.[0-9]+)?""").matches(appVersionName))
+require(requestedName == null && requestedCode == null ||
+    requestedName == appVersionName && requestedCode == appVersionCode.toString()) {
+    "Version arguments must match release/versions.properties ($appVersionName, $appVersionCode)"
+}
+require(!githubRelease || appAbi == "arm64-v8a") { "GitHub releases require arm64-v8a" }
 
-require(appVersionCode > 0)
-require(!githubRelease || appVersionCode > 1 && releaseVersion.matches(appVersionName))
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 android {
     namespace = "com.andmx"
@@ -50,6 +58,7 @@ android {
         }
     }
 
+    sourceSets.named("test") { resources.srcDir("schemas") }
     sourceSets.named("main") {
         java.srcDir(runtimeSource.dir("src"))
     }
@@ -127,6 +136,11 @@ if (appAbi == "arm64-v8a") {
 }
 
 dependencies {
+    implementation(project(":core:model"))
+    implementation(project(":core:llm"))
+    implementation(project(":core:diff"))
+    implementation(project(":core:agent"))
+
     implementation("org.tomlj:tomlj:1.1.1")
     implementation("com.github.mwiede:jsch:2.28.9")
     implementation("org.bouncycastle:bcprov-jdk18on:1.86")
@@ -175,3 +189,22 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.test.manifest)
 }
+
+val checkRuntimeDependencies by tasks.registering {
+    val sources = fileTree("src/main/java/com/andmx") {
+        include("agent/**/*.kt", "data/**/*.kt", "exec/**/*.kt", "llm/**/*.kt", "workspace/**/*.kt", "mcp/**/*.kt",
+            "automation/**/*.kt", "collaboration/AgentBoard.kt", "AndmxApp.kt")
+    }
+    inputs.files(sources)
+    doLast {
+        val uiReference = Regex("""\bcom\.andmx\.ui2?\.""")
+        val violations = sources.files.flatMap { file ->
+            file.readLines().mapIndexedNotNull { index, line ->
+                if (uiReference.containsMatchIn(line.substringBefore("//"))) "${file.name}:${index + 1}" else null
+            }
+        }
+        check(violations.isEmpty()) { "Runtime depends on UI at ${violations.sorted().joinToString()}" }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(checkRuntimeDependencies) }

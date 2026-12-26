@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Connect to remote agents over SSH and follow collaborating agents from the board.
+- Recover interrupted tasks and review workspace changes before applying or reverting edits.
+- Keep the existing Alpine disk when boot files change and download smaller updates when available.
+
 ## 1.0.0
 
 AndMX for ARM64 Android.

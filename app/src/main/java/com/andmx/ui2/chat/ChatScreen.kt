@@ -253,6 +253,7 @@ fun ChatScreen(
     val conversationTitle by viewModel.conversationTitle.collectAsState()
     val gitInfo by viewModel.gitInfo.collectAsState()
     val hostPath by viewModel.hostPath.collectAsState()
+    val olderBefore by viewModel.olderBefore.collectAsState()
     val restoringConversation by viewModel.restoringConversation.collectAsState()
     val branch = gitInfo?.branch.orEmpty()
 
@@ -285,22 +286,37 @@ fun ChatScreen(
         if (!findOpen) emptyList()
         else timeline.asReversed().mapNotNull { (it as? TimelineItem.Message)?.message?.takeUnless { m -> m.role == "compact" } }
     }
-    val findHits = remember(findTargets, findQuery) { ChatFind.find(findTargets, findQuery) }
+    var earlierHits by remember(currentConversationId, findQuery, findOpen, olderBefore) {
+        mutableStateOf<List<Pair<Long, IntRange>>>(emptyList())
+    }
+    LaunchedEffect(currentConversationId, findOpen, findQuery, olderBefore, restoringConversation) {
+        val cursor = olderBefore ?: return@LaunchedEffect
+        if (findOpen && !restoringConversation && findQuery.isNotBlank()) {
+            kotlinx.coroutines.delay(180)
+            earlierHits = viewModel.olderMatches(currentConversationId, cursor, findQuery)
+        }
+    }
+    val findIds = remember(findTargets, earlierHits) { findTargets.map { it.id } + earlierHits.map { it.first } }
+    val findHits = remember(findTargets, findQuery, earlierHits) {
+        ChatFind.find(findTargets, findQuery) + earlierHits.mapIndexed { index, (_, range) ->
+            FindHit(findTargets.size + index, range.first, range.last + 1)
+        }
+    }
     val findMessageIndexById = remember(findTargets) {
         findTargets.mapIndexed { index, message -> message.id to index }.toMap()
     }
     val activeFindIndex = findSelection?.let { (messageId, offset) ->
-        findHits.indexOfFirst { it.start == offset && findTargets[it.messageIndex].id == messageId }
+        findHits.indexOfFirst { it.start == offset && findIds[it.messageIndex] == messageId }
     }?.coerceAtLeast(0) ?: 0
-    val findMessageId = findHits.getOrNull(activeFindIndex)?.let { findTargets[it.messageIndex].id }
+    val findMessageId = findHits.getOrNull(activeFindIndex)?.let { findIds[it.messageIndex] }
     fun selectFindHit(index: Int) {
         val hit = findHits.getOrNull(index) ?: return
-        findSelection = findTargets[hit.messageIndex].id to hit.start
+        findSelection = findIds[hit.messageIndex] to hit.start
     }
     LaunchedEffect(findQuery, findMessageId) {
         if (findSelection == null) selectFindHit(activeFindIndex)
     }
-    LaunchedEffect(pendingFind, currentConversationId, restoringConversation, findTargets, findQuery) {
+    LaunchedEffect(pendingFind, currentConversationId, restoringConversation, findTargets, findQuery, olderBefore) {
         val request = pendingFind ?: return@LaunchedEffect
         if (request.conversationId != currentConversationId || restoringConversation) return@LaunchedEffect
         if (!findOpen || focusFindField || findQuery != request.query) {
@@ -309,7 +325,11 @@ fun ChatScreen(
             findOpen = true
             return@LaunchedEffect
         }
-        val match = findHits.indexOfFirst { findTargets[it.messageIndex].id == request.messageId }
+        if (request.messageId < (olderBefore ?: Long.MIN_VALUE)) {
+            viewModel.loadEarlier(request.messageId)
+            return@LaunchedEffect
+        }
+        val match = findHits.indexOfFirst { findIds[it.messageIndex] == request.messageId }
         if (findTargets.isNotEmpty()) {
             selectFindHit(match.coerceAtLeast(0))
             findTick++
@@ -1245,9 +1265,13 @@ fun ChatScreen(
                     currentConversationId, timelineReversed, restoringConversation, scrollMemory,
                 )
                 val listState = viewport.list
-                LaunchedEffect(pendingHistoryJump, viewport.restored) {
+                LaunchedEffect(pendingHistoryJump, viewport.restored, olderBefore) {
                     val id = pendingHistoryJump ?: return@LaunchedEffect
                     if (!viewport.restored) return@LaunchedEffect
+                    if (id < (olderBefore ?: Long.MIN_VALUE)) {
+                        viewModel.loadEarlier(id)
+                        return@LaunchedEffect
+                    }
                     val index = timelineReversed.indexOfFirst {
                         it is TimelineItem.Message && it.message.role == "user" && it.message.id == id
                     }
@@ -1271,8 +1295,12 @@ fun ChatScreen(
                 LaunchedEffect(findOpen, focusFindField) {
                     if (findOpen && focusFindField) findFocusRequester.requestFocus()
                 }
-                LaunchedEffect(findMessageId, findTick, findQuery, viewport.restored) {
+                LaunchedEffect(findMessageId, findTick, findQuery, viewport.restored, olderBefore) {
                     if (findMessageId == null || !viewport.restored) return@LaunchedEffect
+                    if (findMessageId < (olderBefore ?: Long.MIN_VALUE)) {
+                        viewModel.loadEarlier(findMessageId)
+                        return@LaunchedEffect
+                    }
                     val index = timelineReversed.indexOfFirst { it.stableId == "m-$findMessageId" }
                     if (index >= 0) {
                         viewport.following = false
@@ -1512,6 +1540,10 @@ fun ChatScreen(
                                 is TimelineItem.GoalVerify -> GoalVerifyRow(item = item.item)
                             }
                         }
+                    }
+                    if (olderBefore != null) item(key = "load-older") {
+                        LaunchedEffect(olderBefore) { viewModel.loadEarlier() }
+                        TextButton(onClick = { viewModel.loadEarlier() }) { Text(tr("显示更多")) }
                     }
                 }
                 val timelineScope = rememberCoroutineScope()

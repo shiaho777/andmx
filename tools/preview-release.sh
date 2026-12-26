@@ -11,20 +11,12 @@ version_code=$2
 keystore=$3
 output=$4
 expected_cert=${5:-}
-if [[ ! "$version_code" =~ ^[1-9][0-9]*$ || "$version_code" -lt 2 ]]; then
-    echo "Expected a version code greater than 1." >&2
-    exit 2
-fi
-if [[ ! "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]; then
-    echo "Expected a stable or preview version name." >&2
-    exit 2
-fi
-
 gradle_version_args=(
     -PandmxGithubRelease=true "-PandmxVersionName=$version_name" "-PandmxVersionCode=$version_code"
 )
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+python3 "$root/tools/verify_release.py" --version "$version_name" "$version_code"
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 if [[ -z "$sdk" ]]; then
     sdk=$(sed -n 's/^sdk\.dir=//p' "$root/local.properties" 2>/dev/null || true)
@@ -61,16 +53,13 @@ fi
 unsigned="$root/app/build/outputs/apk/release/app-release-unsigned.apk"
 "$build_tools/zipalign" -P 16 -f 4 "$unsigned" "$work/aligned.apk"
 "$build_tools/apksigner" sign --ks "$keystore" --out "$work/$apk_name" "$work/aligned.apk"
-"$build_tools/zipalign" -c -P 16 4 "$work/$apk_name"
 "$build_tools/apksigner" verify --print-certs "$work/$apk_name" > "$work/apk-certificates.txt"
-"$build_tools/aapt" dump badging "$work/$apk_name" > "$work/apk-metadata.txt"
 
 python3 - "$root" "$work" "$apk_name" "$version_name" "$version_code" "$expected_cert" "$revision" "$dirty" <<'PY'
 import hashlib
 import json
 from pathlib import Path
 import re
-import struct
 import sys
 from zipfile import ZipFile
 
@@ -78,30 +67,11 @@ root, directory, apk_name, version, code, expected, revision, dirty = sys.argv[1
 root = Path(root)
 folder = Path(directory)
 apk = folder / apk_name
-metadata = (folder / "apk-metadata.txt").read_text()
-assert re.search(r"^package: name='com\.andmx' versionCode='" + code + r"' versionName='" + re.escape(version) + "'", metadata, re.M)
-assert "targetSdkVersion:'34'" in metadata and "native-code: 'arm64-v8a'" in metadata
-assert "application-debuggable" not in metadata
 certificate, = re.findall(r"certificate SHA-256 digest: ([a-fA-F0-9]{64})", (folder / "apk-certificates.txt").read_text())
 certificate = certificate.lower()
 if expected and certificate != expected.replace(":", "").lower():
     raise SystemExit("APK signer does not match the expected release fingerprint.")
 
-with ZipFile(apk) as archive:
-    libraries = [name for name in archive.namelist() if name.startswith("lib/") and name.endswith(".so")]
-    assert "lib/arm64-v8a/liblinux_runtime.so" in libraries
-    assert "lib/arm64-v8a/libqemu-system-aarch64.so" in libraries
-    assert "assets/linux-runtime/initramfs" in archive.namelist()
-    for name in libraries:
-        elf = archive.read(name)
-        assert name.startswith("lib/arm64-v8a/") and elf.startswith(b"\x7fELF\x02\x01"), name
-        offset = struct.unpack_from("<Q", elf, 32)[0]
-        entry_size, count = struct.unpack_from("<HH", elf, 54)
-        for index in range(count):
-            segment = offset + index * entry_size
-            fields = struct.unpack_from("<IIQQQQQQ", elf, segment)
-            if fields[0] == 1:
-                assert fields[-1] >= 16384, name
 with apk.open("rb") as source:
     digest = hashlib.sha256()
     for chunk in iter(lambda: source.read(1024 * 1024), b""):
@@ -134,8 +104,9 @@ if [[ -n "${ANDMX_BASE_APK:-}" ]]; then
     cmp "$work/base-signers" "$work/target-signers"
     delta="andmx.$version_name.amx"
     python3 "$root/tools/apk_delta.py" "$ANDMX_BASE_APK" "$work/$apk_name" "$work/$delta" --manifest "$work/release-manifest.json"
-    if [[ -f "$work/$delta" ]]; then mv "$work/$delta" "$output/$delta"; fi
 fi
+python3 "$root/tools/verify_release.py" --apk "$work/$apk_name" --build-tools "$build_tools" --signed --certificate "$expected_cert"
+if [[ -n "${delta:-}" && -f "$work/$delta" ]]; then mv "$work/$delta" "$output/$delta"; fi
 
 cp "$root/CHANGELOG.md" "$work/CHANGELOG.md"
 cp "$root/THIRD_PARTY.md" "$work/THIRD_PARTY.md"

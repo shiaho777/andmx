@@ -62,7 +62,7 @@ class SessionControlTest {
         control.dynamicActorCounts["session:run:site@1"] = 7
         control.automationIdsByConversation[1L] = "auto-a"
         control.automationIdsByConversation[2L] = "auto-b"
-        control.runningConversations.add(1L)
+        control.beginTurn(1L)
         control.titleSidecarAttempted.add(2L)
         control.approvalRulesByConversation
             .computeIfAbsent(1L) { java.util.concurrent.ConcurrentHashMap() }["shell:ls"] =
@@ -99,7 +99,7 @@ class SessionControlTest {
                 repeat(perThread) { i ->
                     val key = (t * perThread + i).toLong()
                     control.sessionTraces[key] = "trace-$key"
-                    control.runningConversations.add(key)
+                    control.beginTurn(key)
                     control.titleSidecarAttempted.add(key)
                 }
                 done.countDown()

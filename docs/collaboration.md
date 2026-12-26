@@ -4,7 +4,7 @@
 
 ## 连接主机
 
-1. 在 SSH 主机中填写地址、端口、用户名、认证信息和绝对目录。请使用专用低权限账号。登录资料沿用应用私有偏好设置，不会写进协作卡片。
+1. 在 SSH 主机中填写地址、端口、用户名、认证信息和绝对目录。请使用专用低权限账号。密码和私钥口令使用 Android Keystore 中的密钥加密，主机列表和当前工作区只保存凭据引用。升级时自动迁移原有登录资料。换设备后需要重新配置。
 2. 向管理员独立核对算法和 SHA256 指纹，确认后再连接。指纹变化会阻止认证，切换项目也会阻止旧任务落到新目录。测试主机无需将其选为当前工作区。
 3. 主机需要兼容 POSIX 的系统、Python 3.8 或更高版本，以及在 SSH 非交互环境的 PATH 中可用且已认证的 ACP v1 适配器。可选择 [Codex ACP](https://github.com/zed-industries/codex-acp)、[Claude Agent ACP](https://github.com/agentclientprotocol/claude-agent-acp)、Gemini CLI 的 ACP 模式、OpenCode 的 ACP 子命令，或输入其他以 -acp 结尾的可执行文件名。仅安装普通 codex 或 claude 命令不够。
 4. 在新建分工中选择主机并检查能力。探测只检查程序、目录和 Git，不启动模型。准备会话时通过 SSH 发送内置 Python 程序，在主机启动适配器。无需常驻端口，手机不会安装适配器、复制模型密钥或代替远端登录。

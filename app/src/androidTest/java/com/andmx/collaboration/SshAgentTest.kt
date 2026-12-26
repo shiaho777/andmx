@@ -37,6 +37,10 @@ class SshAgentTest {
             store.trust(spec, proof)
             val connected = store.connect(spec)
             assertTrue(connected.message, connected.ok)
+            val persisted = ctx.getSharedPreferences("andmx_remote_workspace", Context.MODE_PRIVATE)
+            val profiles = persisted.getString("profiles_json", "").orEmpty()
+            assertFalse(profiles.contains("\"password\":\"fixture\""))
+            assertEquals(spec.password, RemoteWorkspaceStore(ctx).profiles.value.single { it.id == spec.id }.password)
             val manager = ProjectManager(ctx)
             val local = manager.hostPath.value
             val oldRemote = manager.currentRemoteSpec()

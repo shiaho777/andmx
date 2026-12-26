@@ -670,7 +670,7 @@ private class AndroidLaunchAppTool(private val context: Context) : Tool {
 
 private class AndroidTerminateAppTool(private val context: Context) : Tool {
     override val name = "android_terminate_app"
-    override val description = "Force-stop an installed Android app by application ID."
+    override val description = "Force-stop an installed Android app by application ID using the adb backend."
     override val risk = ToolRisk.EXECUTE
     override val parameters = buildJsonObject {
         put("type", "object")

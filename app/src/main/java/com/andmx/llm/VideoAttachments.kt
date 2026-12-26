@@ -3,7 +3,6 @@ package com.andmx.llm
 import android.content.Context
 import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.llm.provider.ProviderKind
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FilterOutputStream
@@ -12,9 +11,6 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Base64
 import java.util.UUID
-
-@Serializable
-data class VideoAttachment(val id: String, val name: String, val mime: String, val bytes: Long)
 
 object VideoAttachments {
     const val MAX_FILE_BYTES = 20L * 1024 * 1024

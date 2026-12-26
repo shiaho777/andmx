@@ -1,11 +1,13 @@
 package com.andmx.data
 
 import com.andmx.agent.CronSchedule
+import androidx.room.withTransaction
 import java.util.UUID
 
 /** cron 定时任务的持久化与调度推进。 */
 class CronStore(context: android.content.Context) {
-    private val dao = AndmxDatabase.get(context).dao()
+    private val database = AndmxDatabase.get(context)
+    private val dao = database.dao()
 
     suspend fun create(
         conversationId: Long,
@@ -87,8 +89,9 @@ class CronStore(context: android.content.Context) {
         interval: Int?,
         enabled: Boolean?,
         now: Long = System.currentTimeMillis(),
-    ): Pair<CronAutomationEntity?, String?> {
-        val cur = dao.automation(id) ?: return null to "Automation $id was not found in the current workspace."
+    ): Pair<CronAutomationEntity?, String?> = database.withTransaction {
+        val cur = dao.automation(id) ?: return@withTransaction null to "Automation $id was not found in the current workspace."
+        if (cur.lifecycleStatus == "running") return@withTransaction null to "定时任务正在执行"
         val effRecurring = recurring ?: cur.recurring
         val effMaxRuns = when {
             effRecurring -> 0
@@ -113,13 +116,15 @@ class CronStore(context: android.content.Context) {
                 interval = interval ?: cur.interval.takeIf { it > 0 },
                 now = now,
             )
-            if (err != null || spec == null) return null to (err ?: "invalid schedule")
+            if (err != null || spec == null) return@withTransaction null to (err ?: "invalid schedule")
             cronExpr = spec.cronExpr
             ruleUnit = spec.intervalUnit
             ruleInterval = spec.interval
             anchor = spec.anchorAt
         }
-        val next = if (scheduleChanged || enabled == true) {
+        val next = if (enabled == true && !scheduleChanged && cronExpr.isBlank() && ruleUnit.isBlank()) {
+            maxOf(now, cur.nextRunAt)
+        } else if (scheduleChanged || enabled == true) {
             if (ruleUnit.isNotBlank() && ruleInterval > 0) {
                 runCatching { CronSchedule.IntervalUnit.valueOf(ruleUnit) }.getOrNull()?.let { u ->
                     val f = cronExpr.trim().split(Regex("\\s+"))
@@ -155,23 +160,64 @@ class CronStore(context: android.content.Context) {
             } else if (next == null) "completed" else "active",
         )
         dao.upsertAutomation(updated)
-        return updated to null
+        updated to null
     }
 
-    suspend fun delete(id: String): Boolean = dao.deleteAutomation(id) > 0
+    suspend fun delete(id: String): Boolean = database.withTransaction {
+        if (dao.automation(id)?.lifecycleStatus == "running") return@withTransaction false
+        dao.deleteRuns(id)
+        dao.deleteAutomation(id) > 0
+    }
 
-    suspend fun pause(id: String): Boolean {
-        val cur = dao.automation(id) ?: return false
-        if (!cur.enabled) return false
+    suspend fun pause(id: String): Boolean = database.withTransaction {
+        val cur = dao.automation(id) ?: return@withTransaction false
+        if (!cur.enabled) return@withTransaction false
         dao.upsertAutomation(cur.copy(enabled = false))
-        return true
+        true
     }
 
     suspend fun due(now: Long): List<CronAutomationEntity> = dao.dueAutomations(now)
 
-    /** 触发一次后推进 runCount/nextRunAt；到限自动 completed。 */
-    suspend fun markRan(id: String, now: Long = System.currentTimeMillis()) {
-        val cur = dao.automation(id) ?: return
+    suspend fun claim(auto: CronAutomationEntity, now: Long = System.currentTimeMillis()): AutomationRunEntity? =
+        database.withTransaction {
+            if (auto.nextRunAt > now || dao.automation(auto.id) != auto) return@withTransaction null
+            val task = dao.getConversation(auto.conversationId)
+            if (task == null || task.archived || task.taskStatus == "interrupted") {
+                dao.upsertAutomation(auto.copy(enabled = false, lifecycleStatus = "interrupted"))
+                return@withTransaction null
+            }
+            if (task.taskStatus == "running" || dao.claimAutomation(auto.id, auto.nextRunAt) != 1) return@withTransaction null
+            val run = AutomationRunEntity(UUID.randomUUID().toString(), auto.id, auto.conversationId, auto.nextRunAt, "claimed")
+            dao.insertRun(run)
+            run
+        }
+
+    suspend fun started(run: AutomationRunEntity) = database.withTransaction {
+        check(dao.runById(run.id)?.state == "claimed")
+        check(dao.changeRun(run.id, "running") == 1)
+    }
+
+    suspend fun finish(run: AutomationRunEntity, outcome: com.andmx.agent.turn.TurnOutcome) =
+        finish(run, outcome.automationStatus)
+
+    internal suspend fun finish(run: AutomationRunEntity, outcome: String, now: Long = System.currentTimeMillis()) = database.withTransaction {
+        require(outcome in setOf("succeeded", "failed", "cancelled", "interrupted"))
+        val current = dao.runById(run.id) ?: return@withTransaction
+        if (current.state !in setOf("claimed", "running")) return@withTransaction
+        val cur = dao.automation(current.automationId) ?: return@withTransaction
+        check(cur.lifecycleStatus == "running")
+        val task = dao.getConversation(current.conversationId)
+        val result = when {
+            task?.taskStatus == "interrupted" -> "interrupted"
+            outcome != "succeeded" -> outcome
+            current.state != "running" || task?.taskStatus != "completed" -> "failed"
+            else -> "succeeded"
+        }
+        check(dao.changeRun(current.id, result, now) == 1)
+        if (result != "succeeded") {
+            dao.upsertAutomation(cur.copy(enabled = false, lifecycleStatus = result))
+            return@withTransaction
+        }
         val (count, next, status) = CronSchedule.advanceAfterRun(
             cronExpr = cur.cronExpr,
             intervalUnit = cur.intervalUnit,
@@ -187,9 +233,7 @@ class CronStore(context: android.content.Context) {
         )
     }
 
-    /** 会话忙时把触发点后移，避免每 tick 重试。 */
-    suspend fun defer(id: String, delayMs: Long) {
-        val cur = dao.automation(id) ?: return
-        dao.upsertAutomation(cur.copy(nextRunAt = System.currentTimeMillis() + delayMs))
+    suspend fun defer(auto: CronAutomationEntity, delayMs: Long) {
+        dao.deferAutomation(auto.id, auto.nextRunAt, System.currentTimeMillis() + delayMs)
     }
 }

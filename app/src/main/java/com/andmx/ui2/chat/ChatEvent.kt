@@ -98,6 +98,7 @@ data class ToolCall(
     val imageUrls: List<String>? = null,
     val durationMs: Long = 0,
     val awaitingApproval: Boolean = false,
+    val deferredOutputId: Long? = null,
 )
 
 data class ApprovalItem(

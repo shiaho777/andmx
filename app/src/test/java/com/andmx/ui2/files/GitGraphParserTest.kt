@@ -1,5 +1,7 @@
 package com.andmx.ui2.files
 
+import com.andmx.workspace.GitGraphParser
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

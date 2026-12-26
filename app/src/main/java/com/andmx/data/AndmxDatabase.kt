@@ -11,6 +11,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ConversationEntity::class,
         MessageEntity::class,
+        MessageTerms::class,
+        PendingTerms::class,
         ThreadGoalEntity::class,
         ThreadSpawnEdgeEntity::class,
         LogEntity::class,
@@ -21,13 +23,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkflowRunEntity::class,
         WorkflowEventEntity::class,
         WorkspaceChangeEntity::class,
+        AutomationRunEntity::class,
         WorkflowJournalEntity::class,
         WorkflowActorMessageEntity::class,
         DiscoveredToolEntity::class,
         BackgroundTaskEntity::class,
     ],
-    version = 26,
-    exportSchema = false,
+    version = 28,
+    exportSchema = true,
 )
 abstract class AndmxDatabase : RoomDatabase() {
     abstract fun dao(): AndmxDao
@@ -63,10 +66,21 @@ abstract class AndmxDatabase : RoomDatabase() {
                     MIGRATION_23_24,
                     MIGRATION_24_25,
                     MIGRATION_25_26,
+                    MIGRATION_26_27,
+                    MIGRATION_27_28,
                 )
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
-                        db.execSQL("UPDATE conversations SET taskStatus = 'interrupted' WHERE taskStatus = 'running' OR dispatchJson != '' OR pendingTools != ''")
+                        MessageIndex.install(db)
+                        db.beginTransaction()
+                        try {
+                            db.execSQL("UPDATE conversations SET taskStatus = 'interrupted' WHERE taskStatus = 'running' OR dispatchJson != '' OR pendingTools != '' OR id IN (SELECT conversationId FROM workspace_changes WHERE pending = 1)")
+                            db.execSQL("UPDATE cron_automations SET lifecycleStatus = 'interrupted', enabled = 0 WHERE lifecycleStatus = 'running'")
+                            db.execSQL("UPDATE automation_runs SET state = 'interrupted', finishedAt = ? WHERE state IN ('claimed','running')", arrayOf(System.currentTimeMillis()))
+                            db.setTransactionSuccessful()
+                        } finally {
+                            db.endTransaction()
+                        }
                     }
                 })
                 .build()
@@ -78,6 +92,36 @@ abstract class AndmxDatabase : RoomDatabase() {
             synchronized(this) {
                 instance?.close()
                 instance = null
+            }
+        }
+
+        private val MIGRATION_27_28 = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS message_terms USING FTS4(terms TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS pending_terms (id INTEGER NOT NULL PRIMARY KEY)")
+                db.execSQL("INSERT INTO pending_terms SELECT id FROM messages WHERE role IN ('user','assistant')")
+            }
+        }
+
+        internal val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workspace_changes RENAME TO legacy_changes")
+                db.execSQL("""CREATE TABLE workspace_changes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    conversationId INTEGER NOT NULL, path TEXT NOT NULL,
+                    oldContent TEXT, newContent TEXT, timestamp INTEGER NOT NULL,
+                    promptId INTEGER NOT NULL, peer TEXT, pending INTEGER NOT NULL,
+                    FOREIGN KEY(conversationId) REFERENCES conversations(id) ON DELETE CASCADE)""")
+                db.execSQL("""INSERT INTO workspace_changes (conversationId,path,oldContent,newContent,timestamp,promptId,pending)
+                    SELECT conversationId,path,CASE WHEN existedBefore THEN oldContent ELSE NULL END,
+                    newContent,timestamp,0,0 FROM legacy_changes ORDER BY timestamp""")
+                db.execSQL("DROP TABLE legacy_changes")
+                db.execSQL("CREATE INDEX index_workspace_changes_conversationId ON workspace_changes(conversationId)")
+                db.execSQL("""CREATE TABLE automation_runs (
+                    id TEXT NOT NULL PRIMARY KEY, automationId TEXT NOT NULL,
+                    conversationId INTEGER NOT NULL, scheduledAt INTEGER NOT NULL,
+                    state TEXT NOT NULL, finishedAt INTEGER)""")
+                db.execSQL("CREATE INDEX index_automation_runs_automationId ON automation_runs(automationId)")
             }
         }
 

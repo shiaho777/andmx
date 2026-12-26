@@ -1,0 +1,23 @@
+{
+  "AppBundleLocaleChanges": 1,
+  "ApplySharedPref": 2,
+  "ChromeOsAbiSupport": 1,
+  "ClickableViewAccessibility": 2,
+  "ComposableNaming": 1,
+  "CustomX509TrustManager": 1,
+  "DefaultLocale": 4,
+  "DiscouragedApi": 1,
+  "GradleDependency": 72,
+  "ModifierFactoryExtensionFunction": 1,
+  "ModifierParameter": 17,
+  "ObsoleteLintCustomCheck": 3,
+  "ObsoleteSdkInt": 11,
+  "OldTargetApi": 1,
+  "QueryPermissionsNeeded": 1,
+  "SdCardPath": 6,
+  "SetJavaScriptEnabled": 8,
+  "StaticFieldLeak": 5,
+  "TypographyEllipsis": 25,
+  "UsableSpace": 3,
+  "UseTomlInstead": 3
+}

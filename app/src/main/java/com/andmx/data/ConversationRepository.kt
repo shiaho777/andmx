@@ -1,5 +1,7 @@
 package com.andmx.data
 
+import com.andmx.agent.turn.TurnOutcome
+
 import android.content.Context
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
@@ -84,6 +86,8 @@ class ConversationRepository(context: Context) {
         newId
     }
 
+    suspend fun promptBefore(id: Long, before: Long) = dao.promptBefore(id, before)
+
     suspend fun prompt(id: Long, promptId: Long) = requireNotNull(dao.prompt(id, promptId))
 
     fun versions(id: Long) = dao.versions(id)
@@ -105,6 +109,7 @@ class ConversationRepository(context: Context) {
 
     suspend fun acknowledge(id: Long, queue: String?) = database.withTransaction {
         if (dao.acknowledgeInterruption(id) != 1) return@withTransaction false
+        dao.acknowledgeChanges(id)
         if (queue != null) dao.setPendingQueue(id, queue)
         true
     }
@@ -114,7 +119,18 @@ class ConversationRepository(context: Context) {
         dao.setTaskStatus(id, "failed")
     }
 
-    suspend fun settleTurn(id: Long) = dao.settleTurn(id)
+    suspend fun settleTurn(id: Long, outcome: TurnOutcome = TurnOutcome.FAILED): TurnOutcome = database.withTransaction {
+        dao.settleTurn(id, outcome.taskStatus)
+        val task = dao.getConversation(id) ?: return@withTransaction TurnOutcome.FAILED
+        outcome.resolve(task.taskStatus == TurnOutcome.INTERRUPTED.taskStatus)
+    }
+
+    suspend fun completeTool(id: Long, remaining: String, persist: suspend () -> Long): Long =
+        database.withTransaction {
+            val row = persist()
+            dao.setPendingTools(id, remaining)
+            row
+        }
 
     suspend fun setPendingTools(id: Long, names: String) = dao.setPendingTools(id, names)
 
@@ -182,6 +198,14 @@ class ConversationRepository(context: Context) {
     }
 
     private suspend fun titleKeep(id: Long): String = dao.getConversation(id)?.title ?: "对话"
+
+    suspend fun historyPage(id: Long, before: Long, limit: Int) = dao.historyPage(id, before, limit)
+
+    suspend fun toolOutput(id: Long) = dao.toolOutput(id)
+
+    suspend fun findPage(id: Long, before: Long) = dao.findPage(id, before)
+
+    suspend fun latestPlan(id: Long) = dao.latestPlan(id)
 
     suspend fun messageCount(id: Long) = dao.messageCount(id)
 

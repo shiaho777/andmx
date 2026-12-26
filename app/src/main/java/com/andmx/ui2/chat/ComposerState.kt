@@ -5,57 +5,7 @@ import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.llm.provider.ReasoningConfig
 import com.andmx.ui2.settings.tr
 
-enum class ExecMode(
-    val id: String,
-    val collaboration: com.andmx.agent.permission.CollaborationMode,
-    private val labelText: String,
-) {
-    BUILD(
-        id = "build",
-        collaboration = com.andmx.agent.permission.CollaborationMode.BUILD,
-        labelText = "请求批准",
-    ),
-    EDIT(
-        id = "edit",
-        collaboration = com.andmx.agent.permission.CollaborationMode.EDIT,
-        labelText = "编辑",
-    ),
-    PLAN(
-        id = "plan",
-        collaboration = com.andmx.agent.permission.CollaborationMode.PLAN,
-        labelText = "计划模式",
-    ),
-    YOLO(
-        id = "yolo",
-        collaboration = com.andmx.agent.permission.CollaborationMode.YOLO,
-        labelText = "完全访问权限",
-    ),
-    GUARDED(
-        id = "guarded",
-        collaboration = com.andmx.agent.permission.CollaborationMode.GUARDED,
-        labelText = "帮我批准",
-    ),
-    AUTO(
-        id = "auto",
-        collaboration = com.andmx.agent.permission.CollaborationMode.AUTO,
-        labelText = "自动",
-    );
-
-    val label: String get() = tr(labelText)
-
-    companion object {
-        val DEFAULT = YOLO
-
-        fun from(stored: String): ExecMode {
-            val mode = com.andmx.agent.permission.CollaborationMode.fromWire(stored)
-            return when (mode) {
-                com.andmx.agent.permission.CollaborationMode.EDIT -> BUILD
-                com.andmx.agent.permission.CollaborationMode.AUTO -> GUARDED
-                else -> entries.first { it.collaboration == mode }
-            }
-        }
-    }
-}
+typealias ExecMode = com.andmx.agent.permission.ExecMode
 
 internal data class ActiveExecutionMode(
     val conversationId: Long,

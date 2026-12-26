@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.input.key.Key
@@ -32,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.andmx.ui2.chat.Composer
 import com.andmx.ui2.chat.ChatMessage
@@ -163,9 +163,9 @@ class WorkbenchRenderingTest {
             AndMX2Theme { ToolGroupCard(tools.value) }
         }
         compose.onNodeWithText("overview.md").assertHasClickAction()
-        compose.onNodeWithText("2 步", substring = true).performClick()
+        compose.onNodeWithText(tr("2 步"), substring = true).performClick()
         compose.runOnIdle { tools.value = tools.value + read("build", running = true) }
-        val group = compose.onNodeWithText("3 步", substring = true)
+        val group = compose.onNodeWithText(tr("3 步"), substring = true)
         group.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, tr("已折叠")))
         compose.onNodeWithText("overview.md").assertDoesNotExist()
         group.performClick()
@@ -179,11 +179,10 @@ class WorkbenchRenderingTest {
         )
         val replies = mutableStateOf((30L downTo 1L).map(::row))
         val selected = mutableStateOf(-1L)
+        val memory = ChatScrollMemory(ApplicationProvider.getApplicationContext())
         lateinit var viewport: ConversationViewport
         compose.setContent {
             AndMX2Theme {
-                val context = LocalContext.current
-                val memory = remember { ChatScrollMemory(context) }
                 viewport = rememberConversationViewport(selected.value, replies.value, false, memory)
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().height(260.dp)
@@ -223,7 +222,7 @@ class WorkbenchRenderingTest {
         )
         val second = first.copy(id = "second", args = """{"command":"echo ready"}""", output = "ready")
         compose.setContent { AndMX2Theme { ToolGroupCard(listOf(first, second)) } }
-        val group = compose.onNodeWithText("执行 2 条命令")
+        val group = compose.onNodeWithText(tr("执行 2 条命令"))
         group.performClick()
         compose.onNodeWithText("printf workdir").performClick()
         compose.onNodeWithText("/root/project").assertIsDisplayed()

@@ -76,6 +76,7 @@ class AndroidLifecycleTest {
                             .putExtra(MainActivity2.EXTRA_REQUEST_PROJECTION, true))
                     }
                     awaitCondition("System screen capture consent", 60_000) { MediaProjectionManagerHolder.isAuthorized }
+                    awaitCondition("Capture service startup") { captor.isActive }
                     val captured = runBlocking { tool.execute(screenshot) }
                     assertTrue(captured.output, captured.imageUrls?.singleOrNull()?.startsWith("data:image/png;base64,") == true)
                     scenario.onActivity { ScreenCaptureService.stop(it) }

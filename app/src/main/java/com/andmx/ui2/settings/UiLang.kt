@@ -15,17 +15,14 @@ object UiLang {
             "zh", "zh-CN" -> "zh"
             else -> if (Locale.getDefault().language.startsWith("zh")) "zh" else "en"
         }
+        com.andmx.i18n.Language.tag = next
         if (tag != next) tag = next
     }
 }
 
+typealias AppStrings = com.andmx.i18n.AppStrings
+
 fun tr(text: String): String {
-    if (UiLang.tag != "en") return text
-    AppStrings.lookup(text)?.let { return it }
-    for (phrase in phraseTemplates) {
-        val matched = phrase.regex.matchEntire(text) ?: continue
-        val args = matched.groupValues.drop(1).map { AppStrings.lookup(it) ?: it }.toTypedArray()
-        return runCatching { phrase.english.format(*args) }.getOrDefault(text)
-    }
-    return text
+    UiLang.tag
+    return com.andmx.i18n.tr(text)
 }

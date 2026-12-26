@@ -40,19 +40,40 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	active := make(map[string]bool)
-	done := make(chan string)
-	ticker := time.NewTicker(poll)
+	seen := make(map[string]bool)
+	active := 0
+	done := make(chan struct{})
+	burst := 8 * time.Millisecond
+	until := time.Now().Add(500 * time.Millisecond)
+	ticker := time.NewTicker(burst)
 	defer ticker.Stop()
 	for {
 		select {
-		case id := <-done:
-			delete(active, id)
+		case <-done:
+			active--
+			until = time.Now().Add(500 * time.Millisecond)
+			ticker.Reset(burst)
 		case <-ticker.C:
-			if exists(filepath.Join(control, "shutdown")) && len(active) == 0 {
+			if !until.IsZero() && time.Now().After(until) {
+				ticker.Reset(poll)
+				until = time.Time{}
+			}
+			if exists(filepath.Join(control, "shutdown")) && active == 0 {
 				return
 			}
-			entries, _ := os.ReadDir(control)
+			entries, err := os.ReadDir(control)
+			if err != nil {
+				continue
+			}
+			if len(seen) > len(entries)+32 {
+				retained := make(map[string]bool)
+				for _, entry := range entries {
+					if seen[entry.Name()] {
+						retained[entry.Name()] = true
+					}
+				}
+				seen = retained
+			}
 			for _, entry := range entries {
 				id := entry.Name()
 				if id == "network.pending" && entry.Type().IsRegular() {
@@ -62,13 +83,14 @@ func main() {
 					continue
 				}
 				dir := filepath.Join(control, id)
-				if !entry.IsDir() || len(id) != 32 || active[id] || !exists(filepath.Join(dir, "ready")) || exists(filepath.Join(dir, "status")) {
+				if !entry.IsDir() || len(id) != 32 || seen[id] || !exists(filepath.Join(dir, "ready")) || exists(filepath.Join(dir, "status")) {
 					continue
 				}
-				active[id] = true
+				seen[id] = true
+				active++
 				go func() {
 					run(dir)
-					done <- id
+					done <- struct{}{}
 				}()
 			}
 		}

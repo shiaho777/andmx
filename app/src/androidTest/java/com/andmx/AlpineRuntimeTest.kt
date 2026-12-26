@@ -130,6 +130,7 @@ class AlpineRuntimeTest {
             assertEquals("alpine", access.readText("from-alpine.txt"))
             assertEquals("alpine", File(workspace, "from-alpine.txt").readText())
             assertTrue(access.readText("/etc/alpine-release").startsWith("3.24."))
+            assertEquals("0:0 0:42", access.executeShell("stat -c '%u:%g' /bin/busybox /etc/shadow | xargs").stdout.trim())
             access.writeText("/tmp/andmx-stdin.txt", "中文\"\u0001")
             assertEquals("中文\"\u0001", access.readText("/tmp/andmx-stdin.txt"))
             assertTrue(access.deleteFile("/tmp/andmx-stdin.txt"))
@@ -161,6 +162,7 @@ class AlpineRuntimeTest {
             }
         } finally {
             projects.clearProject()
+            check(context.getSharedPreferences("andmx_project", Context.MODE_PRIVATE).edit().commit())
             workspace.deleteRecursively()
         }
     }

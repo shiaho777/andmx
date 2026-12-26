@@ -73,7 +73,8 @@ class RemoteWorkspaceStore(context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val appContext = context.applicationContext
 
-    private val _profiles = MutableStateFlow(load())
+    private val credentials = SshCredentials(appContext)
+    private val _profiles = MutableStateFlow(runCatching { load() }.getOrDefault(emptyList()))
     val profiles: StateFlow<List<RemoteWorkspaceSpec>> = _profiles.asStateFlow()
 
     private val _activeRemoteId = MutableStateFlow(prefs.getString(KEY_ACTIVE, null))
@@ -86,14 +87,19 @@ class RemoteWorkspaceStore(context: Context) {
         get() = _profiles.value.firstOrNull { it.id == _activeRemoteId.value }
 
     fun upsert(spec: RemoteWorkspaceSpec) {
-        val next = listOf(spec) + _profiles.value.filter { it.id != spec.id }
+        val current = load()
+        credentials.protect(spec)
+        val next = listOf(spec) + current.filter { it.id != spec.id }
         save(next)
     }
 
     fun delete(id: String) {
         DeviceSsh.close(id)
-        val next = _profiles.value.filter { it.id != id }
+        val next = load().filter { it.id != id }
         save(next)
+        val manager = ProjectManager(appContext)
+        if (manager.selectedProfileId() == id) manager.clearProject()
+        credentials.remove(id)
         if (_activeRemoteId.value == id) clearActive()
     }
 
@@ -246,15 +252,17 @@ class RemoteWorkspaceStore(context: Context) {
     }
 
     private fun load(): List<RemoteWorkspaceSpec> {
+        credentials.migrate()
         val raw = prefs.getString(KEY_PROFILES, "[]") ?: "[]"
-        return runCatching {
-            json.decodeFromString<List<RemoteWorkspaceSpec>>(raw)
-        }.getOrDefault(emptyList())
+        return json.decodeFromString<List<RemoteWorkspaceSpec>>(raw).map(credentials::restore)
     }
 
     private fun save(list: List<RemoteWorkspaceSpec>) {
-        _profiles.value = list.take(30)
-        prefs.edit().putString(KEY_PROFILES, json.encodeToString(list.take(30))).apply()
+        val profiles = list.take(30)
+        val clean = profiles.map { it.copy(password = "", passphrase = "") }
+        check(prefs.edit().putString(KEY_PROFILES, json.encodeToString(clean)).commit())
+        _profiles.value = profiles
+        list.drop(30).forEach { credentials.remove(it.id) }
     }
 
     companion object {

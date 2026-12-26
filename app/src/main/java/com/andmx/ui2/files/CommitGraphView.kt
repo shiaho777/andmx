@@ -1,5 +1,7 @@
 package com.andmx.ui2.files
 
+import com.andmx.workspace.CommitNode
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures

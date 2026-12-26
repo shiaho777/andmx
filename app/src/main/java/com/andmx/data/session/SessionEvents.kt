@@ -8,6 +8,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -128,7 +129,12 @@ object ConversationProjection {
         val summary = visible[boundary].payload["summary"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
             ?: "compact_boundary"
         val tail = visible.drop(boundary + 1).mapNotNull { toModelMessage(it) }
-        return listOf(ApiMessage(role = "user", content = summary)) + tail
+        val preserved = (visible[boundary].payload["preserved"] as? JsonArray).orEmpty().mapNotNull {
+            val item = it as? JsonObject ?: return@mapNotNull null
+            val type = item["type"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            toModelMessage(visible[boundary].copy(type = type, payload = item))
+        }
+        return listOf(ApiMessage(role = "user", content = summary)) + preserved + tail
     }
 
     fun messages(events: List<SessionEvent>): List<ApiMessage> = modelMessages(events)
@@ -221,7 +227,7 @@ class SessionEventStore(private val dir: File) {
     fun read(conversationId: Long): List<SessionEvent> {
         val file = file(conversationId)
         if (!file.exists()) return emptyList()
-        return file.readLines().mapNotNull { line ->
+        return file.useLines { lines -> lines.mapNotNull { line ->
             if (line.isBlank()) return@mapNotNull null
             runCatching {
                 val obj = json.parseToJsonElement(line).jsonObject
@@ -233,7 +239,7 @@ class SessionEventStore(private val dir: File) {
                     payload = obj["payload"]?.jsonObject ?: JsonObject(emptyMap()),
                 )
             }.getOrNull()
-        }
+        }.toList() }
     }
 
     fun durable(conversationId: Long): List<SessionEvent> =
@@ -256,27 +262,33 @@ class SessionEventStore(private val dir: File) {
     fun importMessages(conversationId: Long, traceId: String, messages: List<ApiMessage>) {
         if (read(conversationId).isNotEmpty()) return
         for (message in messages) {
-            val type = when (message.role) {
-                "user" -> SessionEventType.USER_MESSAGE
-                "assistant" -> if (message.toolCalls.isNullOrEmpty()) SessionEventType.ASSISTANT_MESSAGE else SessionEventType.TOOL_CALL_SCHEDULED
-                "tool" -> SessionEventType.TOOL_CALL_RESULT
-                else -> continue
-            }
-            append(
-                conversationId,
-                traceId,
-                type,
-                buildJsonObject {
-                    put("text", message.content.orEmpty())
-                    put("output", message.content.orEmpty())
-                    message.toolCalls?.let {
-                        put("calls", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ApiToolCall.serializer()), it))
-                    }
-                    message.toolCallId?.let { put("id", it) }
-                    message.name?.let { put("name", it) }
-                    if (message.videos.isNotEmpty()) put("videos", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(VideoAttachment.serializer()), message.videos))
-                },
-            )
+            val type = messageType(message) ?: continue
+            append(conversationId, traceId, type, messagePayload(message))
         }
     }
 }
+
+private fun messageType(message: ApiMessage): String? = when (message.role) {
+    "user" -> SessionEventType.USER_MESSAGE
+    "assistant" -> if (message.toolCalls.isNullOrEmpty()) SessionEventType.ASSISTANT_MESSAGE else SessionEventType.TOOL_CALL_SCHEDULED
+    "tool" -> SessionEventType.TOOL_CALL_RESULT
+    else -> null
+}
+
+private fun messagePayload(message: ApiMessage) = buildJsonObject {
+    put(if (message.role == "tool") "output" else "text", message.content.orEmpty())
+    message.toolCalls?.let {
+        put("calls", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ApiToolCall.serializer()), it))
+    }
+    message.toolCallId?.let { put("id", it) }
+    message.name?.let { put("name", it) }
+    if (message.videos.isNotEmpty()) put("videos", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(VideoAttachment.serializer()), message.videos))
+}
+
+internal fun preservedMessages(messages: List<ApiMessage>) = JsonArray(messages.mapNotNull { message ->
+    val type = messageType(message) ?: return@mapNotNull null
+    buildJsonObject {
+        put("type", type)
+        messagePayload(message).forEach { (key, value) -> put(key, value) }
+    }
+})

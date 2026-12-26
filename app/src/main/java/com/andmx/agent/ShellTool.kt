@@ -158,7 +158,7 @@ class ShellTool(
         }
         val quotedCwd = "'${cwd.replace("'", "'\"'\"'")}'"
         val cdCommand = when {
-            strictCwd || com.andmx.workspace.LocalWorktree.current() != null -> "cd $quotedCwd || exit 125; $prepared"
+            strictCwd || com.andmx.workspace.LocalWorktree.current() != null || com.andmx.workspace.TaskWorkspace.current() != null -> "cd $quotedCwd || exit 125; $prepared"
             cwd.isNotBlank() -> "cd $quotedCwd 2>/dev/null || cd ~; $prepared"
             else -> prepared
         }
@@ -219,7 +219,7 @@ class ShellTool(
         val result = when {
             onHost -> {
                 val hostDir = access.hostFile(cwd)?.takeIf { it.isDirectory }
-                if (hostDir == null && strictCwd) {
+                if (hostDir == null && (strictCwd || com.andmx.workspace.TaskWorkspace.current() != null)) {
                     return ToolResult("执行失败: 找不到本地工作目录 $cwd", isError = true)
                 }
                 kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
@@ -228,7 +228,7 @@ class ShellTool(
                     )
                 } ?: com.andmx.exec.ProcessResult(124, "", "", timeoutMs, "Command timed out")
             }
-            usePersistent && !bounded && callId.isBlank() && persistentShell.isAlive ->
+            usePersistent && com.andmx.workspace.TaskWorkspace.current() == null && !bounded && callId.isBlank() && persistentShell.isAlive ->
                 persistentShell.exec(cdCommand)
             else -> AlpineEnvironment(context, timeoutMs).execute(
                 spec,

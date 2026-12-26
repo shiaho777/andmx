@@ -19,6 +19,45 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WorkspaceFeaturesTest {
+    @Test fun patchAndRewindUseOriginalProjectOnDevice() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(context.cacheDir.toPath(), "patch").toFile()
+        val manager = ProjectManager(context)
+        val repo = ConversationRepository(context)
+        val id = repo.createConversation(root.path, "Patch")
+        val previous = manager.hostPath.value
+        val remote = manager.currentRemoteSpec()
+        try {
+            manager.selectProject(root.path)
+            val file = File(root, "sample").apply { writeText("initial") }
+            val patch = com.andmx.agent.ApplyPatchTool(context, id)
+            suspend fun apply(ops: String) = patch.execute(buildJsonObject { put("patch", "*** Begin Patch\n$ops\n*** End Patch") })
+            repo.addMessage(id, "user", "edit")
+            val edit = "*** Update File: sample\n@@\n-initial\n+edited"
+            assertTrue(apply(edit + "\n*** Delete File: absent").isError)
+            assertEquals("initial", file.readText())
+            assertFalse(apply(edit).isError)
+            val prompt = repo.addMessage(id, "user", "move")
+            assertFalse(apply("*** Update File: sample\n*** Move to: target\n@@\n-edited\n+moved").isError)
+            val controller = com.andmx.ui2.chat.ChatController.get(context)
+            manager.clearProject()
+            assertTrue(runCatching { controller.revertFileChanges(id) }.isFailure)
+            manager.selectProject(root.path)
+            assertEquals(2, controller.revertFileChanges(id, prompt).reverted)
+            assertEquals("edited", file.readText())
+            assertFalse(File(root, "target").exists())
+            assertEquals(1, controller.revertFileChanges(id).reverted)
+            assertEquals("initial", file.readText())
+        } finally {
+            if (remote != null) manager.selectRemoteProject(remote)
+            else if (previous != null) manager.selectProject(previous)
+            else manager.clearProject()
+            repo.delete(id)
+            root.deleteRecursively()
+        }
+        Unit
+    }
+
     @Test fun tomlImportWorksOnDevice() {
         val item = McpImport.parse("[mcp_servers.local]\ncommand = 'node'\nargs = ['hello world']\nenv_vars = ['ACCESS_TOKEN']", emptySet()).single()
         assertEquals("hello world", item.config!!.args.single())

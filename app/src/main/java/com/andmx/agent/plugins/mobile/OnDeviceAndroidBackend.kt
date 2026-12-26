@@ -1,6 +1,5 @@
 package com.andmx.agent.plugins.mobile
 
-import android.app.ActivityManager
 import android.content.Context
 import com.andmx.computeruse.windowStamp
 import android.content.Intent
@@ -117,16 +116,7 @@ class OnDeviceAndroidBackend(private val context: Context) {
         if (id == app.packageName) {
             return ToolResult("refusing to force-stop AndMX itself", isError = true)
         }
-        return runCatching {
-            val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            @Suppress("DEPRECATION")
-            am.killBackgroundProcesses(id)
-            ToolResult(
-                "requested killBackgroundProcesses for $id (backend=on_device). " +
-                    "Android apps cannot force-stop arbitrary packages without shell/root; " +
-                    "background processes may be cleared only.",
-            )
-        }.getOrElse { ToolResult("terminate failed: ${it.message}", isError = true) }
+        return ToolResult("Force-stop requires the adb backend. On-device apps cannot stop other packages.", isError = true)
     }
 
     fun openUrl(url: String): ToolResult {

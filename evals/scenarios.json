@@ -1,0 +1,72 @@
+[
+  {
+    "id": "file-edit",
+    "fixture": "含 alpha 和 beta 的两行文件",
+    "task": "读取文件并将 alpha 替换为 gamma",
+    "accept": "未读时拒绝编辑，读取后只改指定内容",
+    "checks": ["agent.FileToolBatchATest.editWithoutReadFailsAndReadThenEditMatchesModelText"]
+  },
+  {
+    "id": "bug-fix",
+    "fixture": "fun adult(x: Int) = x > 18",
+    "task": "修复 18 岁边界并核对文件",
+    "accept": "AgentEngine 在四次模型请求内完成读取、编辑和回读，确认 x >= 18",
+    "checks": ["agent.AgentScenarioTest.scriptedBugFixUsesReadEditAndVerification"]
+  },
+  {
+    "id": "multi-file",
+    "fixture": "两个项目、两轮修改和跨文件移动",
+    "task": "重启后按指定轮次恢复，保留外部改动",
+    "accept": "移动关系可恢复，切换项目后拒绝错写，冲突时不覆盖",
+    "checks": ["data.StageOneTest.checkpointSurvivesRestartAndProjectSwitchAndMoves"]
+  },
+  {
+    "id": "code-search",
+    "fixture": "包含多个文件和符号链接的目录",
+    "task": "用 Grep 和 Glob 按路径与内容筛选",
+    "accept": "匹配约定的参数和数量限制，不跟随符号链接",
+    "checks": ["agent.GrepGlobToolTest.acceptsUpstreamArgumentNamesAndGlobTruncation", "agent.GrepGlobToolTest.symlinksAreNotFollowed"]
+  },
+  {
+    "id": "context",
+    "fixture": "74 条编号请求、系统约束、工具结果与故障注入",
+    "task": "压缩对话，保留起始要求和最近八条消息",
+    "accept": "各批次有上下文传递，工具配对完整，失败时不提交摘要",
+    "checks": ["agent.LongContextTest.everySegmentContributesAndTailIsUnchanged", "agent.LongContextTest.replayRestoresPreservedMessagesAndToolPairs", "agent.LongContextTest.checkpointKeepsToolCallAndResultTogether", "agent.LongContextTest.failedSegmentDoesNotCommitAndCancellationEscapes"]
+  },
+  {
+    "id": "shell",
+    "fixture": "目标验证流程中返回成功、失败或被拒绝的命令",
+    "task": "运行命令并判断目标是否达成",
+    "accept": "拒绝授权时不执行，失败时不报完成，成功后继续核验",
+    "checks": ["agent.AgentEngineGoalLoopTest.failedCommandsCannotCompleteGoal", "agent.AgentEngineGoalLoopTest.rejectedValidationNeverRunsCommand", "agent.AgentEngineGoalLoopTest.successfulCommandsStillRequireModelVerification"]
+  },
+  {
+    "id": "git",
+    "fixture": "混合普通路径与冲突路径的 Git 状态输出",
+    "task": "筛选冲突并检查 Git 操作风险",
+    "accept": "仅保留冲突路径，阻止危险的强制参数",
+    "checks": ["workspace.MergeConflictsTest.mixedOutputKeepsOnlyConflicts", "agent.GitSafetyTest.destructiveForceFlagsRejected"]
+  },
+  {
+    "id": "android",
+    "fixture": "Android 原生 SQLite、历史消息、长输出和归档会话",
+    "task": "分页读取，搜索中文和代码片段，归档并删除",
+    "accept": "无重叠或缺页，索引前后结果相同，删除后无残留",
+    "checks": ["data.HistorySearchTest.pagesAndSearchStayExactAcrossIndexUpdates", "ui2.chat.TurnRecoveryTest.streamBurstsPreserveToolOrderAndFullText"]
+  },
+  {
+    "id": "recovery",
+    "fixture": "写操作中断，工具结果未全部落盘",
+    "task": "恢复会话并处理未完成工具",
+    "accept": "已执行操作不重放，取消只结算一次",
+    "checks": ["data.StageOneTest.interruptedWriteAndToolResultsRecoverWithoutReplay", "data.TurnSettlementTest.cancellationSettlesOnceAndUnfinishedToolsRequireRecovery"]
+  },
+  {
+    "id": "multi-agent",
+    "fixture": "两名写入者共享项目，另有独立项目和取消的排队任务",
+    "task": "协调并发读写，重新读取后再处理冲突",
+    "accept": "同一工作区写入互斥，旧版本被拒绝，读操作和独立项目可继续执行",
+    "checks": ["agent.AgentScenarioTest.twoWritersRejectStaleSameSizeContentUntilReread", "agent.AgentScenarioTest.writersQueuePerWorkspaceWithoutBlockingReadsOrOtherProjects", "agent.multi.SubAgentOrchestratorLockTest.queueCloseAndResumeStayConsistentWhileSnapshotsAreRead"]
+  }
+]

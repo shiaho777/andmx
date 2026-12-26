@@ -35,6 +35,8 @@ Issue → PR (base=main, Fixes #N) → CI green → merge → Issue closes
 
 建议在 GitHub 仓库设置里对 `main` 开启分支保护，并将 **CI / build** 设为 required check。
 
+完整检查、报告位置及专用设备要求见[构建质量与设备验收](docs/quality.md)。
+
 ### 本地自检
 
 ```bash

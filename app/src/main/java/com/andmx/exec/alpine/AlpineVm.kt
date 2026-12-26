@@ -19,7 +19,6 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.Comparator
 import java.util.UUID
-import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -27,9 +26,9 @@ import kotlin.concurrent.thread
 internal class AlpineVm private constructor(private val context: Context) {
     private val runtime = LinuxRuntime(context)
     private var session: Session? = null
-    private val idleExecutor = Executors.newSingleThreadScheduledExecutor { action ->
+    private val idleExecutor = java.util.concurrent.ScheduledThreadPoolExecutor(1) { action ->
         Thread(action, "AndMX Alpine idle").apply { isDaemon = true }
-    }
+    }.apply { removeOnCancelPolicy = true }
     private var idleCheck: ScheduledFuture<*>? = null
 
     val isAvailable: Boolean get() = runtime.isAvailable
@@ -181,7 +180,7 @@ internal class AlpineVm private constructor(private val context: Context) {
                             else "Alpine exited before ready (exit ${console.waitFor()})"
                         throw IOException("$reason.${details.takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()}")
                     }
-                    Thread.sleep(35)
+                    Thread.sleep(15)
                 }
                 timing.report("ready")
                 return running
@@ -286,13 +285,21 @@ internal class AlpineProcess(
     override fun exitValue(): Int = completedCode() ?: throw IllegalThreadStateException("Alpine command still running")
 
     override fun waitFor(): Int {
-        while (isAlive) Thread.sleep(35)
+        var pause = 8L
+        while (isAlive) {
+            Thread.sleep(pause)
+            pause = (pause * 2).coerceAtMost(35L)
+        }
         return exitValue()
     }
 
     override fun waitFor(timeout: Long, unit: TimeUnit): Boolean {
         val end = System.nanoTime() + unit.toNanos(timeout)
-        while (isAlive && System.nanoTime() < end) Thread.sleep(35)
+        var pause = 8L
+        while (isAlive && System.nanoTime() < end) {
+            Thread.sleep(pause)
+            pause = (pause * 2).coerceAtMost(35L)
+        }
         return !isAlive
     }
 
@@ -325,6 +332,7 @@ internal class AlpineProcess(
 
             override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
                 if (length == 0) return 0
+                var pause = 8L
                 while (!closed) {
                     val read = file.read(bytes, offset, length)
                     if (read >= 0) {
@@ -332,7 +340,8 @@ internal class AlpineProcess(
                         return read
                     }
                     if (!isAlive) return file.read(bytes, offset, length)
-                    Thread.sleep(35)
+                    Thread.sleep(pause)
+                    pause = (pause * 2).coerceAtMost(35L)
                 }
                 return -1
             }

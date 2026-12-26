@@ -18,7 +18,7 @@ class BoardPanelTest {
     @Test fun createReviewPairWithoutExecutingEitherTask() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val board = AgentBoard.get(context)
-        val vm = compose.runOnIdle { ChatViewModel(context) }
+        val vm = compose.runOnIdle { com.andmx.chatFixture(context) }
         val text = "Fixture " + java.util.UUID.randomUUID()
         try {
             compose.setContent { AndMX2Theme { CollaborationPanel(vm, {}, {}) } }

@@ -6,6 +6,8 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import tarfile
+import tempfile
 import urllib.request
 import zipfile
 
@@ -76,6 +78,30 @@ def guest_modules(modloop):
         return list(ordered.items())
 
 
+def stage_rootfs(archive, root):
+    with tarfile.open(archive, "r:gz") as source:
+        links = []
+        for entry in source:
+            name = Path(entry.name)
+            if name.is_absolute() or ".." in name.parts or not (entry.isdir() or entry.isfile() or entry.issym()):
+                raise ValueError(f"Unsupported rootfs entry: {entry.name}")
+            if entry.uid or entry.gid != (42 if name == Path("etc/shadow") else 0):
+                raise ValueError(f"Unexpected rootfs ownership: {entry.name}")
+            path = root / name
+            if entry.issym():
+                links.append((path, entry.linkname))
+                continue
+            if entry.isdir():
+                path.mkdir(exist_ok=True)
+            else:
+                with source.extractfile(entry) as data, path.open("xb") as target:
+                    shutil.copyfileobj(data, target)
+            path.chmod(entry.mode)
+        for path, target in links:
+            path.symlink_to(target)
+    (root / ".andmx-seeded").touch()
+
+
 def write_disk_template(disk, template):
     block_size = 64 * 1024
     blank = bytes(block_size)
@@ -143,7 +169,9 @@ def prepare(assets_parent, jni_parent):
         out.truncate(512 * 1024 * 1024)
     try:
         mke2fs = shutil.which("mke2fs") or sdk / "platform-tools/mke2fs"
-        subprocess.run([str(mke2fs), "-F", "-q", "-t", "ext4", str(disk)], check=True)
+        with tempfile.TemporaryDirectory(dir=BUILD) as root:
+            stage_rootfs(rootfs, Path(root))
+            subprocess.run([str(mke2fs), "-F", "-q", "-t", "ext4", "-d", root, str(disk)], check=True)
         write_disk_template(disk, assets / "disk.template")
     finally:
         disk.unlink()

@@ -441,11 +441,12 @@ fun ConversationDrawer(
                             }
                         }
                     } else if (showArchived || searchTerm.isNotBlank()) {
-                        val canPaginate = showArchived && searchTerm.isBlank() && filtered.size > VISIBLE_LIMIT
-                        val visible = if (!canPaginate || showAllArchived) {
+                        var limit by remember(searchTerm, showArchived) { mutableStateOf(VISIBLE_LIMIT) }
+                        val canPaginate = filtered.size > limit
+                        val visible = if (!canPaginate || (searchTerm.isBlank() && showAllArchived)) {
                             filtered
                         } else {
-                            filtered.take(VISIBLE_LIMIT)
+                            filtered.take(limit)
                         }
                         val searchList = rememberLazyListState()
                         LaunchedEffect(searchTerm, showArchived) { searchList.scrollToItem(0) }
@@ -493,8 +494,8 @@ fun ConversationDrawer(
                             if (canPaginate) {
                                 item(key = "show_more_archived") {
                                     ShowMoreButton(
-                                        expanded = showAllArchived,
-                                        onClick = { showAllArchived = !showAllArchived },
+                                        expanded = searchTerm.isBlank() && showAllArchived,
+                                        onClick = { if (searchTerm.isBlank()) showAllArchived = !showAllArchived else limit += VISIBLE_LIMIT },
                                     )
                                 }
                             }

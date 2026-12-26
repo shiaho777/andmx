@@ -246,9 +246,6 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
         val mtime = access.statMtime(resolved)
         val size = access.statSize(resolved)
         val full = offset == 0 && limit == null
-        if (full && readFileState?.unchangedFullRead(resolved, mtime, size) == true) {
-            return ToolResult(ReadTextFormatter.UNCHANGED)
-        }
         if (size != null && size > ReadTextFormatter.MAX_FILE_BYTES) {
             if (!full) {
                 val host = access.hostFile(resolved)
@@ -264,8 +261,11 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
         }
         return runCatching {
             val text = access.readText(path)
+            if (full && readFileState?.unchangedFullRead(resolved, mtime, size) == true &&
+                readFileState.matches(resolved, text)
+            ) return@runCatching ToolResult(ReadTextFormatter.UNCHANGED)
             val view = ReadTextFormatter.format(text, offset, limit)
-            rememberText(resolved, view, offset, mtime, size ?: text.toByteArray(Charsets.UTF_8).size.toLong())
+            rememberText(resolved, view, offset, mtime, size ?: text.toByteArray(Charsets.UTF_8).size.toLong(), text)
             ToolResult(view.output, isError = view.isError)
         }.getOrElse { ToolResult("读取失败: ${it.message}", isError = true) }
     }
@@ -276,6 +276,7 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
         offset: Int,
         mtime: Long?,
         size: Long?,
+        snapshot: String? = null,
     ) {
         if (view.isError || view.output == ReadTextFormatter.UNCHANGED) return
         if (view.partial && view.stored.isEmpty()) return
@@ -287,6 +288,7 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
                 limit = view.stored.lineSequence().count().coerceAtLeast(1),
                 mtimeMs = mtime,
                 sizeBytes = size,
+                snapshot = snapshot,
             )
         } else {
             readFileState?.record(resolved, view.stored, mtimeMs = mtime, sizeBytes = size)
@@ -466,7 +468,7 @@ class WriteFileTool(
             val existed = access.exists(resolved)
             if (existed && readFileState != null) {
                 val mtime = access.statMtime(resolved)
-                val size = access.readBytes(resolved, 32 * 1024 * 1024)?.size?.toLong()
+                val size = access.statSize(resolved)
                 when (val stale = readFileState.staleness(resolved, mtime, size)) {
                     "未读取" -> return@runCatching ToolResult(EDIT_NOT_READ, isError = true)
                     null -> {}
@@ -474,12 +476,17 @@ class WriteFileTool(
                 }
             }
             val old = if (existed) access.readText(resolved) else ""
-            access.writeText(resolved, content)
-            ChangeTracker.record(conversationId, resolved, old, content, existedBefore = existed)
+            if (existed && readFileState != null && !readFileState.matches(resolved, old)) {
+                return@runCatching ToolResult(EDIT_STALE, isError = true)
+            }
+            ChangeTracker.write(conversationId, access, resolved, if (existed) old else null, content)
             invalidateWorkspaceIndex(appContext, access, resolved)
             rememberWritten(resolved, content, ReadFileState.WRITE_TOOL)
             ToolResult(formatWriteModelContent(path, created = !existed))
-        }.getOrElse { ToolResult("写入失败: ${it.message}", isError = true) }
+        }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            ToolResult("写入失败: ${it.message}", isError = true)
+        }
     }
 
     private suspend fun rememberWritten(path: String, content: String, source: String) {
@@ -544,8 +551,7 @@ class EditFileTool(
             val resolved = access.resolvePath(path)
             if (!access.exists(resolved)) {
                 if (oldStr.isEmpty()) {
-                    access.writeText(resolved, newStr)
-                    ChangeTracker.record(conversationId, resolved, "", newStr, existedBefore = false)
+                    ChangeTracker.write(conversationId, access, resolved, null, newStr)
                     invalidateWorkspaceIndex(appContext, access, resolved)
                     rememberWritten(resolved, newStr, "edit_file")
                     return@runCatching ToolResult(formatEditModelContent(path, replaceAll))
@@ -569,8 +575,7 @@ class EditFileTool(
                 }
                 val blocked = readStateFailure(resolved, original)
                 if (blocked != null) return@runCatching blocked
-                access.writeText(resolved, newStr)
-                ChangeTracker.record(conversationId, resolved, original, newStr, existedBefore = true)
+                ChangeTracker.write(conversationId, access, resolved, original, newStr)
                 invalidateWorkspaceIndex(appContext, access, resolved)
                 rememberWritten(resolved, newStr, "edit_file")
                 return@runCatching ToolResult(formatEditModelContent(path, replaceAll))
@@ -604,12 +609,14 @@ class EditFileTool(
             )
             val actualNew = EditMatcher.preserveQuoteStyle(oldStr, actualOld, normalizedNew)
             val updated = if (replaceAll) original.replace(actualOld, actualNew) else original.replaceFirst(actualOld, actualNew)
-            access.writeText(resolved, updated)
-            ChangeTracker.record(conversationId, resolved, original, updated, existedBefore = true)
+            ChangeTracker.write(conversationId, access, resolved, original, updated)
             invalidateWorkspaceIndex(appContext, access, resolved)
             rememberWritten(resolved, updated, "edit_file")
             ToolResult(formatEditModelContent(path, replaceAll))
-        }.getOrElse { ToolResult("编辑失败: ${it.message}", isError = true) }
+        }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            ToolResult("编辑失败: ${it.message}", isError = true)
+        }
     }
 
     private suspend fun readStateFailure(resolved: String, original: String): ToolResult? {
@@ -617,7 +624,7 @@ class EditFileTool(
         val mtime = access.statMtime(resolved)
         return when (state.staleness(resolved, mtime, original.toByteArray().size.toLong())) {
             "未读取" -> ToolResult(EDIT_NOT_READ, isError = true)
-            null -> null
+            null -> if (state.matches(resolved, original)) null else ToolResult(EDIT_STALE, isError = true)
             else -> ToolResult(EDIT_STALE, isError = true)
         }
     }

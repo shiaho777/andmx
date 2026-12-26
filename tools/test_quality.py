@@ -1,0 +1,110 @@
+import json
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+from agent_evals import evaluate
+from device_tests import check_result, test_inventory
+from quality import history_metrics, lint_counts
+from verify_release import NOTES, ROOT, verify_library, verify_manifest, versions
+
+
+class QualityChecks(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        for file in ["release/versions.properties", *NOTES]:
+            target = self.root / file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((ROOT / file).read_bytes())
+
+    def test_version_and_code_both_increase(self):
+        path = self.root / "release/versions.properties"
+        initial = path.read_text()
+        for line in ["1.0.0=9", "2.0.0=4", "1.0.0-preview.2=9", "2.0.0=0", "not-semver=9"]:
+            path.write_text(initial + line + "\n")
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, "increase|Invalid"):
+                versions(self.root)
+
+    def test_missing_or_empty_translation(self):
+        latest = versions(self.root)[-1][0]
+        path = self.root / NOTES[-1]
+        source = path.read_text()
+        for text in (source.replace(latest, "0.0.0"), f"## {latest}\n\n## " + source.split("\n## ", 1)[1]):
+            path.write_text(text)
+            with self.assertRaisesRegex(ValueError, "notes"):
+                versions(self.root)
+
+    def test_history_benchmark_requires_fresh_complete_metrics(self):
+        report = self.root / "history.xml"
+        sample = ("AndMXBenchmark p50/p95(us) history=9/12 page=2/3 rows=100000 backfillMs=112 "
+                  "missScan=100/105 missIndex=3/4 hitScan=6/8 hitIndex=7/9")
+        report.write_text(f"<testsuite><system-out>{sample}</system-out></testsuite>")
+        self.assertEqual(history_metrics(report)["page"], {"p50Us": 2, "p95Us": 3})
+        for invalid in ("", sample.replace("page=2/3", ""), sample.replace("page=2/3", "page=3/2")):
+            report.write_text(f"<testsuite><system-out>{invalid}</system-out></testsuite>")
+            with self.assertRaises(ValueError):
+                history_metrics(report)
+
+    def test_lint_limits_are_per_rule(self):
+        report = self.root / "lint.xml"
+        for issue, severity in [("NewApi", "Error"), ("NewApi", "Warning"), ("Legacy", "Fatal")]:
+            report.write_text(f'<issues><issue severity="{severity}" id="{issue}"/></issues>')
+            with self.assertRaises(ValueError):
+                lint_counts(report, {"Legacy": 3})
+
+    def test_signed_metadata_must_match_apk_and_commit(self):
+        name, code = versions(self.root)[-1]
+        apk = self.root / f"andmx.{name}.APK"
+        digest, cert, commit = "a" * 64, "b" * 64, "c" * 40
+        metadata = dict(versionName=name, versionCode=int(code), apk=apk.name, packageName="com.andmx",
+                        sha256=digest, sourceCommit=commit, certificateSha256=cert, workingTreeDirty=True)
+        path = self.root / "release-manifest.json"
+        (self.root / "SHA256SUMS").write_text(f"{digest}  {apk.name}\n")
+        with patch("verify_release.signer", return_value=cert), patch("subprocess.check_output", return_value=commit):
+            path.write_text(json.dumps(metadata))
+            verify_manifest(apk, self.root, name, code, digest, cert, None)
+            for field in ("apk", "versionCode", "certificateSha256", "sourceCommit", "sha256"):
+                path.write_text(json.dumps({**metadata, field: "incorrect"}))
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    verify_manifest(apk, self.root, name, code, digest, cert, None)
+
+    def test_release_requires_16k_load_segments(self):
+        elf = bytearray(120)
+        elf[:6] = b"\x7fELF\x02\x01"
+        struct.pack_into("<H", elf, 18, 183)
+        struct.pack_into("<Q", elf, 32, 64)
+        struct.pack_into("<HH", elf, 54, 56, 1)
+        struct.pack_into("<I", elf, 64, 1)
+        name = "lib/arm64-v8a/test.so"
+        struct.pack_into("<Q", elf, 112, 16384)
+        verify_library(name, elf)
+        struct.pack_into("<Q", elf, 112, 4096)
+        with self.assertRaisesRegex(ValueError, "alignment"):
+            verify_library(name, elf)
+
+    def test_agent_evals_require_real_passes(self):
+        task = dict(id="test", fixture="file", task="edit", accept="saved", checks=["Agent.edit"])
+        xml = self.root / "TEST-Agent.xml"
+        for body in ("<skipped/>", "<failure/>", "<error/>", ""):
+            xml.write_text(f'<testsuite><testcase classname="com.andmx.Agent" name="edit" time="0.1">{body}</testcase></testsuite>')
+            self.assertEqual(evaluate([task], [xml])["passed"], int(not body))
+        self.assertEqual(evaluate([task], [])["passed"], 0)
+
+    def test_device_results_are_complete(self):
+        self.assertTrue(all(test_inventory().values()))
+        output = "INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: 0\nOK (1 test)\nINSTRUMENTATION_CODE: -1"
+        check_result(output, 1)
+        for bad in [output.replace(": 0", ": -3"), output.replace(": 0", ": -4"),
+                    output.replace("OK", "FAILURES"), output[:-1], ""]:
+            with self.assertRaises(RuntimeError):
+                check_result(bad, 1)
+        with self.assertRaises(RuntimeError):
+            check_result(output, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

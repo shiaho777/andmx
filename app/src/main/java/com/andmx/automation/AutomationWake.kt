@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import com.andmx.ui2.MainActivity2
+import com.andmx.agent.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,7 +57,7 @@ class AutomationAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                handler()
+                attempt { handler() }.onFailure { notifyOpen(context) }
             } finally {
                 pending.finish()
             }
@@ -65,7 +65,8 @@ class AutomationAlarmReceiver : BroadcastReceiver() {
     }
 
     private fun notifyOpen(context: Context) {
-        val launch = Intent(context, MainActivity2::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
         val tap = PendingIntent.getActivity(
             context,
             72,
@@ -85,7 +86,7 @@ class AutomationAlarmReceiver : BroadcastReceiver() {
             .setContentIntent(tap)
             .setAutoCancel(true)
             .build()
-        nm.notify(72, notification)
+        attempt { nm.notify(72, notification) }
     }
 
     companion object {

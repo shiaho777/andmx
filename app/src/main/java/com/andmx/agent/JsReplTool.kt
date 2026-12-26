@@ -164,7 +164,7 @@ object JsReplRuntime {
 
     fun dispose(sessionKey: String) {
         sessions.remove(sessionKey)?.let { session ->
-            session.webView.post { session.webView.destroy() }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { session.webView.destroy() }
         }
     }
 

@@ -10,7 +10,7 @@ import android.provider.Settings
 import com.andmx.agent.Tool
 import com.andmx.agent.ToolResult
 import com.andmx.agent.ToolRisk
-import com.andmx.ui2.files.hasAllFilesAccess
+import com.andmx.android.hasAllFilesAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject

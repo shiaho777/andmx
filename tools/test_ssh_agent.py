@@ -9,6 +9,7 @@ from pathlib import Path
 
 import paramiko
 
+from device_tests import check_result
 from test_acp_host import HOST, fixture
 
 
@@ -91,12 +92,14 @@ if __name__ == "__main__":
         mapped = subprocess.check_output(adb + ["reverse", "tcp:0", "tcp:" + port], text=True).strip()
         try:
             output = subprocess.check_output(adb + [
-                "shell", "am", "instrument", "-w", "-e", "fixturePin", pin, "-e", "fixturePath", str(folder),
+                "shell", "am", "instrument", "-w", "-r", "-e", "fixturePin", pin, "-e", "fixturePath", str(folder),
                 "-e", "fixturePort", mapped, "-e", "class", "com.andmx.collaboration.SshAgentTest",
                 "com.andmx.test/androidx.test.runner.AndroidJUnitRunner"], timeout=120, text=True)
             print(output)
-            assert "OK (1 test)" in output
-            assert (folder / "payload.bin").read_bytes() == bytes(range(256)) * 256
-            assert (folder / "deliveries").read_text() == "check\n"
+            check_result(output, 1)
+            if (folder / "payload.bin").read_bytes() != bytes(range(256)) * 256:
+                raise AssertionError("SSH payload mismatch")
+            if (folder / "deliveries").read_text() != "check\n":
+                raise AssertionError("Expected exactly one delivery")
         finally:
             subprocess.run(adb + ["reverse", "--remove", "tcp:" + mapped], check=True)

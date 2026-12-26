@@ -133,7 +133,7 @@ class HookSystem(
             var combinedResult = HookResult(HookDecision.CONTINUE)
             for (hook in matching) {
                 if (hook.mode == HookMode.ASYNC) {
-                    asyncScope.launch { executeHook(hook, ctx) }
+                    asyncScope.launch(com.andmx.workspace.LocalWorktree.inherit()) { executeHook(hook, ctx) }
                     continue
                 }
                 val result = executeHook(hook, ctx)
@@ -161,6 +161,7 @@ class HookSystem(
 
         val res = kotlinx.coroutines.withTimeoutOrNull(hook.timeoutMs) {
             runCatching {
+                com.andmx.workspace.TaskWorkspace.current()?.verify()
                 environment.execute(ProcessSpec(
                     argv = listOf("/bin/sh", "-c", hook.command),
                     workingDir = hook.cwd,

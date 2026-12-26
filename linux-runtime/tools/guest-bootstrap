@@ -16,25 +16,39 @@ mount -t ext4 /dev/vda /sysroot
 installed=/sysroot/.alpine-runtime-installed
 init=/sysroot/sbin/android-runtime-init
 if [ ! -f "$installed" ]; then
-    tar -xzf /payload.tgz -C /sysroot
+    if [ -f /sysroot/.andmx-seeded ]; then
+        chroot /sysroot /bin/busybox chown -hR 0:0 /
+        chroot /sysroot /bin/busybox chown 0:42 /etc/shadow
+    else
+        tar -xzf /payload.tgz -C /sysroot
+    fi
 fi
 if ! chroot /sysroot /bin/busybox true; then
     echo "Alpine boot files failed validation. The virtual disk was kept."
     poweroff -f
 fi
+changed=0
 if ! cmp -s /runtime-init "$init"; then
     cp /runtime-init "$init.new"
     chmod 700 "$init.new"
     mv -f "$init.new" "$init"
+    changed=1
 fi
-cp /runtime-agent /sysroot/sbin/andmx-runtime-agent.new
-chmod 700 /sysroot/sbin/andmx-runtime-agent.new
-mv -f /sysroot/sbin/andmx-runtime-agent.new /sysroot/sbin/andmx-runtime-agent
+agent=/sysroot/sbin/andmx-runtime-agent
+if [ ! -f "$agent" ] || [ -L "$agent" ]; then
+    rm -f "$agent"
+    touch "$agent"
+fi
+mount -o bind /runtime-agent "$agent"
 if [ ! -f "$installed" ]; then
     sync
     touch "$installed"
+    rm -f /sysroot/.andmx-seeded
+    changed=1
 fi
-sync
+if [ "$changed" = 1 ]; then
+    sync
+fi
 mkdir -p /sysroot/proc /sysroot/sys /sysroot/dev
 mount --move /proc /sysroot/proc
 mount --move /sys /sysroot/sys

@@ -48,6 +48,7 @@ class WorkspaceAccess(context: Context) {
                 }
             }
         }
+        check(!isRemote) { "SSH 工作区不可用" }
         return AlpineEnvironment(appContext, timeoutMs ?: 120_000)
     }
 
@@ -81,7 +82,7 @@ class WorkspaceAccess(context: Context) {
         val env = environment(timeoutMs)
         val work = cwd?.takeIf { it.isNotBlank() } ?: guestCwd()
         val sh = shellBinary()
-        val script = if (LocalWorktree.current() != null) "cd ${q(work)} || exit 125; $command"
+        val script = if (LocalWorktree.current() != null || TaskWorkspace.current() != null) "cd ${q(work)} || exit 125; $command"
         else "cd ${q(work)} 2>/dev/null || cd ~ 2>/dev/null || true; $command"
         return env.execute(
             ProcessSpec(

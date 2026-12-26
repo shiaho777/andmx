@@ -24,8 +24,12 @@ class StreamingDraft(private val scope: CoroutineScope) {
             value.value = id to text.toString()
         } else if (next?.isActive != true) {
             next = scope.launch {
-                delay(if (text.length > 12000) 64L else 32L)
-                if (text.isNotEmpty()) value.value = id to text.toString()
+                delay(when {
+                    text.length > 48000 -> 120L
+                    text.length > 12000 -> 64L
+                    else -> 32L
+                })
+                if (value.value.first == id && text.isNotEmpty()) value.value = id to text.toString()
             }
         }
     }

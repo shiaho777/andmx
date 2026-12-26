@@ -24,8 +24,11 @@ class ReadFileState {
         val sizeBytes: Long? = null,
         /** 上游 isPartialView：offset/limit 截取的局部视图。 */
         val isPartialView: Boolean = offset != null || limit != null,
+        val snapshot: String? = null,
     )
 
+    private val Entry.weight get() = content.length + (snapshot?.length ?: 0)
+    private var retained = 0
     private val map = LinkedHashMap<String, Entry>()
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -38,13 +41,20 @@ class ReadFileState {
         sourceTool: String = READ_TOOL,
         mtimeMs: Long? = null,
         sizeBytes: Long? = null,
+        snapshot: String? = null,
     ) {
         val key = normalizePath(path)
-        map.remove(key)
+        retained -= map.remove(key)?.weight ?: 0
+        retained += content.length + (snapshot?.length ?: 0)
         map[key] = Entry(
             path, content, offset, limit, System.currentTimeMillis(), sourceTool,
-            mtimeMs = mtimeMs, sizeBytes = sizeBytes,
+            mtimeMs = mtimeMs, sizeBytes = sizeBytes, snapshot = snapshot,
         )
+        val entries = map.values.iterator()
+        while (map.size > 128 || retained > 2 * 1024 * 1024) {
+            retained -= entries.next().weight
+            entries.remove()
+        }
     }
 
     /**
@@ -80,7 +90,24 @@ class ReadFileState {
     }
 
     @Synchronized
-    fun clear() = map.clear()
+    fun clear() {
+        retained = 0
+        map.clear()
+    }
+
+    @Synchronized
+    fun matches(path: String, actual: String): Boolean {
+        val key = normalizePath(path)
+        val entry = map[key] ?: return false
+        val matches = if (entry.snapshot != null) entry.snapshot == actual else if (entry.isPartialView) {
+            actual.lineSequence().drop(entry.offset ?: 0).take(entry.limit ?: Int.MAX_VALUE).joinToString("\n") == entry.content
+        } else actual == entry.content
+        if (!matches) {
+            map.remove(key)
+            retained -= entry.weight
+        }
+        return matches
+    }
 
     @Synchronized
     fun entries(): List<Entry> = map.values.toList()
@@ -125,7 +152,7 @@ class ReadFileState {
      */
     @Synchronized
     fun hydrate(messages: List<ApiMessage>) {
-        map.clear()
+        clear()
         val resultsByCallId = messages.filter { it.role == "tool" && it.toolCallId != null }
             .associateBy({ it.toolCallId!! }, { it.content.orEmpty() })
         for (msg in messages) {

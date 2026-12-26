@@ -22,7 +22,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import com.andmx.ui2.settings.tr
+import com.andmx.i18n.tr
 
 /** Events streamed out of an agent turn for the UI to render. */
 sealed interface AgentEvent {
@@ -97,7 +97,7 @@ data class TurnContext(
  * sandbox, feed results back, repeat until the model answers in plain text.
  */
 class AgentEngine(
-    private val tools: List<Tool>,
+    tools: List<Tool>,
     private val client: LlmApi,
     private val compactor: ContextCompactor = ContextCompactor(
         client = TracedLlm(client, ModelCallTrace.Source.COMPACT),
@@ -151,9 +151,9 @@ class AgentEngine(
     private val history = mutableListOf<ApiMessage>().also { h ->
         baseSystemBlocks().forEach { h += ApiMessage(role = "system", content = it) }
     }
-    private var extraTools: List<Tool> = emptyList()
-    private val allTools get() = tools + extraTools + runtimeTools()
-    private val toolsByName get() = allTools.associateBy { it.name }
+    private val registry = ToolRegistry(tools, runtimeTools)
+    private val allTools get() = registry.snapshot().tools
+    private val toolsByName get() = registry.snapshot().byName
     private var systemSuffix: String = ""
     private var persona: String = ""
     /** Meta-user context (agentsMd/skills/date); injected into the FIRST user message of a session. */
@@ -186,7 +186,7 @@ class AgentEngine(
     val managesGoalTokens: Boolean get() = goalState != null
 
     /** Register additional tools at runtime (e.g. from MCP servers). */
-    fun addTools(more: List<Tool>) { extraTools = extraTools + more }
+    fun addTools(more: List<Tool>) = registry.register(more)
 
     /** (name, description) of all currently-registered tools, for the plugins page. */
     fun listTools(): List<Pair<String, String>> = allTools.map { it.name to it.description }
@@ -397,6 +397,17 @@ class AgentEngine(
         return true
     }
 
+    internal fun compactionBoundary(result: ContextCompactor.CompactionResult) = buildJsonObject {
+        put("removed", result.removedCount)
+        put("tokensBefore", result.tokensBefore)
+        put("tokensAfter", result.tokensAfter)
+        put("summary", result.summary)
+        val recent = result.compacted.dropWhile { it.role == "system" }.drop(1).map {
+            it.copy(toolCalls = it.toolCalls?.map(DeviceInputPrivacy::record))
+        }
+        put("preserved", com.andmx.data.session.preservedMessages(recent))
+    }
+
     suspend fun compactNow(
         settings: ProviderSettings,
         turn: TurnContext,
@@ -424,10 +435,7 @@ class AgentEngine(
         hooks?.runEvent(com.andmx.agent.hooks.HookSystem.HookEvent.POST_COMPACT)
         sessionEvents?.invoke(
             com.andmx.data.session.SessionEventType.COMPACT_BOUNDARY,
-            buildJsonObject {
-                put("removed", result.removedCount)
-                put("summary", result.summary)
-            },
+            compactionBoundary(result),
         )
         return "已压缩：移除 ${result.removedCount} 条历史 · ${result.tokensBefore}→${result.tokensAfter} tokens"
     }
@@ -609,7 +617,7 @@ class AgentEngine(
             buildJsonObject { put("errorType", "turn_cancelled") },
         )
         if (machine != null) {
-            runCatching {
+            attempt {
                 if (com.andmx.agent.turn.canTransitionTo(machine.state.phase, com.andmx.agent.turn.TurnPhase.COMPLETING)) {
                     machine.complete("", "cancelled")
                 } else {
@@ -767,10 +775,7 @@ class AgentEngine(
                     )
                     sessionEvents?.invoke(
                         com.andmx.data.session.SessionEventType.COMPACT_BOUNDARY,
-                        buildJsonObject {
-                            put("removed", result.removedCount)
-                            put("summary", result.summary)
-                        },
+                        compactionBoundary(result),
                     )
                     emit(AgentEvent.AssistantDelta("\n_(上下文已自动压缩: 移除 ${result.removedCount} 条历史消息)_\n"))
                 } else {
@@ -1108,7 +1113,7 @@ class AgentEngine(
                 finishTurn(machine, msg.content.orEmpty())
                 return
             }
-            runCatching {
+            attempt {
                 val phase = machine.state.phase
                 if (phase == com.andmx.agent.turn.TurnPhase.SCHEDULING_TOOLS) {
                     machine.startToolExecution()
@@ -1130,7 +1135,7 @@ class AgentEngine(
         machine: com.andmx.agent.turn.TurnMachine,
         response: String,
     ) {
-        runCatching {
+        attempt {
             val phase = machine.state.phase
             if (
                 phase == com.andmx.agent.turn.TurnPhase.EXECUTING_TOOLS &&
@@ -1161,7 +1166,7 @@ class AgentEngine(
         message: String,
         resultType: String,
     ) {
-        runCatching { machine.fail(errorType, message, resultType) }
+        attempt { machine.fail(errorType, message, resultType) }
         sessionEvents?.invoke(
             com.andmx.data.session.SessionEventType.TURN_ERROR,
             buildJsonObject {
@@ -1194,7 +1199,7 @@ class AgentEngine(
             goalVerifier.verify(history.toList(), goal, turn, settings)
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             emit(AgentEvent.Failed("目标验证调用失败: ${t.message ?: "未知错误"}", errorType = "model_error"))
             return false
         }
@@ -1342,7 +1347,7 @@ class AgentEngine(
                 true
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 val restriction = if (t is java.io.IOException) com.andmx.llm.networkRestriction() else null
                 lastError = listOfNotNull(restriction?.let { tr(it) }, t.message ?: tr("请求失败")).joinToString(" · ")
                 lastModelError = lastError
@@ -1400,7 +1405,7 @@ class AgentEngine(
         return ResultBudget.apply(output, cap)
     }
 
-    private fun spillToolArtifact(toolName: String, output: String): String? = runCatching {
+    private fun spillToolArtifact(toolName: String, output: String): String? = attempt {
         val dir = java.io.File(System.getProperty("java.io.tmpdir"), "andmx-tool-artifacts")
         dir.mkdirs()
         val safe = toolName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "tool" }
@@ -1437,7 +1442,7 @@ class AgentEngine(
         else -> "tool_execution_failed"
     }
 
-    private fun parseArgs(raw: String): JsonObject = runCatching {
+    private fun parseArgs(raw: String): JsonObject = attempt {
         json.parseToJsonElement(raw).jsonObject
     }.getOrElse { JsonObject(emptyMap()) }
 
@@ -1538,6 +1543,7 @@ class AgentEngine(
 
     /** Execute a single tool call: PRE_TOOL_USE hook → approval → run → POST_TOOL_USE hook. */
     private suspend fun executeToolCall(call: com.andmx.llm.ApiToolCall, validation: Boolean = false): ToolResult {
+        com.andmx.workspace.TaskWorkspace.current()?.verify()
         if (call.function.name in hiddenTools()) {
             return ToolResult(TurnToolGate.denial(call.function.name), isError = true)
         }
@@ -1635,11 +1641,13 @@ class AgentEngine(
             onTimeout = { ToolResult(ToolTimeout.errorText(it), isError = true) },
         ) {
             try {
-                if (tool is ExecutionAwareTool) tool.execute(call.id, args)
-                else tool.execute(args)
+                com.andmx.workspace.WorkspaceMutations.run(tool.name) {
+                    if (tool is ExecutionAwareTool) tool.execute(call.id, args)
+                    else tool.execute(args)
+                }
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 ToolResult("工具异常: ${t.message}", isError = true)
             }
         }
@@ -1663,7 +1671,7 @@ class AgentEngine(
     }
 
     companion object {
-        const val META_USER_REMINDER_PREFIX = "<system-reminder>"
+        const val META_USER_REMINDER_PREFIX = ContextBreakdown.META_USER_REMINDER_PREFIX
 
         const val MAX_PARALLEL_TOOL_CALLS = ToolScheduler.DEFAULT_MAX_CONCURRENCY
         const val MAX_OUTPUT_TOKEN_CONTINUATIONS = OutputTokenContinuation.MAX

@@ -323,6 +323,14 @@ class SmokeTest {
                     ),
                 )
             }
+            repeat(96) { index ->
+                dao.insertMessage(MessageEntity(
+                    conversationId = id,
+                    role = if (index % 2 == 0) "user" else "assistant",
+                    content = "later message $index",
+                    createdAt = created + 4 + index,
+                ))
+            }
             id
         }
         try {
@@ -332,6 +340,8 @@ class SmokeTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithText(narration).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(narration).assertIsDisplayed()
             compose.onNodeWithText(title).performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(narration).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("1/1").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("在任务中查找").assertIsDisplayed()
             compose.onNodeWithText("1/1").assertIsDisplayed()
             compose.onNodeWithText(narration).assertIsDisplayed()

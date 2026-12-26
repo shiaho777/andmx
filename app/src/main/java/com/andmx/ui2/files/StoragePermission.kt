@@ -5,7 +5,7 @@ import com.andmx.ui2.settings.tr
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
+import com.andmx.android.hasAllFilesAccess
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,10 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-
-fun hasAllFilesAccess(): Boolean =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
-    else true
 
 @Composable
 fun StoragePermissionGate(onGranted: @Composable () -> Unit) {

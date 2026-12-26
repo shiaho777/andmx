@@ -3,10 +3,11 @@ package com.andmx.agent
 import android.content.Context
 import com.andmx.diff.CodexPatchEngine
 import com.andmx.diff.PatchEngine
-import com.andmx.diff.PatchFileSystem
+import com.andmx.diff.FileEdit
+import com.andmx.workspace.TrackedFiles
 import com.andmx.workspace.ChangeTracker
 import com.andmx.workspace.WorkspaceAccess
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -21,13 +22,6 @@ class ApplyPatchTool(
 ) : Tool {
     private val access = WorkspaceAccess(context)
     private val appContext = context.applicationContext
-
-    private inner class AccessAdapter : PatchFileSystem {
-        override fun exists(path: String): Boolean = runBlocking { access.exists(path) }
-        override fun read(path: String): String = runBlocking { access.readText(path) }
-        override fun write(path: String, content: String) = runBlocking { access.writeText(path, content) }
-        override fun delete(path: String) { runBlocking { access.deleteFile(path) } }
-    }
 
     override val name = "apply_patch"
     override val description =
@@ -52,69 +46,25 @@ class ApplyPatchTool(
         val patch = args["patch"]?.jsonPrimitive?.content
             ?: return ToolResult("缺少参数 patch", isError = true)
         val path = args["path"]?.jsonPrimitive?.content
-        return runCatching {
-            if (CodexPatchEngine.isFreeform(patch)) applyFreeform(patch)
-            else {
-                if (path == null) ToolResult("unified diff 模式需要 path 参数", isError = true)
-                else applyUnified(path, patch)
-            }
-        }.getOrElse { ToolResult("应用补丁失败: ${it.message}", isError = true) }
-    }
-
-    private fun applyFreeform(patch: String): ToolResult {
-        val adapter = AccessAdapter()
-        return when (val r = CodexPatchEngine.apply(patch, adapter)) {
-            is CodexPatchEngine.Result.Ok -> {
-                for (change in r.changes) {
-                    if (change.action == CodexPatchEngine.Action.DELETE) {
-                        ChangeTracker.record(conversationId, change.path, change.oldContent, "", existedBefore = true)
-                    } else if (change.action == CodexPatchEngine.Action.ADD) {
-                        ChangeTracker.record(
-                            conversationId,
-                            change.newPath ?: change.path,
-                            "",
-                            change.newContent,
-                            existedBefore = false,
-                        )
-                    } else {
-                        ChangeTracker.record(
-                            conversationId,
-                            change.path,
-                            change.oldContent,
-                            change.newContent,
-                            existedBefore = true,
-                        )
-                    }
+        val files = TrackedFiles(access)
+        return try {
+            val edits = if (CodexPatchEngine.isFreeform(patch)) {
+                CodexPatchEngine.plan(patch, files::resolve, files::read)
+            } else {
+                val resolved = files.resolve(requireNotNull(path) { "unified diff 模式需要 path 参数" })
+                val original = files.read(resolved)
+                when (val result = PatchEngine.apply(original.orEmpty(), patch)) {
+                    is PatchEngine.Result.Ok -> listOf(FileEdit(resolved, original, result.content))
+                    is PatchEngine.Result.Fail -> error(result.reason)
                 }
-                r.changes.forEach { change ->
-                    invalidateWorkspaceIndex(appContext, access, change.newPath ?: change.path)
-                }
-                val summary = r.changes.joinToString(", ") { c ->
-                    val verb = when (c.action) {
-                        CodexPatchEngine.Action.ADD -> "新建"
-                        CodexPatchEngine.Action.UPDATE -> "更新"
-                        CodexPatchEngine.Action.DELETE -> "删除"
-                    }
-                    "$verb ${c.newPath ?: c.path}"
-                }
-                ToolResult("已应用补丁: $summary (${r.changes.size} 个文件)")
             }
-            is CodexPatchEngine.Result.Fail -> ToolResult("应用补丁失败: ${r.reason}", isError = true)
-        }
-    }
-
-    private fun applyUnified(path: String, patch: String): ToolResult {
-        val resolved = access.resolvePath(path)
-        val existed = runBlocking { access.exists(resolved) }
-        val original = if (existed) runBlocking { access.readText(resolved) } else ""
-        return when (val r = PatchEngine.apply(original, patch)) {
-            is PatchEngine.Result.Ok -> {
-                runBlocking { access.writeText(resolved, r.content) }
-                ChangeTracker.record(conversationId, resolved, original, r.content, existedBefore = existed)
-                invalidateWorkspaceIndex(appContext, access, resolved)
-                ToolResult("已应用补丁到 $resolved")
-            }
-            is PatchEngine.Result.Fail -> ToolResult("应用补丁失败: ${r.reason}", isError = true)
+            ChangeTracker.commit(conversationId, files, edits)
+            edits.forEach { invalidateWorkspaceIndex(appContext, access, it.path) }
+            ToolResult("已应用补丁: " + edits.joinToString { it.path })
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Exception) {
+            ToolResult("应用补丁失败: ${failure.message}", isError = true)
         }
     }
 }

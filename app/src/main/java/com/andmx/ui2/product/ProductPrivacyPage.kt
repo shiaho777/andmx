@@ -30,7 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.andmx.computeruse.AndmxAccessibilityService
 import com.andmx.computeruse.MediaProjectionManagerHolder
-import com.andmx.ui2.files.hasAllFilesAccess
+import com.andmx.android.hasAllFilesAccess
 import com.andmx.ui2.settings.SettingsPage
 import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.tr

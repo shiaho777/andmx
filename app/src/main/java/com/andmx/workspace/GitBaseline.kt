@@ -995,12 +995,12 @@ class GitBaseline(
     suspend fun commitGraph(
         workspacePath: String,
         limit: Int = 50,
-    ): List<com.andmx.ui2.files.CommitNode> = withContext(Dispatchers.IO) {
+    ): List<com.andmx.workspace.CommitNode> = withContext(Dispatchers.IO) {
         ensureGit(workspacePath)
         val n = limit.coerceIn(1, 200)
         val script = "cd '$workspacePath' 2>/dev/null && git log --format=%H|%P|%s|%an|%at -n $n 2>/dev/null"
         val res = runShell(workspacePath, script, login = false)
-        runCatching { com.andmx.ui2.files.GitGraphParser.parse(res.stdout, n) }.getOrDefault(emptyList())
+        runCatching { GitGraphParser.parse(res.stdout, n) }.getOrDefault(emptyList())
     }
 
     suspend fun commitLogRaw(

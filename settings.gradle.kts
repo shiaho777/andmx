@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AndMX"
-include(":app")
+include(":app", ":core:model", ":core:llm", ":core:diff", ":core:agent")

@@ -114,8 +114,9 @@ class ContextCompactor(
         maxOutputTokens: Int = 0,
     ): AutoCompactDecision {
         val estimated = estimateTokens(history)
-        val tokenCount = currentInputTokens(history)
-        val source = if (providerUsageTokenOverride(history) != null) "provider_usage" else "estimate"
+        val usage = providerUsageTokenOverride(history)
+        val tokenCount = usage?.first ?: estimated
+        val source = if (usage != null) "provider_usage" else "estimate"
         val threshold = if (autoCompactTokenLimit > 0) autoCompactTokenLimit
         else autoCompactThresholdTokens(effectiveContextWindow(contextWindow, maxOutputTokens))
         fun decision(should: Boolean, reason: String) = AutoCompactDecision(
@@ -198,12 +199,11 @@ class ContextCompactor(
         if (nonSystem.size <= keepRecentMessages) return null
 
         // Find a safe split point: don't cut in the middle of a tool_call → tool_result pair
-        var keepCount = keepRecentMessages
-        val splitIndex = nonSystem.size - keepCount
+        val splitIndex = nonSystem.size - keepRecentMessages
         // If the message at splitIndex is a tool_result, move the boundary back to include
         // the corresponding assistant message with tool_calls
         var adjustedSplit = splitIndex
-        while (adjustedSplit > 0 && nonSystem[adjustedSplit].role == "tool") {
+        while (adjustedSplit in 1 until nonSystem.size && nonSystem[adjustedSplit].role == "tool") {
             adjustedSplit--
         }
         // Also check if the message before is an assistant with tool_calls
@@ -211,33 +211,17 @@ class ContextCompactor(
             adjustedSplit--
         }
 
-        val toCompact = nonSystem.take(adjustedSplit).take(maxMessagesToCompact)
+        val toCompact = nonSystem.take(adjustedSplit)
         val toKeep = nonSystem.drop(adjustedSplit)
 
         if (toCompact.isEmpty()) return null
 
-        // Build a structured compaction prompt
-        val compactPrompt = buildCompactionPrompt(toCompact) +
-            if (instructions.isNotBlank()) {
-                "\n\n--- Additional summary instructions from the user ---\n$instructions"
-            } else {
-                ""
-            }
-        val systemPrompt = if (customCompactPrompt.isNotBlank()) customCompactPrompt else COMPACTION_SYSTEM_PROMPT
-
-        val request = ChatRequest(
-            model = turn.model,
-            messages = listOf(
-                ApiMessage(role = "system", content = systemPrompt),
-                ApiMessage(role = "user", content = compactPrompt),
-            ),
-        )
-
-        return runCatching {
-            val result = client.chat(request)
-            val raw = result.getOrNull()?.content ?: return null
-            val summary = extractSummary(raw)
-
+        val system = customCompactPrompt.ifBlank { COMPACTION_SYSTEM_PROMPT }
+        return attempt {
+            val summary = summarize(toCompact, turn, system) { batch ->
+                buildCompactionPrompt(batch) + if (instructions.isBlank()) ""
+                else "\n\n--- Additional summary instructions from the user ---\n$instructions"
+            } ?: return null
             val compacted = systemMsgs +
                 ApiMessage(
                     role = "user",
@@ -289,19 +273,10 @@ class ContextCompactor(
 
         if (nonSystem.isEmpty()) return null
 
-        val checkpointPrompt = buildCheckpointPrompt(nonSystem, goal)
-        val request = ChatRequest(
-            model = turn.model,
-            messages = listOf(
-                ApiMessage(role = "system", content = CHECKPOINT_SYSTEM_PROMPT),
-                ApiMessage(role = "user", content = checkpointPrompt),
-            ),
-        )
-
-        return runCatching {
-            val result = client.chat(request)
-            val summary = result.getOrNull()?.content ?: return null
-
+        return attempt {
+            val summary = summarize(nonSystem, turn, CHECKPOINT_SYSTEM_PROMPT) {
+                buildCheckpointPrompt(it, goal)
+            } ?: return null
             val compacted = systemMsgs +
                 ApiMessage(role = "user", content = "[上下文检查点] 以下是完整的任务交接摘要:\n\n$summary")
 
@@ -311,6 +286,45 @@ class ContextCompactor(
         }.getOrNull()
     }
 
+    private suspend fun summarize(
+        messages: List<ApiMessage>,
+        turn: TurnContext,
+        system: String,
+        prompt: (List<ApiMessage>) -> String,
+    ): String? {
+        var start = 0
+        var previous = ""
+        while (start < messages.size) {
+            var end = start + minOf(maxMessagesToCompact.coerceAtLeast(1), messages.size - start)
+            while (end < messages.size && messages[end].role == "tool") end++
+            val content = buildString {
+                if (previous.isNotEmpty()) {
+                    appendLine("Merge this earlier summary with the next segment. Retain unresolved work and constraints.")
+                    appendLine(previous)
+                }
+                append(prompt(messages.subList(start, end)))
+            }
+            val request = ChatRequest(model = turn.model, messages = listOf(
+                ApiMessage(role = "system", content = system),
+                ApiMessage(role = "user", content = content),
+            ))
+            val raw = client.chat(request).getOrThrow().content ?: return null
+            previous = extractSummary(raw)
+            if (previous.removePrefix("Summary:").isBlank()) return null
+            start = end
+        }
+        val first = messages.firstOrNull { it.role == "user" }?.content.orEmpty()
+        val original = when {
+            first.startsWith("This session is being continued") || first.startsWith("[上下文检查点]") ->
+                first.substringAfter(ORIGINAL, "").substringBefore(END_ORIGINAL)
+            else -> first.excerpt(1600)
+        }
+        return if (original.isBlank()) previous else "$ORIGINAL$original$END_ORIGINAL$previous"
+    }
+
+    private fun String.excerpt(limit: Int): String =
+        if (length <= limit) this else take(limit / 2) + "…[omitted]…" + takeLast(limit / 2)
+
     private fun recordEvent(type: String, tokensBefore: Int, tokensAfter: Int, removed: Int, model: String) {
         _compactionEvents.value = (_compactionEvents.value + CompactionEvent(type, System.currentTimeMillis(), tokensBefore, tokensAfter, removed, model)).takeLast(20)
     }
@@ -319,27 +333,28 @@ class ContextCompactor(
         appendLine("--- Conversation history so far ---")
         for (msg in messages) {
             when (msg.role) {
+                "system" -> appendLine("[System reminder] ${msg.content.orEmpty().excerpt(600)}")
                 "user" -> {
                     appendLine("[User]")
-                    msg.content?.let { appendLine(it.take(600)) }
+                    msg.content?.let { appendLine(if (it.startsWith("This session is being continued") || it.startsWith("[上下文检查点]")) it else it.excerpt(600)) }
                 }
                 "assistant" -> {
                     if (msg.toolCalls?.isNotEmpty() == true) {
                         appendLine("[Assistant - tool calls]")
                         for (call in msg.toolCalls) {
-                            appendLine("  → ${call.function.name}(${call.function.arguments.take(200)})")
+                            appendLine("  → ${call.function.name}(${call.function.arguments.excerpt(200)})")
                         }
                     }
                     msg.content?.let {
                         if (it.isNotBlank()) {
                             appendLine("[Assistant]")
-                            appendLine(it.take(400))
+                            appendLine(it.excerpt(400))
                         }
                     }
                 }
                 "tool" -> {
                     appendLine("[Tool result${msg.name.orEmpty().takeIf { n -> n.isNotBlank() }?.let { " · $it" }.orEmpty()}]")
-                    msg.content?.let { appendLine(it.take(300)) }
+                    msg.content?.let { appendLine(it.excerpt(300)) }
                 }
             }
             appendLine()
@@ -372,27 +387,28 @@ class ContextCompactor(
         appendLine("--- 完整对话历史 ---")
         for (msg in messages) {
             when (msg.role) {
+                "system" -> appendLine("[System reminder] ${msg.content.orEmpty().excerpt(600)}")
                 "user" -> {
                     appendLine("[用户]")
-                    msg.content?.let { appendLine(it.take(500)) }
+                    msg.content?.let { appendLine(it.excerpt(500)) }
                 }
                 "assistant" -> {
                     if (msg.toolCalls?.isNotEmpty() == true) {
                         appendLine("[助手 - 工具调用]")
                         for (call in msg.toolCalls) {
-                            appendLine("  → ${call.function.name}(${call.function.arguments.take(200)})")
+                            appendLine("  → ${call.function.name}(${call.function.arguments.excerpt(200)})")
                         }
                     }
                     msg.content?.let {
                         if (it.isNotBlank()) {
                             appendLine("[助手]")
-                            appendLine(it.take(500))
+                            appendLine(it.excerpt(500))
                         }
                     }
                 }
                 "tool" -> {
                     appendLine("[工具结果]")
-                    msg.content?.let { appendLine(it.take(300)) }
+                    msg.content?.let { appendLine(it.excerpt(300)) }
                 }
             }
             appendLine()
@@ -400,6 +416,8 @@ class ContextCompactor(
     }
 
     companion object {
+        private const val ORIGINAL = "[Historical user request, later corrections take precedence]\n"
+        private const val END_ORIGINAL = "\n[End historical request]\n\n"
         const val DEFAULT_CONTEXT_WINDOW = 200_000
         const val OUTPUT_RESERVE_TOKENS = 32_000
         /** Upstream caps the preflight output reserve at 21K for threshold math. */

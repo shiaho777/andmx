@@ -39,6 +39,56 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class TaskComposerTest {
+    private fun selectedProject(context: Context): String {
+        val manager = com.andmx.workspace.ProjectManager(context)
+        return manager.hostPath.value ?: manager.guestMountPath
+    }
+
+    @Test
+    fun failedScheduledTurnDoesNotConsumeOneShotOrReplay() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ConversationRepository(context)
+        val cron = com.andmx.data.CronStore(context)
+        val providers = ProviderStore(context)
+        val settings = SettingsStore(context)
+        val before = settings.settings.first()
+        val controller = ChatController.get(context)
+        val provider = "andmx-automation-fixture"
+        val id = repo.createConversation(selectedProject(context), "Scheduled")
+        val server = MockWebServer()
+        var automationId = ""
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse().setResponseCode(400).setBody("""{"error":{"message":"fixture rejection"}}""")
+            }
+            server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+            providers.upsert(ProviderDefinition(
+                id = provider, name = provider, kind = ProviderKind.OPENAI,
+                baseUrl = server.url("/v1").toString(), apiKey = "fixture",
+                models = mapOf("fixture" to ModelDefinition(contextWindow = 64000)),
+                requestMaxRetries = 0, streamMaxRetries = 0,
+            ))
+            settings.update(before.copy(activeProviderId = provider, model = "fixture"))
+            val item = cron.createDeferred(id, "once", "one scheduled input", "fixture", 1)
+            automationId = item.id
+            withTimeout(30000) {
+                controller.launchTurn(id, item.prompt, automation = item).join()
+                controller.launchTurn(id, item.prompt, automation = item).join()
+            }
+            assertEquals("failed", repo.conversation(id)?.taskStatus)
+            assertEquals("failed", cron.get(item.id)?.lifecycleStatus)
+            assertEquals(0, cron.get(item.id)?.runCount)
+            assertEquals(1, repo.messages(id).count { it.role == "user" })
+        } finally {
+            settings.update(before)
+            providers.delete(provider)
+            if (automationId.isNotBlank()) cron.delete(automationId)
+            repo.delete(id)
+            server.shutdown()
+        }
+    }
+
     @Test
     fun newTaskUsesFullAccessBeforeAndAfterPlanning() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -66,8 +116,8 @@ class TaskComposerTest {
         val providers = ProviderStore(context)
         val settings = SettingsStore(context)
         val before = settings.settings.first()
-        val source = repo.createConversation("/workspace", "Original")
-        val vm = withContext(Dispatchers.Main) { ChatViewModel(context) }
+        val source = repo.createConversation(selectedProject(context), "Original")
+        val vm = withContext(Dispatchers.Main) { com.andmx.chatFixture(context) }
         val provider = "andmx-version-test"
         val server = MockWebServer()
         val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -134,9 +184,9 @@ class TaskComposerTest {
         val providers = ProviderStore(context)
         val settings = SettingsStore(context)
         val before = settings.settings.first()
-        val a = repo.createConversation("/workspace", "Queue A")
-        val b = repo.createConversation("/workspace", "Queue B")
-        val vm = withContext(Dispatchers.Main) { ChatViewModel(context) }
+        val a = repo.createConversation(selectedProject(context), "Queue A")
+        val b = repo.createConversation(selectedProject(context), "Queue B")
+        val vm = withContext(Dispatchers.Main) { com.andmx.chatFixture(context) }
         val controller = ChatController.get(context)
         val server = MockWebServer()
         val firstRequest = CompletableDeferred<Unit>()
@@ -227,7 +277,7 @@ class TaskComposerTest {
         val attachment = Attachment("a.png", "content://fixture/a")
         val goal = QueuedMessage("/goal replace task A only", goalCommand = true)
         repo.setPendingQueue(a, """[{"text":"/goal replace task A only","goalCommand":true}]""")
-        val vm = withContext(Dispatchers.Main) { ChatViewModel(context) }
+        val vm = withContext(Dispatchers.Main) { com.andmx.chatFixture(context) }
         try {
             withTimeout(20000) {
                 withContext(Dispatchers.Main) {

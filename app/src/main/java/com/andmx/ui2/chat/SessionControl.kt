@@ -75,7 +75,12 @@ internal class SessionControl {
     val sessionAccessOrder = java.util.Collections.synchronizedList(mutableListOf<Long>())
     val lastAccessAt = ConcurrentHashMap<Long, Long>()
     var focusedConversationIdProvider: () -> Long = { 0L }
-    var queuedConversationIdsProvider: () -> Set<Long> = { emptySet() }
+    private val queueOwners = ConcurrentHashMap<Job, () -> Set<Long>>()
+
+    fun trackQueues(owner: Job, provider: () -> Set<Long>) {
+        queueOwners[owner] = provider
+        owner.invokeOnCompletion { queueOwners.remove(owner, provider) }
+    }
 
     fun touchAccess(conversationId: Long, now: Long = System.currentTimeMillis()) {
         lastAccessAt[conversationId] = now
@@ -87,7 +92,7 @@ internal class SessionControl {
         if (pendingApprovals.value.containsKey(conversationId)) facts += "interaction"
         val session = sessions[conversationId]
         if (session?.pending != null || session?.pendingAnswer != null) facts += "interaction"
-        if (conversationId in queuedConversationIdsProvider()) facts += "queued"
+        if (queueOwners.values.any { conversationId in it() }) facts += "queued"
         if (sessionToolQueues[conversationId]?.isNotEmpty() == true) facts += "queued"
         if (backgroundTasksByConversation[conversationId]?.list()
                 ?.any { it.state == com.andmx.agent.BackgroundTasks.TaskState.RUNNING } == true
@@ -105,7 +110,7 @@ internal class SessionControl {
     val subAgentWatchJobs = ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
     val approvalRulesByConversation = ConcurrentHashMap<Long, ConcurrentHashMap<String, ApprovalScope>>()
     val liveChatEvents = ConcurrentHashMap<Long, MutableSharedFlow<ChatEvent>>()
-    val runningConversations = ConcurrentHashMap.newKeySet<Long>()
+    val runningConversations get() = runningIds.value
     val turnJobs = ConcurrentHashMap<Long, Job>()
     val sessionToolQueues = ConcurrentHashMap<Long, MutableList<String>>()
     val sessionToolDrainJobs = ConcurrentHashMap<Long, Job>()
@@ -147,20 +152,14 @@ internal class SessionControl {
     fun activeTurnJob(conversationId: Long): Job? =
         turnJobs[conversationId]?.takeIf { it.isActive }
 
-    private fun publishRunning() {
-        _runningIds.value = runningConversations.toSet()
-    }
-
     fun beginTurn(conversationId: Long) {
-        runningConversations += conversationId
+        _runningIds.update { it + conversationId }
         touchAccess(conversationId)
-        publishRunning()
     }
 
     fun endTurn(conversationId: Long) {
-        runningConversations -= conversationId
+        _runningIds.update { it - conversationId }
         touchAccess(conversationId)
-        publishRunning()
     }
 
     fun cancelTurnJob(conversationId: Long) {
@@ -177,7 +176,6 @@ internal class SessionControl {
     ): Job {
         turnJobs[conversationId]?.takeUnless { it.isCompleted }?.let { return it }
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            beginTurn(conversationId)
             acquire()
             try {
                 block()
@@ -191,6 +189,7 @@ internal class SessionControl {
                 if (turnJobs.remove(conversationId, job)) endTurn(conversationId)
             }
         }
+        if (!job.isCompleted) beginTurn(conversationId)
         job.start()
         return job
     }
