@@ -23,7 +23,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * ZCode `memory-agent-loop` 对齐：回合结束后起一个受限子代理做记忆抽取。
+ * 回合结束后起一个受限子代理做记忆抽取。
  * 与上游的差异：上游在请求面挂全工具目录、在执行边界按策略拒绝；这里只下发
  * 安全工具（workspace 只读三件套 + memory_* 受限写），没有的工具天然调不到。
  * 启发式 extractFromTurn 仍保留为原始证据流，本代理负责直接维护 MEMORY.md。

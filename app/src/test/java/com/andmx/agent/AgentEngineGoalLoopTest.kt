@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ZCode 3.11.x goal 自主交付循环：回合终答 → 独立 verifier 判定 →
+ * goal 自主交付循环：回合终答 → 独立 verifier 判定 →
  * 未过则注入 continuation 续跑，直到通过 / 预算耗尽 / 迭代上限。
  */
 class AgentEngineGoalLoopTest {

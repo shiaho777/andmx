@@ -155,7 +155,7 @@ class ChatTimelineTest {
     }
 
     fun changeToolsGroupSeparatelyFromReads() {
-        // ZCode changes/execute 分组：Edit+Write 同组，Read 不与改动混组。
+        // changes/execute 分组：Edit+Write 同组，Read 不与改动混组。
         val timeline = buildTimeline(
             messages = emptyList(),
             tools = listOf(

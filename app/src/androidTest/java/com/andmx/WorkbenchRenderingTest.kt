@@ -40,7 +40,6 @@ import com.andmx.ui2.chat.ConversationViewport
 import com.andmx.ui2.chat.ApprovalBanner
 import com.andmx.ui2.chat.ApprovalRequest
 import com.andmx.ui2.chat.ApprovalScope
-import com.andmx.ui2.chat.ExecMode
 import com.andmx.ui2.chat.FileRewindDialog
 import com.andmx.ui2.chat.TimelineItem
 import com.andmx.ui2.chat.ToolCall
@@ -84,8 +83,6 @@ class WorkbenchRenderingTest {
                     reasoningEffort = "",
                     reasoning = null,
                     onReasoningSelected = {},
-                    execMode = ExecMode.from("confirm"),
-                    onExecModeSelected = {},
                     slashSuggestions = suggestions,
                     onPickSlash = { draft.value = SlashCommands.complete(it) },
                 )
@@ -127,8 +124,6 @@ class WorkbenchRenderingTest {
                     reasoningEffort = "",
                     reasoning = null,
                     onReasoningSelected = {},
-                    execMode = ExecMode.from("confirm"),
-                    onExecModeSelected = {},
                 )
             }
         }

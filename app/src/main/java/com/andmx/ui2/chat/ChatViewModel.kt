@@ -8,7 +8,6 @@ import com.andmx.agent.GoalStatus
 import com.andmx.agent.SlashCommands
 import com.andmx.agent.SlashResult
 import com.andmx.agent.WorkflowPrompt
-import com.andmx.agent.ApprovalMode
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -75,9 +74,8 @@ class ChatViewModel @Inject constructor(
 
     private val _reasonings = MutableStateFlow<List<ReasoningItem>>(emptyList())
     val reasonings: StateFlow<List<ReasoningItem>> = _reasonings.asStateFlow()
-    private var currentReasoningId: String? = null
-    private val currentReasoningText = StringBuilder()
     val liveReasoning = StreamingDraft(viewModelScope)
+    private val reasoningStream = ReasoningStream(_reasonings, liveReasoning, ::nextProcessSortKey)
 
     private val _approvals = MutableStateFlow<List<ApprovalItem>>(emptyList())
     val approvals: StateFlow<List<ApprovalItem>> = _approvals.asStateFlow()
@@ -94,7 +92,7 @@ class ChatViewModel @Inject constructor(
     private val _contextWindow = MutableStateFlow(128_000)
     val contextWindow: StateFlow<Int> = _contextWindow.asStateFlow()
 
-    /** 上下文来源分解（ZCode chat.contextUsage.breakdown 对齐）。 */
+    /** 上下文来源分解。 */
     val contextBreakdown: StateFlow<List<ChatController.ContextBreakdownItem>> = controller.contextBreakdown
 
     data class CompactNotice(val running: Boolean, val text: String)
@@ -108,7 +106,7 @@ class ChatViewModel @Inject constructor(
     private val _subAgentItems = MutableStateFlow<List<SubAgentItem>>(emptyList())
     val subAgentItems: StateFlow<List<SubAgentItem>> = _subAgentItems.asStateFlow()
 
-    /** Goal 完成度验证时间线（ZCode goalVerifications 对齐）。 */
+    /** Goal 完成度验证时间线。 */
     private val _goalVerifications = MutableStateFlow<List<GoalVerifyItem>>(emptyList())
     val goalVerifications: StateFlow<List<GoalVerifyItem>> = _goalVerifications.asStateFlow()
 
@@ -143,13 +141,10 @@ class ChatViewModel @Inject constructor(
     private val _gitInfo = MutableStateFlow<com.andmx.workspace.GitBaseline.GitInfo?>(null)
     val gitInfo: StateFlow<com.andmx.workspace.GitBaseline.GitInfo?> = _gitInfo.asStateFlow()
 
-    private val _pendingYoloConfirmation = MutableStateFlow(false)
-    val pendingYoloConfirmation: StateFlow<Boolean> = _pendingYoloConfirmation.asStateFlow()
-
     private val _queue = MutableStateFlow<List<QueuedMessage>>(emptyList())
     val queue: StateFlow<List<QueuedMessage>> = _queue.asStateFlow()
 
-    /** 队列暂停原因（ZCode 对齐：停止/出错后队列不丢，等用户手动继续）。 */
+    /** 队列暂停原因（停止/出错后队列不丢，等用户手动继续）。 */
     enum class QueuePause { NONE, STOPPED, ERROR }
 
     private data class TaskQueue(val items: List<QueuedMessage>, val pause: QueuePause)
@@ -227,8 +222,6 @@ class ChatViewModel @Inject constructor(
             }
 
         val reasoningEffort: String get() = reasoning?.selectedLevel(settings.reasoningEffort) ?: "off"
-
-        val execMode: ExecMode get() = ExecMode.from(settings.approvalMode)
 
         val supportsVideo: Boolean
             get() {
@@ -376,7 +369,6 @@ class ChatViewModel @Inject constructor(
 
     fun switchToConversation(id: Long) {
         if (id == _currentConversationId.value) return
-        cancelYoloMode()
         val oldId = _currentConversationId.value
         if (_contextChips.value.isNotEmpty()) referenceDrafts[oldId] = _contextChips.value
         _contextChips.value = referenceDrafts.remove(id).orEmpty()
@@ -385,7 +377,6 @@ class ChatViewModel @Inject constructor(
         if (_queue.value.isNotEmpty()) backgroundQueues[oldId] = TaskQueue(_queue.value, _queuePaused.value)
         val savedQueue = backgroundQueues.remove(id)
         liveAssistant.reset()
-        liveReasoning.reset()
         outputFlush?.cancel()
         outputBuffers.clear()
         observation?.cancel()
@@ -410,8 +401,7 @@ class ChatViewModel @Inject constructor(
         _messages.value = emptyList()
         _toolCalls.value = emptyList()
         _reasonings.value = emptyList()
-        currentReasoningId = null
-        currentReasoningText.clear()
+        reasoningStream.reset()
         _approvals.value = emptyList()
         _subAgentItems.value = emptyList()
         _goalVerifications.value = emptyList()
@@ -1146,7 +1136,7 @@ class ChatViewModel @Inject constructor(
         runTurn(withContext, images, editMessageId = editId, videos = videos)
     }
 
-    /** turnSteer（ZCode 对齐）：任务运行中把消息直接注入当前轮。 */
+    /** turnSteer：任务运行中把消息直接注入当前轮。 */
     fun steerCurrentTurn(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
@@ -1237,9 +1227,9 @@ class ChatViewModel @Inject constructor(
                 appendLocalAssistant("可用命令：\n" + body)
                 return true
             }
-            is SlashResult.Mode -> {
-                val mode = cmd.mode
-                if (requestExecMode(mode)) appendLocalAssistant("已切换执行模式：${mode.label}")
+            SlashResult.EnterPlan -> {
+                enterPlanMode()
+                appendLocalAssistant(tr("已切换执行模式：${ExecMode.PLAN.label}"))
                 return true
             }
             SlashResult.OpenModel -> {
@@ -1469,37 +1459,6 @@ class ChatViewModel @Inject constructor(
                 }
                 return true
             }
-            is SlashResult.ExecModeSwitch -> {
-                val active = controller.executionMode(_currentConversationId.value)
-                val cur = when {
-                    active == null -> composerConfig.value.execMode
-                    active.planEnabled -> ExecMode.PLAN
-                    else -> active.permission
-                }
-                val options = ExecMode.permissionOptions.joinToString(" / ") { "`${it.id}`" }
-                if (cmd.args.isBlank()) {
-                    appendLocalAssistant(
-                        "当前执行模式：`${cur.id}`（${cur.label}）\n可选：$options" +
-                            tr("\n用法 `/mode <id>`"),
-                    )
-                } else {
-                    val target = ExecMode.from(cmd.args).takeIf {
-                        cmd.args.equals(it.id, true) ||
-                            cmd.args.equals(it.name, true) ||
-                            cmd.args.lowercase() in setOf(
-                                "confirm", "ask", "autoedit", "auto_edit", "full", "full_access",
-                                "readonly", "read_only", "read", "yolo", "build", "edit", "plan",
-                                "guarded", "auto",
-                            )
-                    }
-                    if (target == null) {
-                        appendLocalAssistant("未知模式 `${cmd.args}`，可选：$options")
-                    } else if (requestExecMode(target)) {
-                        appendLocalAssistant("已切换执行模式：${target.label}")
-                    }
-                }
-                return true
-            }
             is SlashResult.SkillInvoke -> {
                 if (cmd.name.isBlank()) {
                     val names = _skills.value.map { it.name }
@@ -1555,7 +1514,7 @@ class ChatViewModel @Inject constructor(
         }
         val goal = controller.goalFor(id)
         val startsTurn = cmd.action in setOf(GoalAction.SET, GoalAction.EDIT, GoalAction.RESUME)
-        val planning = controller.executionMode(id)?.planEnabled ?: (composerConfig.value.execMode == ExecMode.PLAN)
+        val planning = controller.executionMode(id)?.planEnabled == true
         if (startsTurn && planning) {
             show(tr("请先退出计划模式，再启动或恢复目标。"))
             return false
@@ -2008,8 +1967,7 @@ class ChatViewModel @Inject constructor(
         _approvals.value = _approvals.value.filter { it.sortKey < cutKey }
         _subAgentItems.value = _subAgentItems.value.filter { it.sortKey < cutKey }
         _goalVerifications.value = _goalVerifications.value.filter { it.sortKey < cutKey }
-        currentReasoningId = null
-        currentReasoningText.clear()
+        reasoningStream.reset()
         currentAssistantText.clear()
         streamingMessageId = 0L
         processSortCursor = maxOf(
@@ -2084,7 +2042,7 @@ class ChatViewModel @Inject constructor(
     fun stop() {
         pauseQueue(QueuePause.STOPPED)
         flushOutputs()
-        finalizeReasoning()
+        reasoningStream.finish()
         val id = _currentConversationId.value
         if (id > 0L) controller.cancelTurn(id)
         _isLoading.value = false
@@ -2127,7 +2085,7 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** ZCode `/compact`：对话里出分隔状态，不把结果伪装成一条助手回复。 */
+    /** `/compact`：对话里出分隔状态，不把结果伪装成一条助手回复。 */
     fun compressContext(instructions: String = "") {
         if (compactJob?.isActive == true) {
             _compactNotice.value = CompactNotice(running = false, text = tr("已有压缩任务正在运行或排队。"))
@@ -2234,7 +2192,7 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** ZCode selection side-chat 对齐：针对一段回复开独立会话，注入选段上下文。 */
+    /** 针对一段回复开独立会话，注入选段上下文。 */
     fun startSideChat(excerpt: String, question: String) {
         viewModelScope.launch {
             val project = projectManager.hostPath.value ?: projectManager.guestMountPath
@@ -2830,7 +2788,7 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** ZCode 对齐：stop 后队列不丢，进入暂停态等用户手动继续。 */
+    /** stop 后队列不丢，进入暂停态等用户手动继续。 */
     fun resumeQueue() {
         if (_isLoading.value) return
         _queuePaused.value = QueuePause.NONE
@@ -2853,7 +2811,7 @@ class ChatViewModel @Inject constructor(
         persistQueue()
     }
 
-    /** ZCode 队列面板编辑对齐：取出排队消息回填输入框。 */
+    /** 取出排队消息回填输入框。 */
     fun takeQueuedForEdit(index: Int): QueuedMessage? {
         val item = _queue.value.getOrNull(index) ?: return null
         _queue.value = _queue.value.filterIndexed { i, _ -> i != index }
@@ -3034,29 +2992,8 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun setExecMode(mode: ExecMode) {
-        requestExecMode(mode)
-    }
-
-    private fun requestExecMode(mode: ExecMode): Boolean {
-        val id = _currentConversationId.value
-        val current = controller.executionMode(id)?.permission ?: composerConfig.value.execMode
-        if (requiresYoloConfirmation(current, mode)) {
-            _pendingYoloConfirmation.value = true
-            return false
-        }
-        controller.applyExecMode(mode, id, selectPermission = true)
-        return true
-    }
-
-    fun confirmYoloMode() {
-        if (!_pendingYoloConfirmation.value) return
-        _pendingYoloConfirmation.value = false
-        controller.applyExecMode(ExecMode.YOLO, _currentConversationId.value, selectPermission = true)
-    }
-
-    fun cancelYoloMode() {
-        _pendingYoloConfirmation.value = false
+    fun enterPlanMode() {
+        controller.applyExecMode(ExecMode.PLAN, _currentConversationId.value)
     }
 
     fun exitPlanMode() {
@@ -3087,7 +3024,7 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 对话引用（ZCode chat.selections 对齐）：把一条消息引用到输入框。
+     * 对话引用：把一条消息引用到输入框。
      * 超限返回拒绝原因（单条 8k / 最多 8 条 / 总计 16k），由 UI 提示。
      */
     fun addMessageSelection(messageId: Long, role: String, content: String): String? {
@@ -3106,7 +3043,7 @@ class ChatViewModel @Inject constructor(
         return null
     }
 
-    /** @ 提及子代理（ZCode @agents 对齐）：消息内联 @agent:<name>。 */
+    /** @ 提及子代理：消息内联 @agent:<name>。 */
     fun addAgentContext(name: String) {
         val bare = name.trim().removePrefix("@")
         if (bare.isBlank()) return
@@ -3120,7 +3057,7 @@ class ChatViewModel @Inject constructor(
         )
     }
 
-    /** 长文本粘贴转附件 chip（ZCode paste-as-attachment 对齐）。 */
+    /** 长文本粘贴转附件 chip。 */
     fun addPastedText(content: String) {
         if (content.isBlank()) return
         addContextChip(
@@ -3188,23 +3125,6 @@ class ChatViewModel @Inject constructor(
         return TurnProcessFolding.markProcessMessages(messages, tools.map { it.sortKey })
     }
 
-    private fun finalizeReasoning() {
-        val id = currentReasoningId ?: return
-        val text = currentReasoningText.toString()
-        currentReasoningId = null
-        currentReasoningText.clear()
-        if (text.isBlank()) {
-            _reasonings.value = _reasonings.value.filterNot { it.id == id }
-            return
-        }
-        _reasonings.value = _reasonings.value.map {
-            if (it.id == id) {
-                val duration = (System.currentTimeMillis() - it.sortKey).coerceAtLeast(0L)
-                it.copy(content = text, isStreaming = false, durationMs = duration)
-            } else it
-        }
-    }
-
     private fun nextProcessSortKey(): Long {
         val now = System.currentTimeMillis()
         processSortCursor = maxOf(processSortCursor + 1L, now)
@@ -3228,6 +3148,7 @@ class ChatViewModel @Inject constructor(
     private fun handleEvent(event: ChatEvent) {
         when (event) {
             is ChatEvent.StepStarted -> {
+                reasoningStream.finish()
                 if (turnStartedAtMs == 0L) {
                     turnStartedAtMs = event.startedAtMs
                     val usage = controller.tokenUsage.value
@@ -3251,27 +3172,10 @@ class ChatViewModel @Inject constructor(
                     imageUrls = event.imageUrls,
                 )
             }
-            is ChatEvent.ReasoningChunk -> {
-                val first = currentReasoningId == null
-                if (first) {
-                    val key = nextProcessSortKey()
-                    currentReasoningId = "think-$key"
-                    currentReasoningText.clear()
-                    _reasonings.value = _reasonings.value + ReasoningItem(
-                        id = currentReasoningId!!,
-                        content = "",
-                        isStreaming = true,
-                        sortKey = key,
-                    )
-                }
-                currentReasoningText.append(event.text)
-                liveReasoning.publish(currentReasoningId!!, currentReasoningText)
-            }
-            is ChatEvent.ReasoningDone -> {
-                finalizeReasoning()
-            }
+            is ChatEvent.ReasoningChunk -> reasoningStream.append(event.text)
+            is ChatEvent.ReasoningDone -> reasoningStream.finish()
             is ChatEvent.AssistantChunk -> {
-                finalizeReasoning()
+                reasoningStream.startAnswer()
                 currentAssistantText.append(event.text)
                 if (streamingMessageId == 0L) {
                     val key = nextProcessSortKey()
@@ -3284,6 +3188,7 @@ class ChatViewModel @Inject constructor(
                 liveAssistant.publish(streamingMessageId.toString(), currentAssistantText)
             }
             is ChatEvent.AssistantComplete -> {
+                reasoningStream.finish()
                 val text = event.fullText
                 currentAssistantText.clear()
                 val completedStreamId = streamingMessageId
@@ -3302,7 +3207,7 @@ class ChatViewModel @Inject constructor(
                 val streamIndex = current.indexOfLast {
                     it.role == "assistant" && (it.isStreaming || (completedStreamId != 0L && it.id == completedStreamId))
                 }
-                // Intermediate process narration stays as its own item (ZCode agent_message).
+                // Intermediate process narration stays as its own item.
                 // Only mark final answer when turn ends (Done) — for now each complete is process
                 // if tools continue; Done will promote the last one.
                 val isProcess = true
@@ -3334,7 +3239,7 @@ class ChatViewModel @Inject constructor(
                 _messages.value = current
             }
             is ChatEvent.ToolCallArgsDelta -> {
-                finalizeReasoning()
+                reasoningStream.finish()
                 val current = _toolCalls.value.toMutableList()
                 val byId = event.id?.let { id -> current.indexOfFirst { it.id == id } } ?: -1
                 val byNameRunning = if (byId < 0 && !event.name.isNullOrBlank()) {
@@ -3365,7 +3270,7 @@ class ChatViewModel @Inject constructor(
                 }
             }
             is ChatEvent.ToolCallStarted -> {
-                finalizeReasoning()
+                reasoningStream.finish()
                 val msgs = _messages.value.toMutableList()
                 val streamIndex = msgs.indexOfLast { it.role == "assistant" && it.isStreaming }
                 if (streamIndex >= 0) {
@@ -3476,7 +3381,7 @@ class ChatViewModel @Inject constructor(
             is ChatEvent.Error -> {
                 _retryStatus.value = null
                 _error.value = event.message
-                finalizeReasoning()
+                reasoningStream.finish()
                 val partial = currentAssistantText.toString()
                 _messages.value = _messages.value.map { if (it.isStreaming) it.copy(content = partial, isStreaming = false) else it }
                 currentAssistantText.clear()
@@ -3485,7 +3390,7 @@ class ChatViewModel @Inject constructor(
             }
             is ChatEvent.Done -> {
                 _retryStatus.value = null
-                finalizeReasoning()
+                reasoningStream.finish()
                 // Turn 指标收口（诚实规则：时间戳不完整则不产出）。
                 turnEndedAtMs = System.currentTimeMillis()
                 val usage = controller.tokenUsage.value

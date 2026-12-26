@@ -113,7 +113,7 @@ internal class AlpineVm private constructor(private val context: Context) {
 
     @Synchronized fun checkOffline(): String {
         val active = session
-        check(active == null || active.processes.none { it.isAlive }) { "请先关闭正在使用的终端和命令" }
+        check(active == null || active.processes.none { it.isAlive }) { "请先停止正在运行的命令和后台任务" }
         active?.close()
         session = null
         try {

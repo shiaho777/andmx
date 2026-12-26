@@ -10,7 +10,7 @@ import kotlin.math.sign
 import com.andmx.ui2.settings.tr
 
 /**
- * Chart logic aligned with ZCode desktop's usage stats renderer
+ * Chart logic
  * (`AppUsageDailyModelTrendChart` + heatmap grid in the settings bundle).
  *
  * Key behaviors ported verbatim from the reversed implementation:
@@ -33,18 +33,18 @@ object UsageChartLogic {
     private const val DAY_MS = 86_400_000L
     private const val MAX_MONTH_LABELS = 12
 
-    /** 5 levels, matches `--color-usage-heatmap-0..4` consumers in ZCode. */
+    /** 5 levels, matches `--color-usage-heatmap-0..4` consumers. */
     fun heatLevel(tokens: Long, maxTokens: Long): Int {
         if (tokens <= 0L || maxTokens <= 0L) return 0
         return (ceil(tokens.toDouble() / maxTokens.toDouble() * 4.0)).toInt()
             .coerceIn(1, 4)
     }
 
-    /** Heatmap view mode, ZCode `ozt = ['daily','weekly','cumulative']`. */
+    /** Heatmap view mode, `['daily','weekly','cumulative']`. */
     enum class HeatMode { DAILY, WEEKLY, CUMULATIVE }
 
     /**
-     * ZCode `bzt`: for non-daily modes each column shows the week total
+     * for non-daily modes each column shows the week total
      * (weekly) or the running prefix sum (cumulative), scaled by
      * `fill = clamp(ceil(v / max * 7), 1, 7)` cells painted from the bottom
      * row upward, all sharing one heat level. Daily mode is a pass-through.
@@ -72,19 +72,18 @@ object UsageChartLogic {
         return HeatGrid(columns, grid.monthLabels)
     }
 
-    /** ZCode `_zt`: fill count for the bottom-up weekly/cumulative painting. */
+    /** fill count for the bottom-up weekly/cumulative painting. */
     fun heatFill(value: Long, maxValue: Long): Int {
         if (value <= 0L || maxValue <= 0L) return 0
         return (ceil(value.toDouble() / maxValue.toDouble() * DAYS_PER_WEEK))
             .toInt().coerceIn(1, DAYS_PER_WEEK)
     }
 
-    /** 0..4 → mixing ratio of sky accent into the surface (18% steps, ZCode palette). */
+    /** 0..4 → mixing ratio of sky accent into the surface (18% steps). */
     val heatLevelRatios = floatArrayOf(0.00f, 0.18f, 0.36f, 0.58f, 0.82f)
 
     /**
      * X-axis tick visibility for the daily trend chart
-     * (ZCode `S(index, count)`).
      */
     fun showTick(index: Int, count: Int): Boolean {
         if (count <= 14) return true
@@ -256,7 +255,7 @@ object UsageChartLogic {
 
     /**
      * Rebuild a fixed 52-week × 7-day grid aligned Sunday-first (row 0 =
-     * Sunday, like ZCode's `getUTCDay` alignment): the last row ends exactly
+     * Sunday, like `getUTCDay` alignment): the last row ends exactly
      * on the latest day with usage.
      */
     fun heatGrid(
@@ -280,7 +279,7 @@ object UsageChartLogic {
         return HeatGrid(columns, monthLabels(columns))
     }
 
-    /** Days back to the row-start Sunday (ZCode `fzt` = getUTCDay, 0=Sunday). */
+    /** Days back to the row-start Sunday (getUTCDay, 0=Sunday). */
     private fun sundayOffset(date: String): Long = (utcDayIndex(date) + 4) % 7
 
     private fun monthLabels(columns: List<WeekColumn>): List<MonthLabel> {
@@ -302,7 +301,7 @@ object UsageChartLogic {
         }
     }
 
-    /** `yyyy-MM` → `M月` / `Sep`, UTC — same shape as ZCode's month row. */
+    /** `yyyy-MM` → `M月` / `Sep`, UTC. */
     fun monthShort(yearMonth: String, zh: Boolean = com.andmx.ui2.settings.UiLang.tag != "en"): String {
         val month = yearMonth.getOrNull(5)?.digitToIntOrNull()?.times(10)
             ?.plus((yearMonth.getOrNull(6)?.digitToIntOrNull() ?: 0)) ?: return ""
@@ -359,18 +358,18 @@ object UsageChartLogic {
     fun utcDayKey(ts: Long): String = utcDate(floor(ts / DAY_MS.toDouble()).toLong())
 
     /**
-     * Chart palette order (ZCode `--color-usage-chart-1..6`):
+     * Chart palette order (`--color-usage-chart-1..6`):
      * sky-600, teal-600, violet-600, rose-500, indigo-500, cyan-600.
      * The caller supplies concrete Color values; this only fixes the order.
      */
     const val CHART_SERIES = 6
 
-    /** Log-ish compression is NOT applied by ZCode; kept for reference only. */
+    /** Log-ish compression is NOT applied; kept for reference only. */
     fun linearFraction(value: Long, max: Long): Float =
         if (max <= 0L) 0f else (value.toFloat() / max.toFloat()).coerceIn(0f, 1f)
 
     /**
-     * Duration formatting (ZCode `Nzt`): days/hours/minutes, dropping zero
+     * Duration formatting: days/hours/minutes, dropping zero
      * leading units, always at least minutes.
      */
     fun formatDuration(ms: Long, dayLabel: String, hourLabel: String, minuteLabel: String): String {
@@ -387,7 +386,7 @@ object UsageChartLogic {
 
     /**
      * Compact number formatting matching `Intl.NumberFormat(compact)` used by
-     * ZCode for the summary cards (e.g. 92.5亿, 8.1亿, 1.2万).
+     * the summary cards (e.g. 92.5亿, 8.1亿, 1.2万).
      */
     fun formatCompact(n: Long): String {
         if (n < 0) return "0"
@@ -413,7 +412,7 @@ object UsageChartLogic {
 
     /**
      * Longest consecutive-usage streak and the current streak ending today or
-     * yesterday, computed on local day starts (ZCode summary semantics).
+     * yesterday, computed on local day starts (summary semantics).
      */
     fun streaks(activeDayStarts: List<Long>, todayStart: Long): Pair<Int, Int> {
         if (activeDayStarts.isEmpty()) return 0 to 0

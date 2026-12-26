@@ -1,4 +1,4 @@
-/* zcode-workflow
+/* andmx-workflow
 description: 故意写坏的脚本
 */
 const a = agent();

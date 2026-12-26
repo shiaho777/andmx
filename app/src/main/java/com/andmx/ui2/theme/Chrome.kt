@@ -15,11 +15,11 @@ object Chrome {
     val gutter = 16.dp
     val maxReadingWidth = 720.dp
     val tile = RoundedCornerShape(6.dp)
-    val control = RoundedCornerShape(8.dp)
-    val inset = RoundedCornerShape(10.dp)
-    val panel = RoundedCornerShape(16.dp)
-    val bubble = RoundedCornerShape(16.dp)
-    val sheet = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val control = RoundedCornerShape(12.dp)
+    val inset = RoundedCornerShape(14.dp)
+    val panel = RoundedCornerShape(20.dp)
+    val bubble = RoundedCornerShape(20.dp)
+    val sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
 }
 
 @Composable

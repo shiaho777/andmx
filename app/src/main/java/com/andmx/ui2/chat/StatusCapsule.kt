@@ -108,7 +108,7 @@ fun StatusCapsule(
         contextPct > 0.001f || summary.isNotEmpty()
     if (!anythingToShow) return
 
-    // ZCode summaryPanel.displayMode 对齐：auto 默认收起（用户可手动展开），
+    // auto 默认收起（用户可手动展开），
     // expanded 强制展开，collapsed 强制收起。
     var expanded by remember(displayMode) { mutableStateOf(displayMode == "expanded") }
     val motion = LocalMotion.current

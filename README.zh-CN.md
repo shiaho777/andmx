@@ -2,14 +2,14 @@
   <h1>AndMX</h1>
   <p><img src="app/src/main/res/drawable-nodpi/andmx_block_m_mascot.webp" width="104" alt="AndMX 积木 M 图标"></p>
   <p><a href="https://github.com/shiaho777/andmx/actions/workflows/ci.yml"><img src="https://github.com/shiaho777/andmx/actions/workflows/ci.yml/badge.svg?branch=main" alt="查看 AndMX 主分支的最新 CI 构建"></a></p>
-  <p><strong>直接在 Android 上操作项目的编程 Agent。</strong></p>
-  <p>接入模型，让它读代码、提出修改并执行验证。在同一个任务里查看权限请求、终端输出和文件差异。</p>
+  <p><strong>AndMX 是一个独立的 Agent 项目，目标是在 Android 本地打造最强大的编程 Agent。</strong></p>
+  <p>接入你选择的模型，Agent 就能在设备上读写项目文件、运行命令、构建应用并执行测试。你可以在同一任务中查看改动和验证结果。</p>
   <p><a href="#安装与快速开始">安装与快速开始</a> · <a href="#界面截图">界面截图</a> · <a href="README.md">English</a></p>
 </div>
 
 ## 支持设备
 
-AndMX 支持 **Android 8.0（API 26）及以上**。ARM64 APK 的目标 API 为 34，内置 Android Linux Runtime、Alpine 内核和基础系统，首次启动可离线完成。本地终端和 Agent 命令共享挂载到 `/root/project` 的项目。
+AndMX 支持 **Android 8.0（API 26）及以上**。ARM64 APK 的目标 API 为 34，内置 Android Linux Runtime、Alpine 内核和基础系统，首次启动可离线完成。Agent 在内置环境中访问挂载到 `/root/project` 的项目。
 
 ## 界面截图
 
@@ -23,7 +23,7 @@ AndMX 支持 **Android 8.0（API 26）及以上**。ARM64 APK 的目标 API 为 
 
 下方的工作台截图来自 `main` 上的 [`509d1e2`](https://github.com/shiaho777/andmx/commit/509d1e206c30c6310f7c61dab87fdf45bb19c966)，运行于 Android 15 模拟器。示例任务使用演示模型和样例项目。点击图片可查看原尺寸。
 
-**从发出任务到审阅结果。** AndMX 先读取验证说明，提交修改申请，获准后执行验证命令，最后打开实际改动的差异。
+**从发出任务到审阅结果。** 这组截图展示了需要审批的任务。新任务默认使用完全访问权限。
 
 <p align="center">
   <a href="static/screenshot/conversation.webp"><img width="232" src="static/screenshot/conversation.webp" alt="已完成的对话任务，显示消息、工具调用组与文件改动"></a>
@@ -46,13 +46,12 @@ AndMX 支持 **Android 8.0（API 26）及以上**。ARM64 APK 的目标 API 为 
 </details>
 
 <details>
-<summary>命令确认、执行输出、还原确认、终端与文件浏览</summary>
+<summary>命令确认、执行输出、还原确认与文件浏览</summary>
 
 <p align="center">
   <a href="static/screenshot/command-approval.webp"><img width="232" src="static/screenshot/command-approval.webp" alt="命令执行审批，显示完整 Shell 命令和单次授权入口"></a>
   <a href="static/screenshot/tool-output.webp"><img width="232" src="static/screenshot/tool-output.webp" alt="展开的工具结果，显示命令输出、耗时与退出码"></a>
   <a href="static/screenshot/revert-confirmation.webp"><img width="232" src="static/screenshot/revert-confirmation.webp" alt="还原单个文件前显示的确认面板"></a>
-  <a href="static/screenshot/terminal.webp"><img width="232" src="static/screenshot/terminal.webp" alt="交互终端中列出样例工作区文件"></a>
   <a href="static/screenshot/file-browser.webp"><img width="232" src="static/screenshot/file-browser.webp" alt="显示样例文档的工作区文件浏览器"></a>
 </p>
 
@@ -75,8 +74,8 @@ AndMX 支持 **Android 8.0（API 26）及以上**。ARM64 APK 的目标 API 为 
 
 | 场景 | 在 AndMX 中怎么做 |
 | --- | --- |
-| **操作项目** | 选择本地目录，用 `@` 引用文件，浏览工作区，调用文件编辑和 Git 工具。ARM64 版本可使用内置 Linux Shell 和 PTY 交互终端。 |
-| **控制工具执行** | 在默认的**构建**模式下，读取直接执行，工具修改文件或执行命令前请求确认。可以查看请求、仅允许一次，或管理任务与项目范围的规则。 |
+| **操作项目** | 选择本地目录，用 `@` 引用文件，浏览工作区，调用文件编辑和 Git 工具。在 ARM64 设备上，Agent 可通过内置 Linux Shell 执行命令。 |
+| **控制工具执行** | 新任务默认使用**完全访问权限**。Agent 可以直接修改或删除文件、执行命令和联网。项目中明确设置的拒绝和询问规则仍然有效。 |
 | **审阅工作结果** | 展开工具卡片查看输入和输出，包括 Shell 命令的退出码。通过**文件改动**逐行审阅差异，并在确认后还原已跟踪的改动。 |
 | **接着之前的任务做** | 从侧栏搜索任务标题和正文，跳转到折叠过程里的命中项。重新打开任务可接着上次位置阅读。 |
 | **接入模型和工具** | 通过 OpenAI Chat Completions、OpenAI Responses 或 Anthropic Messages 接入供应商或可访问的自托管端点。通过 MCP、技能和插件扩展工具，也可以在设置中配置 Android Use 或开启实验性的动态工作流工具。 |
@@ -103,12 +102,12 @@ APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。[发布流程](docs/pre
 
 1. 在**设置 → 模型设置 → 添加供应商**中选择协议，填写 API 地址和所需密钥。拉取模型列表或手动填写模型 ID，然后保存。
 2. 在**新建任务**中选模型和项目文件夹。打开本地项目时，Android 可能会要求授予所有文件访问权限。
-3. 先试一个小任务，例如“读取 `README.md`，列出本地验证步骤”。保留**构建**模式，可以逐次确认文件编辑和命令执行。
-4. 遇到写入请求时先检查拟议改动。执行后从任务里的**文件改动**打开实际差异。
+3. 先试一个小任务，例如“读取 `README.md`，列出本地验证步骤”。如果想先看计划，发送 `/plan` 进入计划模式。
+4. 请只在信任的项目中运行任务。执行后从任务里的**文件改动**打开实际差异。
 
 ### 内置 Alpine Linux
 
-打开 **终端 → Alpine Linux**，选择离线或允许联网。安装到 Alpine 的软件保留在虚拟磁盘上。额外安装软件包需要访问软件源。切换挂载项目或网络模式前，先关闭还在运行的 Linux 进程。
+在任务中让 Agent 执行命令。你可以在对话里查看审批请求和命令输出。安装到 Alpine 的软件保留在虚拟磁盘上。额外安装软件包需要访问软件源。切换挂载项目或网络模式前，先关闭还在运行的 Linux 进程。
 
 ### 哪些数据会离开设备
 
@@ -124,7 +123,7 @@ APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。[发布流程](docs/pre
 
 | 位置 | 职责 |
 | --- | --- |
-| [`ui2/`](app/src/main/java/com/andmx/ui2) | Jetpack Compose 工作台、历史任务、设置和终端界面 |
+| [`ui2/`](app/src/main/java/com/andmx/ui2) | Jetpack Compose 工作台、历史任务和设置 |
 | [`agent/`](app/src/main/java/com/andmx/agent)、[`llm/`](app/src/main/java/com/andmx/llm) | Agent 循环、权限策略、工具注册、模型协议和流式响应 |
 | [`exec/`](app/src/main/java/com/andmx/exec)、[`cpp/`](app/src/main/cpp) | 进程执行、Alpine 接入和 PTY 桥接 |
 | [`data/`](app/src/main/java/com/andmx/data)、[`workspace/`](app/src/main/java/com/andmx/workspace)、[`diff/`](app/src/main/java/com/andmx/diff) | Room 持久化、项目文件、改动跟踪和差异数据 |

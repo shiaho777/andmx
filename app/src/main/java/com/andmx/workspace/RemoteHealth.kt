@@ -18,8 +18,6 @@ internal data class RemoteHealth(
     val files: Boolean = false,
     val upload: Boolean = false,
     val export: Boolean = false,
-    val shell: Boolean = false,
-    val tmux: Boolean = false,
     val python: Boolean = false,
     val elapsedMs: Long = 0,
 ) {
@@ -28,7 +26,6 @@ internal data class RemoteHealth(
         failure?.let { return it }
         fun flag(available: Boolean) = if (available) "可用" else "不可用"
         return listOf("读取${flag(files)}", "写入${flag(upload)}", "导出${flag(export)}",
-            if (tmux) "tmux 可恢复" else if (shell) "临时终端" else "终端不可用",
             "Python 3 ${flag(python)}", "$elapsedMs ms").joinToString(" · ")
     }
 
@@ -38,7 +35,7 @@ internal data class RemoteHealth(
                 .map { it.substringAfter(':') }.toSet()
             require("workspace" in flags) { "无法确认当前 SSH 项目" }
             return RemoteHealth(false, files = "files" in flags, upload = "upload" in flags,
-                export = "export" in flags, shell = "shell" in flags, tmux = "tmux" in flags,
+                export = "export" in flags,
                 python = "python" in flags, elapsedMs = elapsed)
         }
 
@@ -50,8 +47,6 @@ internal data class RemoteHealth(
                 echo ANDMX_CAP:workspace
                 test -r . && command -v ls >/dev/null && command -v cat >/dev/null && echo ANDMX_CAP:files
                 test -r . && command -v realpath >/dev/null && command -v cat >/dev/null && echo ANDMX_CAP:export
-                test -x "${'$'}SHELL" && echo ANDMX_CAP:shell
-                command -v tmux >/dev/null && echo ANDMX_CAP:tmux
                 command -v python3 >/dev/null && echo ANDMX_CAP:python
                 test -w . && command -v wc >/dev/null && command -v cat >/dev/null && (command -v python3 >/dev/null || ln --help 2>&1 | grep -q -- '-T') && echo ANDMX_CAP:upload
                 exit 0

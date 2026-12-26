@@ -35,7 +35,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -376,7 +375,6 @@ private fun ToolDetailActions(actions: List<ToolPresentation.Action>) {
                 onClick = {
                     when (action) {
                         is ToolPresentation.Action.OpenFile -> ChatActionBus.openFile(action.path)
-                        is ToolPresentation.Action.OpenTerminal -> ChatActionBus.openTerminal()
                         is ToolPresentation.Action.OpenUrl -> ChatActionBus.openUrl(action.url)
                         is ToolPresentation.Action.Copy -> clipboard.setText(AnnotatedString(action.text))
                     }
@@ -386,7 +384,6 @@ private fun ToolDetailActions(actions: List<ToolPresentation.Action>) {
                 Icon(
                     when (action) {
                         is ToolPresentation.Action.OpenFile -> Icons.Outlined.Description
-                        is ToolPresentation.Action.OpenTerminal -> Icons.Outlined.Terminal
                         is ToolPresentation.Action.OpenUrl -> Icons.AutoMirrored.Outlined.OpenInNew
                         is ToolPresentation.Action.Copy -> Icons.Outlined.ContentCopy
                     },
@@ -543,7 +540,7 @@ private fun StructuredToolCard(
 }
 
 /**
- * shell/git 专属展开体（ZCode execute.tsx 对齐）：
+ * shell/git 专属展开体：
  * `$` + 命令行（mono）+ 输出视口（约 5 行高、流式吸底、上滚冻结、回底恢复）。
  * 参数不再以 pretty JSON 形式展示。
  */
@@ -638,7 +635,7 @@ private fun ExecuteToolCard(toolCall: ToolCall) {
     }
 }
 
-/** ask（AskUserQuestion）完成态展开体：逐题列出问题与用户回答（ZCode ask-question 对齐）。 */
+/** ask（AskUserQuestion）完成态展开体：逐题列出问题与用户回答。 */
 @Composable
 private fun AskQuestionsCard(toolCall: ToolCall) {
     val questions = remember(toolCall.id, toolCall.args) {
@@ -646,7 +643,7 @@ private fun AskQuestionsCard(toolCall: ToolCall) {
             prettyJson.parseToJsonElement(toolCall.args)
                 as? kotlinx.serialization.json.JsonObject
         }.getOrNull() ?: return@remember emptyList()
-        com.andmx.agent.zcode.AskUserQuestionParser.parse(obj)
+        com.andmx.agent.runtime.AskUserQuestionParser.parse(obj)
     }
     val output = toolCall.output.orEmpty()
     val answers = remember(toolCall.id, output) { parseAskAnswers(output) }
@@ -718,7 +715,7 @@ private fun parseAskAnswers(output: String): Map<String, String> =
 private const val FOLLOW_BOTTOM_TOLERANCE_PX = 24
 
 /**
- * 可跟随输出视口（ZCode ExecuteOutput 对齐）：流式期间吸底跟随；
+ * 可跟随输出视口：流式期间吸底跟随；
  * 用户上滚即冻结当前文本快照，回到底部恢复跟随；结束/非流式时总是解冻。
  */
 @Composable
@@ -1358,16 +1355,16 @@ fun ToolGroupCard(
         wasRunning = running
     }
 
-    val kind = ZCodeToolGroup.classify(first)
+    val kind = ToolGroupKind.classify(first)
     val title = buildString {
         when (kind) {
-            ZCodeToolGroup.Class.CHANGES -> {
+            ToolGroupKind.Class.CHANGES -> {
                 val files = tools.mapNotNull {
                     ToolArgs.filePath(it.name, it.args).takeIf(String::isNotBlank)
                 }.distinct()
                 append(tr(if (files.isNotEmpty()) "改动 ${files.size} 个文件" else "${tools.size} 处改动"))
             }
-            ZCodeToolGroup.Class.EXECUTE -> append(tr("执行 ${tools.size} 条命令"))
+            ToolGroupKind.Class.EXECUTE -> append(tr("执行 ${tools.size} 条命令"))
             else -> {
                 append(tr("${tools.size} 步"))
                 val labels = tools.map { ToolPresentation.family(it.name).label }.distinct().take(3)

@@ -32,7 +32,7 @@ internal object ChatControllerLogic {
         ).filter { it.isNotEmpty() }.joinToString("\n")
     }
 
-    private val SKILL_DIR_VAR = Regex("\\$\\{(CLAUDE_SKILL_DIR|ZCODE_SKILL_DIR)\\}")
+    private val SKILL_DIR_VAR = Regex("\\$\\{(ANDMX_SKILL_DIR|CLAUDE_SKILL_DIR)\\}")
 
     private fun skillBaseDirectory(path: String): String = when {
         path.endsWith("/SKILL.md") -> path.substringBeforeLast('/')

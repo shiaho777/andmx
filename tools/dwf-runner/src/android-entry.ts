@@ -20,15 +20,6 @@ declare global {
   }
 }
 
-function ensureSetImmediate(): void {
-  const target = globalThis as unknown as {
-    setImmediate?: (fn: () => void) => void;
-  };
-  if (target.setImmediate === undefined) {
-    target.setImmediate = (fn: () => void) => setTimeout(fn, 0);
-  }
-}
-
 async function createIframeRealm(): Promise<CellRealm> {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("aria-hidden", "true");
@@ -44,19 +35,11 @@ async function createIframeRealm(): Promise<CellRealm> {
   if (win === null) throw new Error("workflow cell iframe has no contentWindow");
   return {
     global: win as unknown as Record<string, unknown>,
-    evaluate: (code: string) => {
-      // Direct `win.eval` keeps the script's strict-mode prologue, which would
-      // make top-level `var` declarations eval-local instead of realm globals.
-      // BOOTSTRAP uses those vars from a second script, so strip only the
-      // leading directive (script payloads are ours, not user input).
-      const stripped = code.replace(/^\s*(['"])use strict\1;?\s*/, "");
-      return win.eval(stripped);
-    },
+    evaluate: (code: string) => (win as Window & typeof globalThis).eval(code),
     close: () => iframe.remove(),
   };
 }
 
-ensureSetImmediate();
 const runner = new WorkflowRunner({ createRealm: createIframeRealm, bridge: __andmx });
 
 window.__DWF_RUNNER = Object.freeze({
@@ -71,7 +54,6 @@ window.__DWF_RUNNER = Object.freeze({
   openHoles: (runId: string) => runner.openHoles(runId),
   markMutating: (runId: string, siteId: string, ordinal: number) =>
     runner.markMutating(runId, siteId, ordinal),
-  stop: (runId: string, reason: string, supersededBy?: string) =>
-    runner.stop(runId, reason, supersededBy),
+  stop: (runId: string, reason: string, supersededBy?: string) => runner.stop(runId, reason, supersededBy),
   cancel: (runId: string) => runner.cancel(runId),
 });

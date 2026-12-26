@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -256,7 +255,6 @@ fun defaultCommandCenterItems(
     onOpenFiles: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSkills: () -> Unit,
-    onOpenTerminal: () -> Unit,
     onToggleSidebar: () -> Unit,
     onOpenBackgroundTasks: () -> Unit = {},
 ): List<CommandCenterItem> = listOf(
@@ -283,14 +281,6 @@ fun defaultCommandCenterItems(
         icon = Icons.Outlined.Bolt,
         keywords = listOf("skills", "skill", "技能"),
         onRun = onOpenSkills,
-    ),
-    CommandCenterItem(
-        id = "terminal",
-        title = tr("切换终端"),
-        subtitle = tr("打开或关闭底部终端"),
-        icon = Icons.Outlined.Terminal,
-        keywords = listOf("terminal", "shell", "终端"),
-        onRun = onOpenTerminal,
     ),
     CommandCenterItem(
         id = "background-tasks",

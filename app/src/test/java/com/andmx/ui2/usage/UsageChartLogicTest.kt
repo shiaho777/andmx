@@ -21,7 +21,7 @@ class UsageChartLogicTest {
     }
 
     @Test
-    fun heatLevel_ceilBucketsMatchZcode() {
+    fun heatLevel_usesCeilingBuckets() {
         // ceil(v/max*4): 1% of max → 1; 26% → 2; 51% → 3; 76% → 4
         assertEquals(1, UsageChartLogic.heatLevel(1L, 100L))
         assertEquals(2, UsageChartLogic.heatLevel(26L, 100L))
@@ -118,7 +118,7 @@ class UsageChartLogicTest {
         assertEquals(listOf(0f, 50f), pts.map { it.y })
     }
 
-    // ── heat modes: daily / weekly / cumulative (ZCode bzt) ──
+    // ── heat modes: daily / weekly / cumulative ──
 
     private fun modeGrid(): UsageChartLogic.HeatGrid =
         UsageChartLogic.heatGrid(
@@ -165,7 +165,7 @@ class UsageChartLogicTest {
     }
 
     @Test
-    fun heatFill_matchesZcodeCeil7() {
+    fun heatFill_matchesCeil7() {
         assertEquals(0, UsageChartLogic.heatFill(0L, 100L))
         assertEquals(1, UsageChartLogic.heatFill(1L, 100L))
         assertEquals(4, UsageChartLogic.heatFill(50L, 100L))
@@ -217,7 +217,7 @@ class UsageChartLogicTest {
     // ── formatting ──
 
     @Test
-    fun formatDuration_matchesZcodeShape() {
+    fun formatDuration_matchesShape() {
         // 15h13m
         assertEquals("15 小时 13 分钟", UsageChartLogic.formatDuration((15 * 60 + 13) * 60_000L, "天", "小时", "分钟"))
         // 2d 3h 0m → zero minutes dropped

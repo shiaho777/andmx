@@ -270,10 +270,10 @@ abstract class AndmxDatabase : RoomDatabase() {
 
         /**
          * v12 → v13: Adds the `claudeMappingJson` column to providers for
-         * ZCode's `providerMappings.claude` model-slot mapping.
+         * `providerMappings.claude` model-slot mapping.
          *
          * Empty string means "never configured", which deserializes to null —
-         * matching ZCode's optional `claude` block.
+         * matching the optional `claude` block.
          */
         private val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -282,7 +282,7 @@ abstract class AndmxDatabase : RoomDatabase() {
         }
 
         /**
-         * v13 → v14: `cron_automations` 定时任务表（ZCode automations 对齐）。
+         * v13 → v14: `cron_automations` 定时任务表。
          * intervalUnit+interval+anchorAt 承载「每 N 单位」scheduleRule，
          * cronExpr 兼容展示与日历槽位。
          */

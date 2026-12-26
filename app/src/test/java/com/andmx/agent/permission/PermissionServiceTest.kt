@@ -116,11 +116,17 @@ class PermissionServiceTest {
     }
 
     @Test
-    fun yoloBypassesDisallowedTools() {
-        val decision = PermissionService(PermissionConfig(disallowedTools = setOf("Bash")))
-            .checkPermission(ctx("Bash", CollaborationMode.YOLO), bashCap)
-        assertEquals("allow", decision.decision)
-        assertEquals("mode.yolo", decision.ruleId)
+    fun fullAccessRespectsExplicitRestrictionsAndAutomaticallyRunsOtherCommands() {
+        val command = ctx("Bash", CollaborationMode.YOLO)
+        val blocked = PermissionService(PermissionConfig(disallowedTools = setOf("Bash")))
+        assertEquals("deny", blocked.checkPermission(command, bashCap).decision)
+        val service = PermissionService()
+        val rules = listOf(PermissionRuleValue("Bash"))
+        assertEquals("deny", service.checkPermission(command, bashCap, PermissionRuleset(deny = rules)).decision)
+        assertEquals("ask", service.checkPermission(command, bashCap, PermissionRuleset(ask = rules)).decision)
+        assertEquals("allow", service.checkPermission(command, bashCap).decision)
+        service.denyForSession("Bash", null)
+        assertEquals("deny", service.checkPermission(command, bashCap).decision)
     }
 
     @Test
@@ -251,7 +257,7 @@ class PermissionServiceTest {
     @Test
     fun workflowDraftWriteIsPreapprovedOutsidePlan() {
         val root = Files.createTempDirectory("andmx-drafts").toFile()
-        val draft = root.resolve(".zcode/workflow-drafts/run.md")
+        val draft = root.resolve(".andmx/workflow-drafts/run.md")
         draft.parentFile.mkdirs()
         draft.writeText("draft")
         val edit = PermissionToolCapability(

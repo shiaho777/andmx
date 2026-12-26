@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 审批作用域规则键（ZCode chat.permission.scope 对齐）：
+ * 审批作用域规则键：
  * 命令类按首个 token 归一为前缀键；文件类按路径；其它按工具名。
  */
 class ApprovalScopeKeyTest {
@@ -79,7 +79,7 @@ class ApprovalScopeKeyTest {
     }
 
     @Test
-    fun scopeEnumCoversZCodeActions() {
+    fun scopeEnumCoversActions() {
         val scopes = ApprovalScope.entries
         assertEquals(6, scopes.size)
         assertTrue(scopes.contains(ApprovalScope.ONCE))

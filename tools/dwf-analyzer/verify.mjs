@@ -1,8 +1,3 @@
-// 构建 + 校验关口。失败即非零退出，可以直接挂进 CI。
-//
-// 校验的核心不是「文件生成了」，而是「它在没有 require / process / fs / Buffer 的
-// 上下文里真的跑得出上游那套结果」——WebView 页面就是这个条件。这里用 node:vm
-// 造一个只有浏览器基础全局的对象当沙箱，故意不提供 node 的东西。
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -61,7 +56,6 @@ check("ok-xiangqi 有控制流图", ok.flow !== undefined);
 check("ok-xiangqi 有交接图", ok.handoff !== undefined);
 check("analyze 不含 core", ok.core === undefined);
 
-// —— 类型错误：诊断码必须是上游真码，不是我们编的 ——
 const bad = time("type-errors", () => page.host.analyze(fixture("type-errors.dwf.ts")));
 const codes = bad.diagnostics.map((d) => d.code);
 check("type-errors 判为不可提交", bad.ok === false);
@@ -117,6 +111,15 @@ const slim = JSON.stringify(ok).length;
 const hefty = JSON.stringify(full).length;
 check("analyze 比 analyzeFull 小一个量级", slim * 10 < hefty, `${slim}B vs ${hefty}B`);
 process.stdout.write(`  analyze ${slim}B / analyzeFull ${hefty}B\n`);
+
+for (const [script, code] of [
+  ["const cmd = args.cmd; await world.run(cmd);", 9003],
+  ["agent('same'); agent('same');", 9005],
+  ["const result = await hole<string>(args.name);", 9012],
+]) {
+  const result = page.host.prepare(script);
+  check('invalid script ' + code, !result.ok && result.diagnostics.some(d => d.code === code) && !result.lowered);
+}
 
 if (failures.length > 0) {
   process.stderr.write(`\n校验失败 ${failures.length} 项:\n${failures.map((f) => `  - ${f}`).join("\n")}\n`);

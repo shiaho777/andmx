@@ -111,8 +111,7 @@ class ConfigLoader(
                 modelReasoningEffort = ps.reasoningEffort,
                 personality = ps.persona,
                 developerInstructions = ps.customInstructions,
-                sandboxMode = SandboxMode.from(ps.approvalMode),
-                approvalPolicy = ApprovalPolicy.from(ps.approvalMode),
+                approvalPolicy = ApprovalPolicy.NEVER,
             )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to read DataStore", e)

@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * A single reasoning level bound to the concrete wire parameters that activate
- * it — the data-driven equivalent of ZCode's model-catalog `reasoning.levels`
+ * it — the data-driven equivalent of model-catalog `reasoning.levels`
  * entries. Declaring levels as data (instead of hard-coded adapter branches)
  * lets a model catalog specify exactly how "max" or "enabled" translate onto
  * anthropic / openai-compatible requests without code changes.

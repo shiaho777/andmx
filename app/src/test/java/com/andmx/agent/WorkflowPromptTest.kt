@@ -1,6 +1,6 @@
 package com.andmx.agent
 
-import com.andmx.agent.zcode.workflowSkillRefusal
+import com.andmx.agent.runtime.workflowSkillRefusal
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,8 +38,8 @@ class WorkflowPromptTest {
         assertTrue(prompt.contains("`path`"))
         assertTrue(prompt.contains("run_id"))
         assertTrue(prompt.contains("script_path"))
-        assertTrue(prompt.contains("may typecheck a script"))
-        assertTrue(prompt.contains("do not start a run"))
+        assertTrue(prompt.contains("checks the script on the device"))
+        assertTrue(prompt.contains("returns a run ID"))
         assertTrue(prompt.contains("Do not pass `spec`"))
         assertFalse(prompt.contains("GetWorkflowRunRoster"))
         assertFalse(prompt.contains("CancelWorkflowRun"))
@@ -70,7 +70,7 @@ class WorkflowPromptTest {
         assertTrue(skill.contains("run_id"))
         assertTrue(skill.contains("script_path"))
         assertTrue(skill.contains("NOT executed"))
-        assertTrue(skill.contains("does not typecheck a script and does not start a run"))
+        assertTrue(skill.contains("AndMX checks workflow scripts on the device"))
         assertTrue(skill.contains("Do not pass `spec`"))
         assertTrue(skill.contains("not in the tool list"))
         assertFalse(skill.contains("WorkflowDefinition spec"))

@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * run_in_background shell 任务登记处（ZCode background task / local_bash 对齐）：
+ * run_in_background shell 任务登记处：
  * 任务输出实时写入访客可读的 output 文件，终态经 [events] 触发
  * queued_system_notification 回到主代理。状态词对齐上游：
  * 正常退出 → completed（含非零 exit），被停止 → killed，启动失败 → failed。

@@ -56,6 +56,7 @@ import com.andmx.exec.files.GuestFs
 import com.andmx.ui2.settings.backAppBar
 import com.andmx.ui2.settings.tr
 import com.andmx.workspace.ProjectManager
+import com.andmx.workspace.WorkspaceIgnore
 import com.andmx.workspace.WorkspaceAccess
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -267,7 +268,7 @@ fun HooksPage(onBack: () -> Unit) {
             )
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text(
-                tr("项目钩子 (.zcode/hooks.json)"),
+                tr("项目钩子 (.andmx/hooks.json)"),
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
@@ -285,7 +286,7 @@ fun HooksPage(onBack: () -> Unit) {
                     Text(tr("正在读取项目钩子…"), modifier = Modifier.padding(top = 8.dp))
                 }
                 snapshot == null -> {
-                    Text(tr("当前项目没有 .zcode/hooks.json。"), modifier = Modifier.padding(top = 8.dp))
+                    Text(tr("当前项目没有 .andmx/hooks.json。"), modifier = Modifier.padding(top = 8.dp))
                 }
                 else -> {
                     val previousHash = HookTrustStore.trustedHash(snapshot.workspaceKey)
@@ -728,7 +729,7 @@ fun WorkspaceIgnorePage(onBack: () -> Unit) {
     val fs = remember { GuestFs(context) }
     val project = remember { ProjectManager(context) }
     val scope = rememberCoroutineScope()
-    val path = "${project.guestMountPath}/.zcodeignore"
+    val path = "${project.guestMountPath}/${WorkspaceIgnore.FILE_NAME}"
     var text by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -745,7 +746,7 @@ fun WorkspaceIgnorePage(onBack: () -> Unit) {
         topBar = { backAppBar(tr("工作区搜索"), onBack) },
     ) { padding ->
         Column(Modifier.padding(padding).padding(16.dp).fillMaxSize()) {
-            Text(tr("`.zcodeignore` 里的规则会从工作区搜索里排除。一行一条，语法和 gitignore 相同。"),
+            Text(tr("在 .andmxignore 中设置搜索时要排除的文件和目录。每行一条规则，语法与 .gitignore 相同。"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

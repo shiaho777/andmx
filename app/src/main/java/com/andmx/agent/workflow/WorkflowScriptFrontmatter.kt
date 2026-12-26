@@ -7,9 +7,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * 保存的工作流文件头编解码，对齐 ZCode `saved-workflows/frontmatter.ts`。
+ * 保存的工作流文件头编解码。
  *
- * 文件形状：第一段非空白内容必须是 [SENTINEL]（块注释开头 + `zcode-workflow`），
+ * 文件形状：第一段非空白内容必须是 [SENTINEL]（块注释开头 + `andmx-workflow`），
  * 其后的 YAML 行描述 `description` / `whenToUse` / `args`，再由一行 `*` + `/` 收尾，
  * 收尾行之后的一切是脚本原文。
  *
@@ -21,7 +21,9 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 object WorkflowScriptFrontmatter {
 
-    const val SENTINEL = "/* zcode-workflow"
+    const val SENTINEL = "/* andmx-workflow"
+    fun isSentinel(line: String): Boolean = line == SENTINEL
+
     private const val TERMINATOR = "*/"
 
     /** `SavedWorkflowArgTypesSchema` 的取值集合。 */
@@ -67,7 +69,7 @@ object WorkflowScriptFrontmatter {
 
         var start = 0
         while (start < lines.size && lines[start].isBlank()) start += 1
-        if (start >= lines.size || lines[start].trim() != SENTINEL) {
+        if (start >= lines.size || !isSentinel(lines[start].trim())) {
             return Result.Fail(
                 Reason.MISSING_FRONTMATTER,
                 "file does not start with the `$SENTINEL` metadata block",

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 对话引用上限（ZCode chat.selections.limit 对齐）：
+ * 对话引用上限：
  * 单条 ≤ 8,000 字符、最多 8 条、总计 ≤ 16,000 字符。
  */
 class MessageSelectionsTest {

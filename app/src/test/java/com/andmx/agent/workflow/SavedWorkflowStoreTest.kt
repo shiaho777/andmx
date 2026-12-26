@@ -40,8 +40,8 @@ class SavedWorkflowStoreTest {
     private class NoSuchFileException(message: String) : Exception(message)
 
     private val cwd = "/root/project"
-    private val projectDir = "$cwd/.zcode/workflows"
-    private val globalDir = "/root/.zcode/workflows"
+    private val projectDir = "$cwd/.andmx/workflows"
+    private val globalDir = "/root/.andmx/workflows"
 
     private fun store(fs: FakeFs) = SavedWorkflowStore(fs, { cwd })
 
@@ -53,6 +53,16 @@ class SavedWorkflowStoreTest {
             ),
             script,
         )
+
+    @Test
+    fun savedDefinitionsUseProjectMetadata() {
+        val fs = FakeFs()
+        val store = store(fs)
+        val saved = store.save("review", WorkflowScriptFrontmatter.Meta("Review"), "return 2")
+        assertEquals("$projectDir/review.dwf.ts", saved.path)
+        assertTrue(fs.readText(saved.path).startsWith("/* andmx-workflow"))
+        assertEquals(saved.path, (store.resolve("review") as SavedWorkflowStore.ResolveResult.Ok).workflow.path)
+    }
 
     @Test
     fun listsProjectDefinitions() {

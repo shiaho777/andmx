@@ -9,7 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * Parses `hooks.json` payloads shared by user hooks (`/root/.andmx/hooks.json`),
- * project hooks (`.zcode/hooks.json`) and plugin manifests.
+ * project hooks (`.andmx/hooks.json`) and plugin manifests.
  */
 object HookConfigParser {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }

@@ -9,7 +9,6 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// ZCode workflow/scheduler.ts + node-runner.ts + collection-planner.ts 协程移植。
 // 上游共享可变 snapshot；这里用 Mutex 串行化所有快照读写，语义等价。
 
 interface WorkflowAgentRunner {

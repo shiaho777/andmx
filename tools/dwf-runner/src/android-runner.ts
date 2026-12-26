@@ -5,9 +5,8 @@
  * `vm` realm. Everything else — engine host, talking to the cell, persistence
  * hooks, actor/world-read bridging — is shared and testable off-device.
  */
-import { InMemoryJournalStore } from "@zcode/dynamic-workflow/engine/journal-memory";
-import { WorkflowError } from "@zcode/dynamic-workflow/engine/errors";
-import { validate } from "@zcode/dynamic-workflow/schema/validate";
+import { Journal } from "./journal";
+import { WorkflowError } from "./host";
 import type {
   ActorRef,
   ActorSessionSeed,
@@ -22,18 +21,14 @@ import type {
   ImportedAskEntry,
   ImportedRunCache,
   ImportedWorldEntry,
-  JournalStorePort,
-  NodeKind,
   PersonaSpec,
   RunEvent,
   SessionRef,
   SubmitVerdict,
   WorkflowDriver,
   WorkflowReportSink,
-  WorldReadOp,
-} from "@zcode/dynamic-workflow/engine/types";
-import { CELL_STREAMS_BOOTSTRAP } from "@zcode/dynamic-workflow-runtime/child-cell-streams";
-import type { ChildPayload } from "@zcode/dynamic-workflow-runtime/protocol";
+} from "./host";
+import type { ChildPayload } from "./cell";
 import { startCell, type CellPort } from "./cell.js";
 import { applyRealmSanitizer } from "./realm-sanitize.js";
 import type { CellEndpoint, CellRealm } from "./host.js";
@@ -44,13 +39,7 @@ declare const structuredClone: <T>(value: T) => T;
 export interface RunnerBridge {
   saveJournal(runId: string, json: string): void;
   emit(runId: string, eventJson: string): void;
-  createActor(
-    runId: string,
-    siteId: string,
-    ordinal: number,
-    personaJson: string,
-    seedJson: string,
-  ): void;
+  createActor(runId: string, siteId: string, ordinal: number, personaJson: string, seedJson: string): void;
   actorMessageCount(sessionId: string): number;
   startAsk(runId: string, requestId: string, requestJson: string): void;
   continueAsk(requestId: string, verdictJson: string): void;
@@ -97,7 +86,13 @@ export function guardBridge(bridge: RunnerBridge): RunnerBridge {
     personaJson: unknown,
     seedJson: unknown,
   ) => {
-    bridge.createActor(String(runId), String(siteId), Number(ordinal) || 0, String(personaJson), String(seedJson));
+    bridge.createActor(
+      String(runId),
+      String(siteId),
+      Number(ordinal) || 0,
+      String(personaJson),
+      String(seedJson),
+    );
   };
   guarded.actorMessageCount = (sessionId: unknown) => bridge.actorMessageCount(String(sessionId));
   return guarded as unknown as RunnerBridge;
@@ -221,7 +216,7 @@ interface JournalNode {
   runId: string;
   siteId: string;
   ordinal: number;
-  kind: NodeKind;
+  kind: string;
   actorSiteId?: string;
   actorOrdinal?: number;
   actorSeq?: number;
@@ -260,8 +255,10 @@ function parseJournal(journalJson: string): ParsedJournal {
 function samePersona(left: JournalActor, right: JournalActor, name: string): boolean {
   const leftPersona = left.persona ?? { name };
   const rightPersona = right.persona ?? { name };
-  return (leftPersona.name ?? name) === (rightPersona.name ?? name) &&
-    (leftPersona.system ?? "") === (rightPersona.system ?? "");
+  return (
+    (leftPersona.name ?? name) === (rightPersona.name ?? name) &&
+    (leftPersona.system ?? "") === (rightPersona.system ?? "")
+  );
 }
 
 /**
@@ -298,9 +295,7 @@ function importedCacheFromJournal(journalJsons: string[]): ImportedRunCache | un
     const actor = candidates[0]!;
     const asks = primary.nodes.filter(
       (node) =>
-        node.kind === "ask" &&
-        node.actorSiteId === actor.siteId &&
-        node.actorOrdinal === actor.ordinal,
+        node.kind === "ask" && node.actorSiteId === actor.siteId && node.actorOrdinal === actor.ordinal,
     );
     const entries: ImportedAskEntry[] = [];
     for (let seq = 0; ; seq += 1) {
@@ -322,7 +317,7 @@ function importedCacheFromJournal(journalJsons: string[]): ImportedRunCache | un
         samePersona(candidate, actor, name),
     );
     cache.set(name, {
-      persona: actor.persona ?? { name },
+      persona: { ...actor.persona, name },
       entries,
       transcriptSourceSessionId: source?.sessionId ?? "",
       ...(source?.resolvedModel === undefined ? {} : { resolvedModel: source.resolvedModel }),
@@ -352,8 +347,8 @@ export class WorkflowRunner {
   constructor(env: RunnerEnv) {
     this.env = { createRealm: env.createRealm, bridge: guardBridge(env.bridge) };
     if (typeof structuredClone === "undefined") {
-      (globalThis as unknown as { structuredClone: <T>(value: T) => T }).structuredClone =
-        <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+      (globalThis as unknown as { structuredClone: <T>(value: T) => T }).structuredClone = <T>(value: T): T =>
+        JSON.parse(JSON.stringify(value)) as T;
     }
   }
 
@@ -366,15 +361,8 @@ export class WorkflowRunner {
       config.importedJournals === undefined || config.importedJournals.length === 0
         ? undefined
         : importedCacheFromJournal(config.importedJournals);
-    const journal = config.journalJson
-      ? PortableJournal.fromJSON(JSON.parse(config.journalJson), this.env.bridge)
-      : new PortableJournal(this.env.bridge);
-    const driver = new BridgeDriver(
-      config.runId,
-      journal,
-      this.env.bridge,
-      config.conversationId ?? 0,
-    );
+    const journal = new Journal((id, data) => this.env.bridge.saveJournal(id, data), config.journalJson);
+    const driver = new BridgeDriver(config.runId, journal, this.env.bridge, config.conversationId ?? 0);
     const endpoint = new DeviceEndpoint();
     const realm = await this.env.createRealm();
     endpoint.bindClose(() => realm.close?.());
@@ -397,7 +385,6 @@ export class WorkflowRunner {
       caps: config.caps ?? { maxConcurrency: 4 },
       askSpecs: new Map(config.askSpecs ?? []),
       sitePhases: new Map(config.sitePhases ?? []),
-      validate: (schema, value) => validate(schema as never, value),
       ...(config.scriptText === undefined ? {} : { scriptText: config.scriptText }),
       ...(config.args === undefined ? {} : { args: config.args }),
       ...(config.scriptHash === undefined ? {} : { scriptHash: config.scriptHash }),
@@ -420,7 +407,6 @@ export class WorkflowRunner {
       realm,
       port: cellPort,
       payload,
-      streamsBootstrap: CELL_STREAMS_BOOTSTRAP,
     });
     endpoint.bindCell((line) => hostToCell?.(line));
     cellDone.then(
@@ -462,7 +448,6 @@ export class WorkflowRunner {
       makeDriver: () => driver,
       caps: config.caps ?? { maxConcurrency: 4 },
       askSpecs: new Map(),
-      validate: (schema, value) => validate(schema as never, value),
       ...(config.timeoutMs === undefined ? {} : { timeoutMs: config.timeoutMs }),
       cwd: config.cwd,
     });
@@ -479,7 +464,6 @@ export class WorkflowRunner {
       realm,
       port: cellPort,
       payload,
-      streamsBootstrap: CELL_STREAMS_BOOTSTRAP,
     });
     endpoint.bindCell((line) => hostToCell?.(line));
     cellDone.then(
@@ -555,6 +539,7 @@ export class WorkflowRunner {
 
   cancel(runId: string): void {
     const run = this.runs.get(runId);
+    this.stop(runId, "interrupted");
     run?.endpoint.close();
     this.runs.delete(runId);
     this.snippets.get(runId)?.endpoint.close();
@@ -663,118 +648,6 @@ class DeviceEndpoint implements CellEndpoint {
   }
 }
 
-class PortableJournal extends InMemoryJournalStore {
-  private runId = "";
-
-  constructor(private readonly bridge: RunnerBridge) {
-    super();
-  }
-
-  static fromJSON(data: unknown, bridge: RunnerBridge): PortableJournal {
-    const journal = new PortableJournal(bridge);
-    const obj = data as {
-      runs?: unknown[];
-      actors?: Array<[string, Array<[string, unknown]>]>;
-      nodes?: Array<[string, Array<[string, unknown]>]>;
-      events?: Array<[string, unknown[]]>;
-    };
-    const self = journal as unknown as {
-      runs: Map<string, unknown>;
-      actors: Map<string, Map<string, unknown>>;
-      nodes: Map<string, Map<string, unknown>>;
-      events: Map<string, unknown[]>;
-    };
-    for (const run of obj.runs ?? []) {
-      const record = run as { runId?: string };
-      if (record.runId !== undefined) self.runs.set(record.runId, record);
-    }
-    for (const [runId, entries] of obj.actors ?? []) {
-      self.actors.set(runId, new Map(entries));
-    }
-    for (const [runId, entries] of obj.nodes ?? []) {
-      self.nodes.set(runId, new Map(entries));
-    }
-    for (const [runId, entries] of obj.events ?? []) {
-      self.events.set(runId, entries);
-    }
-    journal.runId = (obj.runs?.[0] as { runId?: string } | undefined)?.runId ?? "";
-    return journal;
-  }
-
-  override createRun(record: Parameters<InMemoryJournalStore["createRun"]>[0]): void {
-    super.createRun(record);
-    this.runId = record.runId;
-    this.persist();
-  }
-
-  override updateRunStatus(
-    runId: string,
-    status: Parameters<InMemoryJournalStore["updateRunStatus"]>[1],
-    settlement?: Parameters<InMemoryJournalStore["updateRunStatus"]>[2],
-  ): void {
-    super.updateRunStatus(runId, status, settlement);
-    this.persist();
-  }
-
-  override updateRunUsage(runId: string, spentTokens: number): void {
-    super.updateRunUsage(runId, spentTokens);
-    this.persist();
-  }
-
-  override updateRunCaps(runId: string, caps: Caps): void {
-    super.updateRunCaps(runId, caps);
-    this.persist();
-  }
-
-  override updateRunScript(runId: string, scriptText: string, scriptHash: string): void {
-    super.updateRunScript(runId, scriptText, scriptHash);
-    this.persist();
-  }
-
-  override putActor(record: Parameters<InMemoryJournalStore["putActor"]>[0]): void {
-    super.putActor(record);
-    this.persist();
-  }
-
-  override putNode(record: Parameters<InMemoryJournalStore["putNode"]>[0]): void {
-    super.putNode(record);
-    this.persist();
-  }
-
-  override appendEvent(
-    runId: string,
-    event: RunEvent,
-  ): ReturnType<InMemoryJournalStore["appendEvent"]> {
-    const stored = super.appendEvent(runId, event);
-    this.persist();
-    return stored;
-  }
-
-  toJSON(): unknown {
-    const self = this as unknown as {
-      runs: Map<string, unknown>;
-      actors: Map<string, Map<string, unknown>>;
-      nodes: Map<string, Map<string, unknown>>;
-      events: Map<string, unknown[]>;
-    };
-    return {
-      runs: [...self.runs.values()],
-      actors: [...self.actors.entries()].map(([runId, entries]) => [runId, [...entries.entries()]]),
-      nodes: [...self.nodes.entries()].map(([runId, entries]) => [runId, [...entries.entries()]]),
-      events: [...self.events.entries()],
-    };
-  }
-
-  private persist(): void {
-    if (!this.runId) return;
-    try {
-      this.bridge.saveJournal(this.runId, JSON.stringify(this.toJSON()));
-    } catch {
-      // Journal bridge failure is reported by the host on the next mutation.
-    }
-  }
-}
-
 class BridgeDriver implements WorkflowDriver {
   private sink: WorkflowReportSink | undefined;
   private seq = 0;
@@ -787,7 +660,7 @@ class BridgeDriver implements WorkflowDriver {
 
   constructor(
     private readonly runId: string,
-    readonly journal: JournalStorePort,
+    readonly journal: Journal,
     private readonly bridge: RunnerBridge,
     private readonly conversationId: number,
   ) {}
@@ -797,17 +670,15 @@ class BridgeDriver implements WorkflowDriver {
   }
 
   owns(requestId: string): boolean {
-    return this.requests.has(requestId) ||
+    return (
+      this.requests.has(requestId) ||
       this.worlds.has(requestId) ||
       this.artifacts.has(requestId) ||
-      this.instanceRequests.has(requestId);
+      this.instanceRequests.has(requestId)
+    );
   }
 
-  createActorSession(
-    actor: ActorRef,
-    persona: PersonaSpec,
-    seed?: ActorSessionSeed,
-  ): Promise<SessionRef> {
+  createActorSession(actor: ActorRef, persona: PersonaSpec, seed?: ActorSessionSeed): Promise<SessionRef> {
     this.bridge.createActor(
       this.runId,
       actor.siteId,
@@ -816,9 +687,9 @@ class BridgeDriver implements WorkflowDriver {
       JSON.stringify(seed ?? null),
     );
     if (seed !== undefined) {
-      this.seeds.set(`${actor.siteId}@${actor.ordinal}`, JSON.stringify(seed));
+      this.seeds.set(`session:${this.runId}:${actor.siteId}@${actor.ordinal}`, JSON.stringify(seed));
     } else {
-      this.seeds.delete(`${actor.siteId}@${actor.ordinal}`);
+      this.seeds.delete(`session:${this.runId}:${actor.siteId}@${actor.ordinal}`);
     }
     return Promise.resolve({ id: `session:${this.runId}:${actor.siteId}@${actor.ordinal}` });
   }
@@ -839,11 +710,10 @@ class BridgeDriver implements WorkflowDriver {
         typed: message.typed,
         schema: message.schema,
         conversationId: this.conversationId,
-        ...(this.seeds.get(`${instance.siteId}@${instance.ordinal}`) === undefined
-          ? {}
-          : { seedJson: this.seeds.get(`${instance.siteId}@${instance.ordinal}`) }),
+        ...(this.seeds.get(session.id) === undefined ? {} : { seedJson: this.seeds.get(session.id) }),
       }),
     );
+    this.seeds.delete(session.id);
   }
 
   respondToSubmit(instance: InstanceRef, verdict: SubmitVerdict): void {
@@ -867,7 +737,7 @@ class BridgeDriver implements WorkflowDriver {
     this.bridge.cancelAsk(requestId);
   }
 
-  executeWorldRead(op: WorldReadOp, args: unknown[]): Promise<unknown> {
+  executeWorldRead(op: string, args: unknown[]): Promise<unknown> {
     const requestId = `${this.runId}:world:${++this.seq}`;
     return new Promise<unknown>((resolve, reject) => {
       this.worlds.set(requestId, { resolve, reject });
@@ -970,7 +840,7 @@ function snippetAskUnreachable(member: string): WorkflowError {
 class SnippetDriver implements WorkflowDriver {
   private seq = 0;
   private readonly worlds = new Map<string, PendingWorld>();
-  readonly journal = new InMemoryJournalStore();
+  readonly journal = new Journal();
   readonly logs: string[] = [];
   logsTruncated = false;
 
@@ -997,7 +867,7 @@ class SnippetDriver implements WorkflowDriver {
 
   cancelAsk(): void {}
 
-  executeWorldRead(op: WorldReadOp, args: unknown[]): Promise<unknown> {
+  executeWorldRead(op: string, args: unknown[]): Promise<unknown> {
     const requestId = `${this.runId}:world:${++this.seq}`;
     return new Promise<unknown>((resolve, reject) => {
       this.worlds.set(requestId, { resolve, reject });

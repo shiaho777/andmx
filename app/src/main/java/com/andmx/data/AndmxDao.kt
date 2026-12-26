@@ -334,7 +334,7 @@ interface AndmxDao {
     @Query("DELETE FROM cron_automations WHERE id = :id")
     suspend fun deleteAutomation(id: String): Int
 
-    // ── dwf 工作流（ZCode dynamic-workflow port 对齐）───────────
+    // ── dwf 工作流───────────
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWorkflowDefinition(d: WorkflowDefinitionEntity)

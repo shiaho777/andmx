@@ -3,12 +3,12 @@ package com.andmx.llm.provider
 /**
  * Pure helpers around [ClaudeModelMapping].
  *
- * The four slot ids are a closed set in ZCode's engine schema, so the mapping
+ * The four slot ids are a closed set in engine schema, so the mapping
  * is kept as a typed data class rather than a `Map<String, String>` — a typo in
  * a slot name is then a compile error instead of a silently dropped setting.
  */
 
-/** ZCode's `settings.modelProvider.slot.*` labels. */
+/** `settings.modelProvider.slot.*` labels. */
 internal fun claudeSlotLabel(slot: String): String = when (slot) {
     "haiku" -> "Haiku（轻量任务）"
     "sonnet" -> "Sonnet（常规任务）"
@@ -42,14 +42,14 @@ internal fun claudeMappingWithSlot(
     }
 }
 
-/** ZCode's `mappingNotSet`: a mapping with every slot blank counts as not configured. */
+/** a mapping with every slot blank counts as not configured. */
 internal fun isClaudeMappingSet(mapping: ClaudeModelMapping?): Boolean =
     mapping != null && ClaudeModelMapping.SLOT_ORDER.any {
         claudeSlotValue(mapping, it).isNotBlank()
     }
 
 /**
- * Collapse an all-blank mapping to null so we persist ZCode's "the `claude`
+ * Collapse an all-blank mapping to null so we persist "the `claude`
  * block is optional" shape instead of an empty object.
  */
 internal fun normalizeClaudeMapping(mapping: ClaudeModelMapping?): ClaudeModelMapping? =

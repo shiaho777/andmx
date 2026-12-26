@@ -8,7 +8,7 @@ import com.andmx.workspace.WorkspaceAccess
  * workspace root, so local and SSH workspaces both use the same path.
  */
 object ProjectHooks {
-    const val RELATIVE_PATH = ".zcode/hooks.json"
+    const val RELATIVE_PATH = ".andmx/hooks.json"
 
     data class Snapshot(
         val workspaceKey: String,
@@ -25,9 +25,9 @@ object ProjectHooks {
 
     suspend fun load(access: WorkspaceAccess, workspaceKey: String): Snapshot? {
         if (workspaceKey.isBlank()) return null
-        val exists = runCatching { access.exists(RELATIVE_PATH) }.getOrDefault(false)
-        if (!exists) return null
-        val raw = runCatching { access.readText(RELATIVE_PATH) }.getOrNull()
+        val path = RELATIVE_PATH
+        if (!runCatching { access.exists(path) }.getOrDefault(false)) return null
+        val raw = runCatching { access.readText(path) }.getOrNull()
             ?.takeIf { it.isNotBlank() }
             ?: return null
         val fingerprint = HookTrustStore.fingerprint(raw)
@@ -38,7 +38,7 @@ object ProjectHooks {
         )
         return Snapshot(
             workspaceKey = workspaceKey,
-            path = access.resolvePath(RELATIVE_PATH),
+            path = access.resolvePath(path),
             raw = raw,
             fingerprint = fingerprint,
             hooks = hooks,

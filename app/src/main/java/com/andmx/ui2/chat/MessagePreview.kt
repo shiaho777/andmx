@@ -1,7 +1,7 @@
 package com.andmx.ui2.chat
 
 /**
- * 长回复渐进预览（ZCode chat.message.bodyPreview 对齐）。
+ * 长回复渐进预览。
  *
  * 超过 [PREVIEW_THRESHOLD] 字符的非流式回复只渲染前 [PREVIEW_CHARS] 字符，
  * 附「查看完整消息」展开。本地截断，无需后端；预览截断点尽量落在段落或

@@ -27,7 +27,7 @@ private const val MAX_MODEL_INPUT_CHARS = 100_000
 private const val CACHE_TTL_MS = 15 * 60 * 1000L
 private const val CACHE_MAX_BYTES = 50L * 1024L * 1024L
 private const val MAX_REDIRECTS = 10
-private const val WEBFETCH_USER_AGENT = "ZCode-WebFetch/0.1 (+https://zcode.ai; coding-agent-cli)"
+private const val WEBFETCH_USER_AGENT = "AndMX-WebFetch/1.0 (+https://github.com/shiaho777/andmx; Android)"
 
 private val WEBFETCH_DESCRIPTION = listOf(
     "Fetches a URL, converts the page to markdown, and answers `prompt` against it using a small fast model.",

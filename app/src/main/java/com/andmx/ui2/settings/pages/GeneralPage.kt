@@ -150,8 +150,8 @@ fun GeneralPage(onBack: () -> Unit) {
                 )
                 PanelDivider()
                 SwitchRow(
-                    title = tr("分组终端命令"),
-                    description = tr("将连续的非只读 Shell 命令聚合为 Terminal 分组。"),
+                    title = tr("分组显示 Agent 命令"),
+                    description = tr("将 Agent 连续执行的非只读命令合并显示。"),
                     checked = s.toolGroupingTerminal,
                     onCheckedChange = { save(s.copy(toolGroupingTerminal = it)) },
                 )
@@ -172,7 +172,7 @@ fun GeneralPage(onBack: () -> Unit) {
                 PanelDivider()
                 StackedSettingRow(
                     title = tr("交互行为"),
-                    description = tr("在 ZCode 运行时将后续操作加入队列，或引导至下一轮工具调用后运行。"),
+                    description = tr("任务运行时，可将新消息加入队列，或让 Agent 在下一轮工具调用后处理。"),
                 ) {
                     SegmentedRow(
                         options = listOf(
@@ -226,21 +226,6 @@ fun GeneralPage(onBack: () -> Unit) {
                     onCheckedChange = { save(s.copy(notificationSound = it)) },
                     enabled = s.notification,
                 )
-            }
-
-            SettingsPanel(tr("终端")) {
-                StackedSettingRow(
-                    title = tr("终端字体"),
-                    description = tr("留空时自动探测系统终端配置；填写后作为 ZCode 终端的字体覆盖。"),
-                ) {
-                    OutlinedTextField(
-                        value = s.terminalFontFamily,
-                        onValueChange = { save(s.copy(terminalFontFamily = it)) },
-                        placeholder = { Text(tr("留空自动继承，例如 MesloLGS NF, monospace")) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                }
             }
 
             SettingsPanel(tr("任务管理")) {
@@ -332,7 +317,7 @@ fun GeneralPage(onBack: () -> Unit) {
 }
 
 /**
- * 「始终允许本项目」持久规则管理（ZCode allowForProject 对齐）：
+ * 「始终允许本项目」持久规则管理：
  * 展示当前项目的已授权规则，可单独移除或全部清空。
  */
 @Composable

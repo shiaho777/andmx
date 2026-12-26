@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * QueuePause 状态机（ZCode 对齐）：stop → STOPPED，出错 → ERROR，
+ * QueuePause 状态机：stop → STOPPED，出错 → ERROR，
  * 恢复后回 NONE；NONE 不应出现在 UI 暂停条上。
  */
 class QueuePauseTest {

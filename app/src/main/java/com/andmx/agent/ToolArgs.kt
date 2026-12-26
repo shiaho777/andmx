@@ -42,7 +42,7 @@ object ToolArgs {
         }.getOrDefault(0)
 
     /**
-     * Canonical tool id, independent of wire casing. Maps both the ZCode
+     * Canonical tool id, independent of wire casing. Maps both the
      * PascalCase surface (Read/Write/Edit/Bash/…) and the legacy snake_case
      * surface (read_file/edit_file/run_shell/…) to one id so every UI pane can
      * reason about a tool without maintaining two parallel lookup tables.

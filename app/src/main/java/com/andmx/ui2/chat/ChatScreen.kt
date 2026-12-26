@@ -1,7 +1,5 @@
 package com.andmx.ui2.chat
 
-import com.andmx.ui2.theme.SheetSystemBars
-import com.andmx.ui2.settings.UiLang
 import com.andmx.ui2.settings.tr
 
 import androidx.activity.compose.BackHandler
@@ -24,7 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -44,24 +42,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Commit
 import androidx.compose.material.icons.outlined.DriveFolderUpload
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -82,9 +75,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -102,8 +93,6 @@ import com.andmx.ui2.ext.ExtensionSlotHost
 import com.andmx.ui2.ext.ExtensionSlotIds
 import com.andmx.ui2.files.FilesScreen
 import com.andmx.ui2.settings.SettingsScreen
-import com.andmx.ui2.terminal.TerminalScreen
-import com.andmx.ui2.terminal.rememberTerminalColors
 import androidx.compose.runtime.snapshotFlow
 import com.andmx.llm.VideoAttachments
 import kotlinx.coroutines.Dispatchers
@@ -199,7 +188,6 @@ fun ChatScreen(
         }
         if (waiting == null) tools else tools.map { if (it.id == waiting) it.copy(awaitingApproval = true) else it }
     }
-    val pendingYoloConfirmation by viewModel.pendingYoloConfirmation.collectAsState()
     val resolvedApprovals = remember(approvals) { approvals.filterNot { it.status == "pending" } }
     val timeline = remember(
         messages, visibleTools, resolvedApprovals, subAgentItems, visibleReasonings, goalVerifications,
@@ -209,7 +197,7 @@ fun ChatScreen(
         val hasLiveStream = messages.any { it.isStreaming } || visibleReasonings.any { it.isStreaming }
         val hasRunningTool = visibleTools.any { it.isRunning }
         val hasVerifying = goalVerifications.any { it.passed == null }
-        // ZCode shouldShowTurnChatLoading：审批/问答挂起时抑制底部 loading。
+        // shouldShowTurnChatLoading：审批/问答挂起时抑制底部 loading。
         val hasPendingInteraction = pendingApproval != null
         buildTimeline(
             messages = messages,
@@ -236,8 +224,7 @@ fun ChatScreen(
     val config by viewModel.composerConfig.collectAsState()
     val activeExecutionMode by viewModel.activeExecutionMode.collectAsState()
     val executionMode = activeExecutionMode?.takeIf { it.conversationId == currentConversationId }
-    val permissionMode = executionMode?.permission ?: config.execMode.takeUnless { it == ExecMode.PLAN } ?: ExecMode.BUILD
-    val planOverlay = executionMode?.planEnabled ?: (config.execMode == ExecMode.PLAN)
+    val planOverlay = executionMode?.planEnabled == true
     val fileChanges by viewModel.fileChanges.collectAsState()
     val changedPaths = remember(fileChanges) { fileChanges.map { it.path } }
     val rewindResult by viewModel.rewindResult.collectAsState()
@@ -262,7 +249,6 @@ fun ChatScreen(
     val customSlashSpecs by viewModel.customSlashSpecs.collectAsState()
     val subAgentCatalog by viewModel.subAgentCatalog.collectAsState()
 
-    // ZCode 对齐：对话为唯一主屏，终端/文件/设置均为浮层
     val projectName by viewModel.projectName.collectAsState()
     val conversationTitle by viewModel.conversationTitle.collectAsState()
     val gitInfo by viewModel.gitInfo.collectAsState()
@@ -274,7 +260,6 @@ fun ChatScreen(
         viewModel.refreshGitInfo()
     }
 
-    var showTerminal by remember { mutableStateOf(false) }
     val lastBrowserUrl by viewModel.lastBrowserUrl.collectAsState()
     var browserTarget by remember(currentConversationId) { mutableStateOf<String?>(null) }
     var showActionsMenu by remember { mutableStateOf(false) }
@@ -369,9 +354,8 @@ fun ChatScreen(
     var dirtyFilesCache by remember { mutableStateOf<List<com.andmx.workspace.GitBaseline.ChangedFile>>(emptyList()) }
 
     // 浮层打开时拦截返回键：先关浮层，再走系统返回
-    BackHandler(enabled = showTerminal || showFiles || showSettings) {
+    BackHandler(enabled = showFiles || showSettings) {
         when {
-            showTerminal -> showTerminal = false
             showFiles -> {
                 showFiles = false
                 filesLastPath = filesInitialPath ?: filesLastPath
@@ -381,7 +365,7 @@ fun ChatScreen(
             showSettings -> showSettings = false
         }
     }
-    BackHandler(enabled = findOpen && !showTerminal && !showFiles && !showSettings) {
+    BackHandler(enabled = findOpen && !showFiles && !showSettings) {
         closeFind()
     }
 
@@ -434,14 +418,13 @@ fun ChatScreen(
                     showCommandCenter = false
                     showSettings = false
                     showFiles = false
-                    showTerminal = false
                     viewModel.switchToConversation(event.id)
                 }
             }
         }
     }
 
-    // 文件树长按拖拽 → Composer 引用（ZCode 对齐）
+    // 文件树长按拖拽 → Composer 引用
     val fileDragState by com.andmx.ui2.files.FileDragBus.state.collectAsState()
     var composerBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     LaunchedEffect(fileDragState, composerBounds) {
@@ -498,7 +481,6 @@ fun ChatScreen(
                     changedFileReviewPath = action.path
                     viewModel.openFileRewind()
                 }
-                ChatActionBus.Action.OpenTerminal -> showTerminal = true
                 ChatActionBus.Action.OpenSessionImport -> sessionFilePicker.launch(arrayOf("application/json", "application/octet-stream"))
                 is ChatActionBus.Action.OpenUrl -> {
                     browserUrl(action.url)?.let { browserTarget = it }
@@ -634,7 +616,7 @@ fun ChatScreen(
     val slashSuggestions by remember(inputText, pluginSlashSpecs, customSlashSpecs, skills, subAgentCatalog, slim) {
         derivedStateOf {
             val t = inputText
-            // ZCode 对齐：中文 IME 的 、/／ 归一为 / 触发斜杠命令联想。
+            // 中文 IME 的 、/／ 归一为 / 触发斜杠命令联想。
             val normalized = when {
                 t.startsWith("/") -> t
                 t.startsWith("、") || t.startsWith("／") -> "/" + t.drop(1)
@@ -656,9 +638,6 @@ fun ChatScreen(
             val cmd = m.groupValues[1].lowercase()
             val q = m.groupValues[2].lowercase()
             val all: List<ArgSuggestion> = when (cmd) {
-                "mode" -> ExecMode.permissionOptions.map {
-                    ArgSuggestion(it.id, "${it.id} · ${it.label}", it.description)
-                }
                 "model" -> {
                     val p = config.providers.firstOrNull { it.enabled && it.id == config.settings.activeProviderId }
                         ?: config.primary
@@ -723,7 +702,7 @@ fun ChatScreen(
                 .map { SkillSuggestion(name = it.name, path = it.path) }
         }
     }
-    // ZCode 对齐：行尾 @query → 子代理 / 会话 / 插件命令 / 文件浏览 混合面板。
+    // 行尾 @query → 子代理 / 会话 / 插件命令 / 文件浏览 混合面板。
     // 上游 file-mention-panel 等价：索引文件参与 @ 行内补全。
     var indexedFiles by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(hostPath) {
@@ -831,7 +810,7 @@ fun ChatScreen(
 
     ConversationDrawer(
         open = drawerOpen,
-        sheetOpen = showCommandCenter || showTerminal,
+        sheetOpen = showCommandCenter,
         onDismiss = { drawerOpen = false },
         onSelectConversation = { id ->
             pendingFind = null
@@ -896,10 +875,6 @@ fun ChatScreen(
                             showCommandCenter = true
                             true
                         }
-                        SessionShortcuts.TOGGLE_TERMINAL -> {
-                            showTerminal = !showTerminal
-                            true
-                        }
                         SessionShortcuts.SWITCH_THEME -> {
                             viewModel.cycleTheme()
                             true
@@ -943,10 +918,6 @@ fun ChatScreen(
                         }
                         SessionShortcuts.ZOOM_RESET -> {
                             viewModel.adjustUiFont(null)
-                            true
-                        }
-                        SessionShortcuts.CYCLE_MODE -> {
-                            viewModel.setExecMode(permissionMode.nextPermission())
                             true
                         }
                         SessionShortcuts.CYCLE_THOUGHT -> {
@@ -994,8 +965,6 @@ fun ChatScreen(
                     }
             }
             val isEmpty = timeline.isEmpty() && !restoringConversation
-            val inputFocus = remember { FocusRequester() }
-            val keyboard = LocalSoftwareKeyboardController.current
             @Composable
             fun ComposerBlock() {
                 Composer(
@@ -1029,10 +998,9 @@ fun ChatScreen(
                         showSettings = true
                     },
                     modelMenuToken = modelMenuToken,
-                    inputModifier = Modifier.focusRequester(inputFocus),
                     value = inputText,
                     onValueChange = { newValue ->
-                        // ZCode 对齐：粘贴长文本转附件 chip，不进输入框。
+                        // 粘贴长文本转附件 chip，不进输入框。
                         val pasted = extractPastedSegment(inputText, newValue)
                         if (pasted != null) {
                             viewModel.addPastedText(pasted.text)
@@ -1068,8 +1036,6 @@ fun ChatScreen(
                     reasoningEffort = config.reasoningEffort,
                     reasoning = config.reasoning,
                     onReasoningSelected = { viewModel.setReasoningEffort(it) },
-                    execMode = permissionMode,
-                    onExecModeSelected = { viewModel.setExecMode(it) },
                     planOverlayActive = planOverlay,
                     onExitPlanMode = { viewModel.exitPlanMode() },
                     contextChips = contextChips,
@@ -1189,7 +1155,6 @@ fun ChatScreen(
                         Icon(Icons.Outlined.Menu, tr("切换侧边栏"))
                     }
                 },
-                // ZCode：终端从对话头部右上角唤起（再点收起）
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
@@ -1198,25 +1163,6 @@ fun ChatScreen(
                     actionIconContentColor = MaterialTheme.colorScheme.onBackground,
                 ),
                 actions = {
-                    IconButton(onClick = { showCommandCenter = true }) {
-                        Icon(Icons.Outlined.Search, tr("搜索"))
-                    }
-                    if (isEmpty) {
-                        IconButton(onClick = {
-                            settingsInitialPage = SettingsPage.HOME
-                            showSettings = true
-                        }) {
-                            Icon(Icons.Outlined.Settings, tr("设置"))
-                        }
-                    } else {
-                        IconButton(onClick = {
-                            fileTreeRequestPath = null
-                            fileTreeRequestKey += 1
-                            drawerOpen = true
-                        }) {
-                            Icon(Icons.Outlined.FolderOpen, tr("查看文件"))
-                        }
-                    }
                     Box {
                         IconButton(onClick = { showActionsMenu = true }) {
                             Icon(Icons.Outlined.MoreVert, tr("更多操作"))
@@ -1276,16 +1222,6 @@ fun ChatScreen(
                                     showActionsMenu = false
                                     sessionFilePicker.launch(arrayOf("application/json", "application/octet-stream"))
                                 },
-                            )
-                        }
-                    }
-                    if (!isEmpty) {
-                        IconButton(onClick = { showTerminal = !showTerminal }) {
-                            Icon(
-                                Icons.Outlined.Terminal,
-                                if (showTerminal) tr("关闭终端") else tr("终端"),
-                                tint = if (showTerminal) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -1637,7 +1573,7 @@ fun ChatScreen(
                             .padding(end = 14.dp, bottom = 6.dp),
                     )
                 }
-                // ZCode ConversationBackToBottomButton：滚离底部后显示回底按钮。
+                // ConversationBackToBottomButton：滚离底部后显示回底按钮。
                 val showBackToBottom by remember(viewport) {
                     derivedStateOf { viewport.restored && !viewport.following && listState.canScrollBackward }
                 }
@@ -1714,6 +1650,7 @@ fun ChatScreen(
                     viewModel.refreshWorkflowRuns()
                 }
                 StatusCapsule(
+                    modifier = Modifier.widthIn(max = Chrome.maxReadingWidth).align(Alignment.CenterHorizontally),
                     goal = goal,
                     onPauseGoal = viewModel::pauseGoal,
                     onResumeGoal = viewModel::resumeGoal,
@@ -1888,40 +1825,7 @@ fun ChatScreen(
                 ComposerBlock()
             }
             if (isEmpty) {
-                val starters = remember(
-                    hostPath,
-                    projectName,
-                    gitInfo?.isRepo,
-                    gitInfo?.hasChanges,
-                    gitInfo?.dirtyFileCount,
-                    gitInfo?.ahead,
-                    UiLang.tag,
-                ) {
-                    starterSuggestions(
-                        hasWorkspace = hostPath != null,
-                        projectName = projectName,
-                        isGitRepo = gitInfo?.isRepo == true,
-                        hasChanges = gitInfo?.hasChanges == true,
-                        dirtyFileCount = gitInfo?.dirtyFileCount ?: 0,
-                        ahead = gitInfo?.ahead ?: 0,
-                    )
-                }
-                WorkbenchHome(
-                    suggestions = starters,
-                    onPickSuggestion = { prompt ->
-                        inputText = if (inputText.isBlank()) prompt else inputText.trimEnd() + "\n\n" + prompt
-                        inputFocus.requestFocus()
-                        keyboard?.show()
-                    },
-                    onFiles = {
-                        filesInitialPath = filesLastPath
-                        showFiles = true
-                    },
-                    onTerminal = { showTerminal = true },
-                    onBrowser = { browserTarget = lastBrowserUrl },
-                    onWorkflows = { viewModel.openWorkflows() },
-                    modifier = Modifier.weight(1.2f),
-                )
+                Spacer(Modifier.weight(1f))
             }
         } // end Column
 
@@ -1956,14 +1860,6 @@ fun ChatScreen(
                 )
             }
 
-            if (pendingYoloConfirmation) {
-                YoloModeConfirmDialog(
-                    onConfirm = { viewModel.confirmYoloMode() },
-                    onDismiss = { viewModel.cancelYoloMode() },
-                )
-            }
-
-            // ── 浮层：文件 / 设置（全屏）；终端用底部 sheet，见下方 ──
             val overlayMotion = LocalMotion.current
             androidx.compose.animation.AnimatedVisibility(
                 visible = showFiles,
@@ -2033,10 +1929,6 @@ fun ChatScreen(
                         settingsInitialPage = SettingsPage.SKILLS
                         showSettings = true
                     },
-                    onOpenTerminal = {
-                        showCommandCenter = false
-                        showTerminal = !showTerminal
-                    },
                     onToggleSidebar = {
                         showCommandCenter = false
                         drawerOpen = !drawerOpen
@@ -2062,30 +1954,6 @@ fun ChatScreen(
             )
         }
 
-        if (showTerminal) {
-            val terminalColors = rememberTerminalColors()
-            val terminalSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            val terminalHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f
-            ModalBottomSheet(
-                onDismissRequest = { showTerminal = false },
-                sheetState = terminalSheetState,
-                containerColor = terminalColors.background,
-                contentColor = terminalColors.foreground,
-                dragHandle = null,
-                shape = Chrome.sheet,
-            ) {
-                SheetSystemBars()
-                TerminalScreen(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(terminalHeight),
-                    onClose = { showTerminal = false },
-                    colors = terminalColors,
-                    worktree = worktree,
-                )
-            }
-        }
-
         if (showBackgroundTasks) {
             BackgroundTasksDialog(
                 tasks = backgroundTasks,
@@ -2095,7 +1963,7 @@ fun ChatScreen(
             )
         }
 
-        // ── 分支切换对话框（ZCode：分支作为工作区上下文）──
+        // ── 分支切换对话框（分支作为工作区上下文）──
         if (showBranchDialog) {
             BranchSwitchDialog(
                 currentBranch = branch,

@@ -1,31 +1,32 @@
 {
-  "declaredArtifacts": [],
+  "ok": false,
   "diagnostics": [
     {
       "code": 1184,
-      "column": 1,
+      "message": "Modifiers cannot appear here.",
       "line": 6,
-      "message": "`export` is not allowed in a workflow script: the script is compiled inside a function body. Remove `export` — the workflow's output is its final `return` value."
+      "column": 1
     },
     {
       "code": 2322,
-      "column": 9,
+      "message": "Type 'string' is not assignable to type 'number'.",
       "line": 7,
-      "message": "Type 'string' is not assignable to type 'number'."
+      "column": 9
     },
     {
       "code": 2345,
-      "column": 15,
+      "message": "Argument of type '{}' is not assignable to parameter of type 'string'.",
       "line": 8,
-      "message": "Argument of type '{}' is not assignable to parameter of type 'string'."
+      "column": 15
     },
     {
       "code": 2304,
-      "column": 10,
+      "message": "Cannot find name 'undeclaredThing'.",
       "line": 9,
-      "message": "Cannot find name 'undeclaredThing'."
+      "column": 10
     }
   ],
+  "declaredArtifacts": [],
   "modelReferences": [],
-  "ok": false
+  "worldRunCommands": []
 }

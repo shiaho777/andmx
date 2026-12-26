@@ -16,9 +16,9 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 模型调用轨迹（ZCode modelTrajectory.* 对齐）：逐次 LLM 调用的可回放记录。
+ * 模型调用轨迹：逐次 LLM 调用的可回放记录。
  *
- * ZCode 把每次调用落盘 model-io 并在查看器展示来源、token、结束原因与
+ * 把每次调用落盘 model-io 并在查看器展示来源、token、结束原因与
  * 输入/输出原文；AndMX 在会话进程内保存最近 [MAX_CALLS] 条（环形淘汰），
  * 并异步镜像到 `files/model-traces.json`，进程重启后仍能查看。
  */

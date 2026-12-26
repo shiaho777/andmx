@@ -12,9 +12,9 @@ The client checks the installed APK digest and available space before downloadin
 
 ## Source and asset clearance
 
-- ZCode’s cited v3.17.2 and v3.18.2 tags both contain Apache-2.0 license blob `550d8df4cfc74878663a511caa97852f15fd9592`. The v3.17.2 model rule catalog is documented in AndMX commit `3993973`. Map any reused code and assets to the applicable versions and retain required attribution and modification notices.
+- The historical source tags v3.17.2 and v3.18.2 listed in [third-party notices](../THIRD_PARTY.md) both contain Apache-2.0 license blob `550d8df4cfc74878663a511caa97852f15fd9592`. The v3.17.2 model rule catalog is documented in AndMX commit `3993973`. Map any reused code and assets to the applicable versions and retain required attribution and modification notices.
 - Confirm the source and license of the bundled Mermaid build, earlier UI assets and branding, native artifacts and plugin content. Reconcile the actual transitive dependency graph with the [third-party inventory](../THIRD_PARTY.md). Include corresponding sources and notices for the bundled QEMU and Alpine components.
-- Record the maintainer’s source and asset clearance against a commit, then add the agreed Apache-2.0 project license and applicable notices. The upstream ZCode license applies to its covered material. AndMX’s own licensing and use of other assets require their respective authorization.
+- Record the maintainer’s source and asset clearance against a commit, then add the agreed Apache-2.0 project license and applicable notices. Each third-party license applies to its covered material. AndMX’s own licensing and use of other assets require their respective authorization.
 
 ## Build and verify locally
 

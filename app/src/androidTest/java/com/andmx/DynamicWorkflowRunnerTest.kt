@@ -10,7 +10,7 @@ import com.andmx.agent.workflow.dynamic.DynamicAskResult
 import com.andmx.agent.workflow.dynamic.DynamicWorkflowHost
 import com.andmx.agent.workflow.dynamic.DynamicWorkflowRunner
 import com.andmx.agent.workflow.script.WebViewWorkflowScriptAnalyzer
-import com.andmx.agent.zcode.WorkflowTools
+import com.andmx.agent.runtime.WorkflowTools
 import com.andmx.data.WorkflowJournalStore
 import com.andmx.data.WorkflowStore
 import com.andmx.exec.files.GuestFs
@@ -133,7 +133,8 @@ class DynamicWorkflowRunnerTest {
             runner.close()
             analyzer.close()
             analyzer = WebViewWorkflowScriptAnalyzer(context)
-            runner = DynamicWorkflowRunner(context, analyzer, Host(), store, journals, scope)
+            val resumedHost = Host()
+            runner = DynamicWorkflowRunner(context, analyzer, resumedHost, store, journals, scope)
             val (resumed, resumeError) = runner.resume(runId)
             assertTrue(resumeError.orEmpty(), resumed)
 
@@ -145,6 +146,7 @@ class DynamicWorkflowRunnerTest {
                 snapshot = store.readSnapshot(runId)
             }
             assertEquals(WorkflowRunStatus.completed, snapshot?.status)
+            assertEquals(listOf("second"), resumedHost.instructions.toList())
             assertNotNull(journals.load(runId))
         } finally {
             runner.close()

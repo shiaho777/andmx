@@ -129,6 +129,6 @@ class StringResourcesTest {
         assertEquals("Delete subagent \"", AppStrings.lookup("确定要删除子智能体「"))
         assertEquals("Delete \"", AppStrings.lookup("确定删除「"))
         assertEquals("Commands:", AppStrings.lookup("可用命令：\\n"))
-        assertEquals("Usage `/mode <id>`", AppStrings.lookup("\n用法 `/mode <id>`"))
+        assertEquals("Usage `/skill <name> [task]`", AppStrings.lookup("\n用法 `/skill <名称> [任务]`"))
     }
 }

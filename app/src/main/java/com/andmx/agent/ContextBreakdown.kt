@@ -3,9 +3,9 @@ package com.andmx.agent
 import com.andmx.llm.ApiMessage
 
 /**
- * ZCode 对齐的上下文来源分解（chat.contextUsage.breakdown.*）。
+ * 上下文来源分解（chat.contextUsage.breakdown.*）。
  *
- * ZCode 把当前上下文按 7 类来源统计字符占比：
+ * 把当前上下文按 7 类来源统计字符占比：
  * messages / system_prompt / meta_user_context / skills / tool_prompt /
  * system_tool_schemas / mcp_tool_schemas。
  *
@@ -40,7 +40,7 @@ object ContextBreakdown {
     ) {
         fun charsFor(source: Source): Int = items.firstOrNull { it.source == source }?.chars ?: 0
 
-        /** ZCode 对齐：percent 归一化到 0..1，按 chars 降序。 */
+        /** percent 归一化到 0..1，按 chars 降序。 */
         fun withPercent(): List<Pair<Item, Double>> {
             if (totalChars <= 0) return emptyList()
             return items.sortedByDescending { it.chars }

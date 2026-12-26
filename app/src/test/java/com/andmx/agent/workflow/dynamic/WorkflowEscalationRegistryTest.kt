@@ -1,7 +1,7 @@
 package com.andmx.agent.workflow.dynamic
 
-import com.andmx.agent.zcode.WORKFLOW_QUESTION_UNAVAILABLE
-import com.andmx.agent.zcode.WorkflowTools
+import com.andmx.agent.runtime.WORKFLOW_QUESTION_UNAVAILABLE
+import com.andmx.agent.runtime.WorkflowTools
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put

@@ -12,14 +12,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 解码层对着**上游真实输出**做断言。
- *
- * `app/src/test/resources/dwf/` 下的 `*.json` 不是手写的期望值，是
- * `tools/dwf-analyzer/emit-fixtures.mjs`
- * 用打包好的上游分析器跑真脚本产出的。上游一旦改了字段形状，重跑那个脚本会让这里的断言失败——
- * 这正是我们要的：解码层被上游钉住，而不是被我的记忆钉住。
- */
 class WorkflowAnalysisCodecTest {
 
     private fun fixture(name: String): JsonObject {
@@ -41,7 +33,10 @@ class WorkflowAnalysisCodecTest {
         val graph = result.siteGraph
         assertNotNull(graph)
         assertEquals(4, graph!!.nodes.size)
-        assertEquals(7, graph.edges.size)
+        assertEquals(
+            setOf("source" to "ask#1", "source" to "ask#2", "ask#1" to "sink", "ask#2" to "sink"),
+            graph.edges.map { it.from to it.to }.toSet(),
+        )
         assertEquals(listOf("赤霄", "玄弈"), graph.actors.map { it.name })
     }
 
@@ -70,7 +65,7 @@ class WorkflowAnalysisCodecTest {
     }
 
     @Test
-    fun `类型错误解出上游诊断码与位置`() {
+    fun `类型错误解出诊断码与位置`() {
         val result = analysis("type-errors")
 
         assertFalse(result.ok)

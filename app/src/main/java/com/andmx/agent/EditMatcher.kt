@@ -1,7 +1,7 @@
 package com.andmx.agent
 
 /**
- * ZCode edit-matchers.ts 对齐移植：Edit 的 old_string 多级匹配。
+ * Edit 的 old_string 多级匹配。
  * 精确失败后按序回退：引号归一 → 行号前缀剥离 → 可见转义归一 →
  * unicode 转义归一 → 行 trim → 缩进弹性 → 块锚点（≥0.8 中間行相似度）。
  */

@@ -75,7 +75,7 @@ import java.util.Calendar
 import kotlin.math.max
 
 /**
- * Palette order mirrors ZCode `--color-usage-chart-1..6`
+ * Palette order mirrors `--color-usage-chart-1..6`
  * (sky-600, teal-600, violet-600, rose-500, indigo-500, cyan-600).
  */
 private val ModelPalette = listOf(
@@ -296,7 +296,7 @@ private fun RefreshRow(onRefresh: () -> Unit, muted: Color, onSurface: Color) {
 
 /**
  * One rounded card with 5 centered stats separated by hairlines, mirroring
- * ZCode's summary section (c7): 累计 Token 数 / 峰值 Token 数 / 最长聊天时长 /
+ * 累计 Token 数 / 峰值 Token 数 / 最长聊天时长 /
  * 当前连续天数 / 最长连续天数.
  */
 @Composable
@@ -371,7 +371,7 @@ private data class SummaryItem(val value: String, val label: String)
 
 /**
  * 52-week × 7-day activity heatmap with a month label row underneath,
- * matching ZCode's grid (`i7=52`, gap-0.5, 4px corner radius, hover scale).
+ * matching the grid (`i7=52`, gap-0.5, 4px corner radius, hover scale).
  */
 @Composable
 private fun HeatmapCard(
@@ -512,7 +512,7 @@ private fun mixHeat(accent: Color, base: Color, ratio: Float): Color {
 
 /**
  * Per-model smooth (monotone) daily token trend, one polyline per top model,
- * dashed horizontal guides and first/last-style ticks — ZCode
+ * dashed horizontal guides and first/last-style ticks —
  * `AppUsageDailyModelTrendChart` semantics on a phone-sized canvas.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

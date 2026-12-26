@@ -44,9 +44,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.andmx.agent.zcode.AskOption
-import com.andmx.agent.zcode.AskQuestion
-import com.andmx.agent.zcode.AskUserQuestionParser
+import com.andmx.agent.runtime.AskOption
+import com.andmx.agent.runtime.AskQuestion
+import com.andmx.agent.runtime.AskUserQuestionParser
 
 @Composable
 fun AskUserQuestionPanel(

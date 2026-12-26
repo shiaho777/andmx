@@ -3,11 +3,11 @@ package com.andmx.agent.workflow
 import com.andmx.exec.files.GuestFs
 
 /**
- * 保存的工作流定义库，对齐 ZCode `saved-workflows/store.ts`。
+ * 保存的工作流定义库。
  *
  * 落点：
- * - 项目档 `<cwd>/.zcode/workflows/<name>.dwf.ts`
- * - 全局档 `<home>/.zcode/workflows/<name>.dwf.ts`
+ * - 项目档 `<cwd>/.andmx/workflows/<name>.dwf.ts`
+ * - 全局档 `<home>/.andmx/workflows/<name>.dwf.ts`
  *
  * 查找顺序 `[project, global]`，同名 first-wins：项目里的那份永远赢过全局那份。
  * 列表要回答的是「调用这个名字会跑到什么」，所以被遮蔽的那份**不出现**；
@@ -80,6 +80,8 @@ class SavedWorkflowStore(
 
     fun root(scope: Scope): Root = roots().first { it.scope == scope }
 
+    private fun readRoots(scope: Scope?): List<Root> = roots().filter { scope == null || it.scope == scope }
+
     fun isValidName(name: String): Boolean =
         name.length in 1..MAX_NAME_CHARS && NAME_PATTERN.matches(name)
 
@@ -95,7 +97,7 @@ class SavedWorkflowStore(
         val invalid = mutableListOf<InvalidEntry>()
         val claimed = mutableSetOf<String>()
 
-        val scanRoots = if (scope == null) roots() else listOf(root(scope))
+        val scanRoots = readRoots(scope)
         for (root in scanRoots) {
             if (!files.isDirectory(root.dir)) continue
             val fileNames = try {
@@ -150,7 +152,7 @@ class SavedWorkflowStore(
         if (!isValidName(name)) {
             return ResolveResult.Failure(FailureReason.INVALID_NAME, invalidNameDetail())
         }
-        val candidates = if (scope == null) roots() else listOf(root(scope))
+        val candidates = readRoots(scope)
         for (candidate in candidates) {
             val filePath = path(candidate, name)
             if (!files.exists(filePath)) continue
@@ -194,7 +196,7 @@ class SavedWorkflowStore(
     }
 
     fun exists(name: String, scope: Scope = Scope.PROJECT): Boolean =
-        isValidName(name) && files.exists(path(root(scope), name))
+        isValidName(name) && readRoots(scope).any { files.exists(path(it, name)) }
 
     fun shadowing(name: String, scope: Scope): Shadowing? {
         if (!isValidName(name)) return null
@@ -207,8 +209,8 @@ class SavedWorkflowStore(
 
     companion object {
         const val FILE_EXTENSION = ".dwf.ts"
-        const val PROJECT_DIR = ".zcode/workflows"
-        const val GLOBAL_DIR = ".zcode/workflows"
+        const val PROJECT_DIR = ".andmx/workflows"
+        const val GLOBAL_DIR = ".andmx/workflows"
         const val MAX_NAME_CHARS = 64
         /** Alpine guest 的 HOME。全局档落在 guest 家目录下。 */
         const val DEFAULT_GUEST_HOME = "/root"

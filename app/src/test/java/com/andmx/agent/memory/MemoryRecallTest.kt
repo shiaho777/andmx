@@ -37,7 +37,7 @@ class MemoryRecallTest {
     @Test
     fun supportsChineseBigramsWithoutSpaces() {
         val memories = listOf(
-            memory("仓库入口: 配置在 .zcode/settings.json", MemorySystem.MemoryCategory.REPO_MAP),
+            memory("仓库入口: 配置在 .andmx/settings.json", MemorySystem.MemoryCategory.REPO_MAP),
             memory("用户偏好: 回答尽量简短", MemorySystem.MemoryCategory.USER_PREFERENCE),
         )
 

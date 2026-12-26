@@ -52,7 +52,7 @@ enum class ReasoningStyle {
  * adapters translate the user's choice onto the wire — so reasoning behavior is
  * declared by the model, not guessed from a global setting.
  *
- * [levels] carries the ZCode-style data-driven mapping (level id → per-kind
+ * [levels] carries the data-driven mapping (level id → per-kind
  * wire rules). When present it takes precedence over the [style] branches in
  * adapters; the legacy style/effortLevels fields stay for backwards-compatible
  * catalogs.
@@ -66,7 +66,7 @@ data class ReasoningConfig(
     val defaultEffort: String = "medium",
     /** THINKING style: default budget_tokens (must be ≥ 1024 per Anthropic spec). */
     val defaultBudgetTokens: Int = 16_000,
-    /** Data-driven level table (ZCode model-catalog style); wins over [style] when non-empty. */
+    /** Data-driven level table; wins over [style] when non-empty. */
     val levels: List<ReasoningLevel> = emptyList(),
     /** Which level id applies when reasoning is on but the user gave no level. */
     val defaultLevel: String = "",
@@ -148,10 +148,10 @@ data class ModelDefinition(
 }
 
 /**
- * ZCode's `providerMappings.claude`: which of this provider's models should be
+ * `providerMappings.claude`: which of this provider's models should be
  * used for each Claude model slot.
  *
- * Reverse-engineered from the engine schema in `zcode.cjs`
+ * Reverse-engineered from the engine schema
  * (`Xxn = f.object({haiku, sonnet, opus, reasoning})` — every slot a required
  * string, while the enclosing `claude` object is optional). The renderer in
  * this build carries only the matching zod schema, no UI yet, so the editing
@@ -168,7 +168,7 @@ data class ClaudeModelMapping(
     val opus: String = "",
     val reasoning: String = "",
 ) {
-    /** ZCode's canonical slot order. */
+    /** canonical slot order. */
     companion object {
         val SLOT_ORDER = listOf("haiku", "sonnet", "opus", "reasoning")
     }
@@ -210,7 +210,7 @@ data class ProviderDefinition(
     val httpHeaders: Map<String, String> = emptyMap(),
     /** Per-provider model catalogue. */
     val models: Map<String, ModelDefinition> = emptyMap(),
-    /** ZCode's `providerMappings.claude`; null = the user never configured it. */
+    /** `providerMappings.claude`; null = the user never configured it. */
     val claudeMapping: ClaudeModelMapping? = null,
 ) {
     /** A provider is usable when enabled and, if it requires a key, the key is present. */

@@ -10,7 +10,7 @@ import java.net.UnknownHostException
 class ConnectionDiagnosticsTest {
 
     @Test
-    fun everyZcodeDocumentedStatusLandsInItsCategory() {
+    fun everyDocumentedStatusLandsInItsCategory() {
         val table = listOf(
             401 to ConnectionFailure.AUTH,
             403 to ConnectionFailure.AUTH,
@@ -103,7 +103,7 @@ class ConnectionDiagnosticsTest {
     }
 
     @Test
-    fun theDisplayTextCoversAllSevenZcodeStrings() {
+    fun theDisplayTextCoversAllSevenStrings() {
         val expected = mapOf(
             ConnectionFailure.AUTH to "认证失败",
             ConnectionFailure.MODEL_NOT_FOUND to "模型未找到",
@@ -129,7 +129,7 @@ class ConnectionDiagnosticsTest {
     }
 
     @Test
-    fun successRendersTheZcodeCelebration() {
+    fun successRendersTheCelebration() {
         assertEquals("连接成功！", formatConnectionResult(success = true, failure = null))
         assertEquals(
             "连接成功！",

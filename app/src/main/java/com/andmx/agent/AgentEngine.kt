@@ -1,6 +1,6 @@
 package com.andmx.agent
 
-import com.andmx.agent.zcode.ZCodePrompts
+import com.andmx.agent.runtime.AgentPrompts
 import com.andmx.llm.ApiMessage
 import com.andmx.llm.ApiToolCall
 import com.andmx.llm.ChatRequest
@@ -63,7 +63,7 @@ sealed interface AgentEvent {
     ) : AgentEvent
     /** 模型请求即将重试（上游 network-events attempt 显示对齐）。 */
     data class Retrying(val attempt: Int, val maxAttempts: Int, val delayMs: Long) : AgentEvent
-    /** 目标完成度验证开始（ZCode goalVerifier 对齐）。 */
+    /** 目标完成度验证开始。 */
     data class GoalVerifying(val iteration: Int) : AgentEvent
     /** 目标完成度验证结果：passed=false 时引擎会注入 continuation 续跑。 */
     data class GoalVerified(
@@ -105,7 +105,7 @@ class AgentEngine(
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
     /**
-     * ZCode-style split system prompt: [cliPrefix, stable, dynamic] blocks kept
+     * split system prompt: [cliPrefix, stable, dynamic] blocks kept
      * as separate leading system messages so provider-side prompt caches keyed
      * on the stable prefix survive dynamic-section churn. Empty = legacy
      * single-block [systemPrompt].
@@ -118,14 +118,14 @@ class AgentEngine(
     private val approve: ApprovalGate = { _, _ -> ApprovalOutcome.AllowedOnce },
     /** Advisory guard against a model re-issuing one identical call forever. */
     private val repeatGuard: RepeatCallGuard = RepeatCallGuard(),
-    /** ZCode ReadFileStateMap：会话内已读文件状态，seed 时重建、压缩后回放。 */
+    /** ReadFileStateMap：会话内已读文件状态，seed 时重建、压缩后回放。 */
     private val readFileState: ReadFileState? = null,
     /** 上游 shell_environment_change 对齐：提供当前 shell 工作目录，跨回合变化时提示。 */
     private val shellEnvProvider: (() -> String)? = null,
     /** 上游 plan-file-continuity：压缩后返回已批准 plan 的引用提示体（无 plan 返回 null）。 */
     private val planFileReminderProvider: (suspend () -> String?)? = null,
     /**
-     * When set, an ACTIVE goal turns the engine into ZCode's autonomous
+     * When set, an ACTIVE goal turns the engine into autonomous
      * delivery loop: each final answer triggers a goal-completion verifier
      * call; a failing verdict injects a continuation message and the loop
      * keeps working until the verifier passes, the token budget runs out, or
@@ -142,7 +142,7 @@ class AgentEngine(
     private val hiddenTools: () -> Set<String> = { emptySet() },
     private val sessionEvents: ((type: String, payload: kotlinx.serialization.json.JsonObject) -> Unit)? = null,
     /**
-     * ZCode ToolSearch/DeferredToolCall 的运行时目录。null = 保持旧行为：
+     * ToolSearch/DeferredToolCall 的运行时目录。null = 保持旧行为：
      * 所有工具定义一次性注入。非 null 时 `shouldDefer` 的工具改为按需加载。
      */
     private val toolSearch: ToolSearchRegistry? = null,
@@ -265,7 +265,7 @@ class AgentEngine(
     }
 
     /**
-     * Set ZCode-style meta-user context (agentsMd, skills listing, current
+     * Set meta-user context (agentsMd, skills listing, current
      * date). Injected wrapped in <system-reminder> ahead of the user's text on
      * the first user turn only — later turns keep the system prefix stable.
      */
@@ -288,7 +288,7 @@ class AgentEngine(
         var count = 0
         var lastReminderIdx = -1
         history.forEachIndexed { i, m ->
-            if (m.role == "system" && ZCodePrompts.isPlanModeReminder(m.content)) {
+            if (m.role == "system" && AgentPrompts.isPlanModeReminder(m.content)) {
                 count += 1
                 lastReminderIdx = i
             }
@@ -338,7 +338,7 @@ class AgentEngine(
     /**
      * turnSteer: append a user message to the in-flight turn's history. The next
      * model step sees it alongside tool results, steering the current work
-     * without waiting for the turn to end (ZCode 对齐).
+     * without waiting for the turn to end.
      */
     fun steerActiveTurn(text: String): Boolean = synchronized(pendingInputLock) {
         if (!turnLoopActive || text.isBlank()) return@synchronized false
@@ -494,7 +494,7 @@ class AgentEngine(
     private fun goalSignature(goal: com.andmx.agent.ConversationGoal): String =
         "${goal.text}|${goal.status}|${goal.nextAction}|${goal.goalIteration}"
 
-    /** ZCode goal_state_change：目标objective/status/nextAction 变化时提示一次。 */
+    /** goal_state_change：目标objective/status/nextAction 变化时提示一次。 */
     private fun injectGoalStateChangeReminder() {
         val goal = goalState?.goal
         val sig = goal?.let { goalSignature(it) }
@@ -509,7 +509,7 @@ class AgentEngine(
         )
     }
 
-    /** ZCode shell_environment_change：工作目录跨回合变化时提示一次。 */
+    /** shell_environment_change：工作目录跨回合变化时提示一次。 */
     private fun injectShellEnvironmentReminder() {
         val current = shellEnvProvider?.invoke() ?: return
         val prev = lastShellEnv
@@ -522,7 +522,7 @@ class AgentEngine(
     }
 
     /**
-     * ZCode runtime_mode reminder: while plan mode is active, re-attach the
+     * runtime_mode reminder: while plan mode is active, re-attach the
      * plan contract every ≥5 real user turns (full text on the 1st and every
      * 5th attachment, sparse otherwise); on the plan→build edge emit the exit
      * reminder once. Delivered as a <system-reminder> after the user message.
@@ -531,14 +531,14 @@ class AgentEngine(
         val planEnabled = planModeProvider?.invoke() == true
         if (planEnabled) {
             val due = planReminderCount == 0 ||
-                humanTurnsSincePlanReminder >= ZCodePrompts.PLAN_MODE_REMINDER_TURNS_BETWEEN
+                humanTurnsSincePlanReminder >= AgentPrompts.PLAN_MODE_REMINDER_TURNS_BETWEEN
             if (due) {
                 planReminderCount += 1
                 humanTurnsSincePlanReminder = 0
-                val body = if (planReminderCount % ZCodePrompts.PLAN_MODE_FULL_REMINDER_EVERY_N == 1) {
-                    ZCodePrompts.PLAN_MODE_FULL_REMINDER
+                val body = if (planReminderCount % AgentPrompts.PLAN_MODE_FULL_REMINDER_EVERY_N == 1) {
+                    AgentPrompts.PLAN_MODE_FULL_REMINDER
                 } else {
-                    ZCodePrompts.PLAN_MODE_SPARSE_REMINDER
+                    AgentPrompts.PLAN_MODE_SPARSE_REMINDER
                 }
                 history += ApiMessage(
                     role = "system",
@@ -550,7 +550,7 @@ class AgentEngine(
                 role = "system",
                 content = SystemReminder.wrap(
                     SystemReminder.Source.PLAN_MODE_EXIT,
-                    ZCodePrompts.PLAN_MODE_EXIT_REMINDER,
+                    AgentPrompts.PLAN_MODE_EXIT_REMINDER,
                 ),
             )
         }
@@ -558,7 +558,7 @@ class AgentEngine(
     }
 
     /**
-     * ZCode date_change reminder: 跨天的会话在每个新回合提示一次新日期
+     * date_change reminder: 跨天的会话在每个新回合提示一次新日期
      * （runtime_local 生命周期——上游不落盘，AndMX 随 history 持久化）。
      */
     private fun injectDateChangeReminder() {
@@ -686,7 +686,7 @@ class AgentEngine(
             },
         )
 
-        // ZCode goal loop: while an ACTIVE goal exists, every final answer is
+        // goal loop: while an ACTIVE goal exists, every final answer is
         // audited by the completion verifier; a failing verdict injects a
         // continuation message and a fresh step budget instead of ending.
         var continuations = 0
@@ -1175,7 +1175,6 @@ class AgentEngine(
     }
 
     /**
-     * ZCode `target_completion_verification` + `goal-continuation` 对齐：
      * 对刚结束的回合跑一次独立 verifier 调用。
      * 返回 true 表示已注入续跑消息、外层 goalLoop 应继续；false 表示回合
      * 可结束（无活动目标 / 验证通过 / 预算耗尽 / 迭代上限 / 验证调用失败）。
@@ -1671,9 +1670,9 @@ class AgentEngine(
         const val OUTPUT_TOKEN_CONTINUE_PROMPT = OutputTokenContinuation.PROMPT
 
         val DEFAULT_SYSTEM_PROMPT: String =
-            com.andmx.agent.zcode.ZCodePrompts.IDENTITY + "\n\n" +
-                com.andmx.agent.zcode.ZCodePrompts.CORE + "\n\n" +
-                com.andmx.agent.zcode.ZCodePrompts.CRAFT
+            com.andmx.agent.runtime.AgentPrompts.IDENTITY + "\n\n" +
+                com.andmx.agent.runtime.AgentPrompts.CORE + "\n\n" +
+                com.andmx.agent.runtime.AgentPrompts.CRAFT
     }
 }
 

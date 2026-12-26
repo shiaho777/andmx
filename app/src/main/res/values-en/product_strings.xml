@@ -88,7 +88,7 @@
     <string name="str_product_090">See permissions, data destinations, and settings</string>
     <string name="str_product_091">Check for signed updates, set update preferences, and view release notes</string>
     <string name="str_product_092">Channel</string>
-    <string name="str_product_093">AndMX connects to your chosen model on Android so you can inspect project files, review edits, and approve actions. Try the offline sample or start with one text file.</string>
+    <string name="str_product_093">Our goal is to build the most capable coding agent for on-device work on Android. Connect your preferred model. The agent can edit project files, run commands, build apps, and test changes on your device. Review the diff and test results in the same task.</string>
     <string name="str_product_094">Project license</string>
     <string name="str_product_095">Source licensing under review</string>
     <string name="str_product_096">Project documentation</string>

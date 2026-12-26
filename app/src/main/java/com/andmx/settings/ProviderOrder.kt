@@ -1,15 +1,15 @@
 package com.andmx.settings
 
 /**
- * ZCode persists the provider display order as a standalone list of ids
+ * AndMX persists the provider display order as a standalone list of ids
  * (`gGi = f.object({providerIds, updatedAt})` in the engine) rather than a
  * per-provider sort field — so a reorder touches one small record, and a
  * provider that has never been dragged simply has no position.
  *
  * Two pure functions cover the whole behaviour:
- * - [reorderProviderIds] is the drag result (ZCode's `YLt`, dnd-kit arrayMove)
+ * - [reorderProviderIds] is the drag result (dnd-kit arrayMove)
  * - [applyProviderOrder] merges a stored order with the current provider list
- *   (ZCode's `sz`: stored positions win, unpositioned ids keep their relative
+ *   (stored positions win, unpositioned ids keep their relative
  *   order at the end)
  */
 internal fun reorderProviderIds(

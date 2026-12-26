@@ -396,8 +396,8 @@ private fun FileRow(
 
 @Composable
 private fun gitKindColor(kind: String): Color = when (kind) {
-    "新增" -> com.andmx.ui2.theme.ZCodeSuccess
-    "修改" -> com.andmx.ui2.theme.ZCodeWarning
+    "新增" -> com.andmx.ui2.theme.StatusSuccess
+    "修改" -> com.andmx.ui2.theme.StatusWarning
     "删除" -> MaterialTheme.colorScheme.error
     "重命名" -> MaterialTheme.colorScheme.tertiary
     "冲突" -> MaterialTheme.colorScheme.error

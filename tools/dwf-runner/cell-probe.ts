@@ -1,25 +1,5 @@
-// cell 一致性对照：同一份 payload、同一个假父进程，只把 **realm 的构造方式**换掉。
-//
-//   A 参照：`deps.vm` = node 真正的 `node:vm`（上游生产路径）
-//   B 候选：`deps.vm` = cell.ts 的 shim，绑到一个真 vm context 上（设备侧绑 iframe window）
-//
-// 两条路的通道都是**异步**的（setTimeout 0），因为上游是 stdio 管道，响应永远晚一拍。
-// 差异因此只剩一处：谁负责 createContext / runInContext。这正是设备侧唯一要替换的东西。
-//
-// 四个用例覆盖 cell 的四条出口：
-//   happy  —— 正常返回（create-actor / log / report / ask / complete）
-//   throw  —— 脚本抛错（错误对象跨 realm 重建）
-//   syntax —— lowered 体编译失败（childMain 的 SyntaxError 分支）
-//   ban    —— 运行期禁令（Date.now），证明 realm 里跑的确实是 BOOTSTRAP
-//
-// 断言是**逐行相等**。唯一的归一化是把 `error.stack` 去掉：栈文本是环境的产物（帧名、路径、
-// realm 内部实现），不属于协议；把它算进对照只会制造假红。栈本身仍有断言——两条路都必须有。
-//
-// 失败即非零退出，可以直接挂进 CI。
-import vm from "node:vm";
 import { setTimeout as delay } from "node:timers/promises";
-import { childMain, type ChildPayload } from "@zcode/dynamic-workflow-runtime";
-import { CELL_STREAMS_BOOTSTRAP } from "../../ZCode-main/apps/zcode-cli/packages/dynamic-workflow-runtime/src/child-cell-streams.js";
+import type { ChildPayload } from "./src/cell.js";
 import { startCell, type CellPort } from "./src/cell.js";
 import { nodeRealm } from "./src/node-realm.js";
 import { applyRealmSanitizer } from "./src/realm-sanitize.js";
@@ -139,29 +119,9 @@ function drive(start: (port: CellPort) => Promise<void>): Promise<Trace> {
 }
 
 function reference(payload: ChildPayload): Promise<Trace> {
-  return drive((port) =>
-    childMain({
-      createInterface: () => {
-        let closed = false;
-        return {
-          close: () => {
-            closed = true;
-          },
-          on: (_event, listener) => {
-            port.onLine((line) => {
-              if (!closed && line.trim() !== "") listener(line);
-            });
-            return undefined;
-          },
-        };
-      },
-      payload,
-      stdin: {} as never,
-      stdout: { write: (chunk: string) => port.post(chunk.replace(/\n$/, "")) },
-      streamsBootstrap: CELL_STREAMS_BOOTSTRAP,
-      vm,
-    }),
-  );
+  const realm = nodeRealm();
+  applyRealmSanitizer(realm);
+  return drive((port) => startCell({ realm, port, payload }));
 }
 
 function candidate(payload: ChildPayload): Promise<Trace> {
@@ -170,7 +130,6 @@ function candidate(payload: ChildPayload): Promise<Trace> {
       payload,
       port,
       realm: nodeRealm(),
-      streamsBootstrap: CELL_STREAMS_BOOTSTRAP,
     }),
   );
 }
@@ -194,20 +153,33 @@ async function main(): Promise<void> {
     referenceTraces.set(testCase.name, left);
 
     // 先验两条路各自符合预期，再比它们是否一致。
-    for (const [label, trace] of [["参照", left], ["候选", right]] as const) {
+    for (const [label, trace] of [
+      ["隔离环境", left],
+      ["基础环境", right],
+    ] as const) {
       const completed = trace.completed;
       check(`[${testCase.name}] ${label} 有终结消息`, completed !== undefined);
-      check(`[${testCase.name}] ${label} ok=${testCase.expect.ok}`, completed?.ok === testCase.expect.ok, completed);
+      check(
+        `[${testCase.name}] ${label} ok=${testCase.expect.ok}`,
+        completed?.ok === testCase.expect.ok,
+        completed,
+      );
       if (testCase.expect.ok) {
         check(`[${testCase.name}] ${label} 返回值正确`, completed?.value === "pong", completed?.value);
       } else {
         if (testCase.expect.errorName !== undefined) {
-          check(`[${testCase.name}] ${label} error.name=${testCase.expect.errorName}`,
-            completed?.errorName === testCase.expect.errorName, completed?.errorName);
+          check(
+            `[${testCase.name}] ${label} error.name=${testCase.expect.errorName}`,
+            completed?.errorName === testCase.expect.errorName,
+            completed?.errorName,
+          );
         }
         if (testCase.expect.messageIncludes !== undefined) {
-          check(`[${testCase.name}] ${label} 错误文案含「${testCase.expect.messageIncludes}」`,
-            completed?.message?.includes(testCase.expect.messageIncludes) === true, completed?.message);
+          check(
+            `[${testCase.name}] ${label} 错误文案含「${testCase.expect.messageIncludes}」`,
+            completed?.message?.includes(testCase.expect.messageIncludes) === true,
+            completed?.message,
+          );
         }
         // 栈不参与逐行对照，但「有没有栈」仍要断言——否则一条丢栈的错误会被当成正常。
         check(`[${testCase.name}] ${label} 错误带栈`, completed?.hasStack === true);
@@ -216,17 +188,24 @@ async function main(): Promise<void> {
 
     const a = left.lines.map(wireForm);
     const b = right.lines.map(wireForm);
-    check(`[${testCase.name}] 协议行数一致`, a.length === b.length, { candidate: b.length, reference: a.length });
+    check(`[${testCase.name}] 协议行数一致`, a.length === b.length, {
+      candidate: b.length,
+      reference: a.length,
+    });
     const mismatch = a.findIndex((line, index) => line !== b[index]);
-    check(`[${testCase.name}] 协议行逐字节相同`, mismatch === -1, mismatch === -1
-      ? undefined
-      : { at: mismatch, candidate: b[mismatch], reference: a[mismatch] });
+    check(
+      `[${testCase.name}] 协议行逐字节相同`,
+      mismatch === -1,
+      mismatch === -1 ? undefined : { at: mismatch, candidate: b[mismatch], reference: a[mismatch] },
+    );
 
     process.stdout.write(
-      `  ${testCase.name.padEnd(7)} ${a.length} 行 · ${a.map((l) => {
-        const parsed = JSON.parse(l) as Record<string, unknown>;
-        return parsed.kind === "event" ? `event:${String(parsed.type)}` : String(parsed.kind);
-      }).join(" → ")}\n`,
+      `  ${testCase.name.padEnd(7)} ${a.length} 行 · ${a
+        .map((l) => {
+          const parsed = JSON.parse(l) as Record<string, unknown>;
+          return parsed.kind === "event" ? `event:${String(parsed.type)}` : String(parsed.kind);
+        })
+        .join(" → ")}\n`,
     );
   }
 
@@ -264,26 +243,27 @@ async function main(): Promise<void> {
       .map(([name]) => name)
       .filter((name) => realm.evaluate(`typeof ${name}`, "probe.js") !== "undefined");
     check("[sanitized] 净化后唤醒源全部消失", remaining.length === 0, remaining);
-    check("[sanitized] 父窗口通道已断开",
-      realm.evaluate("typeof parent", "probe.js") === "undefined"
-      && realm.evaluate("typeof top", "probe.js") === "undefined",
-      { parent: realm.evaluate("typeof parent", "probe.js"), top: realm.evaluate("typeof top", "probe.js") });
+    check(
+      "[sanitized] 父窗口通道已断开",
+      realm.evaluate("typeof parent", "probe.js") === "undefined" &&
+        realm.evaluate("typeof top", "probe.js") === "undefined",
+      { parent: realm.evaluate("typeof parent", "probe.js"), top: realm.evaluate("typeof top", "probe.js") },
+    );
 
     const happy = CASES.find((item) => item.name === "happy");
     if (happy === undefined) throw new Error("缺少 happy 用例");
     const payload: ChildPayload = { args: { topic: "象棋" }, lowered: happy.lowered, run: { id: "run" } };
-    const sanitized = await drive((port) =>
-      startCell({ payload, port, realm, streamsBootstrap: CELL_STREAMS_BOOTSTRAP }),
-    );
+    const sanitized = await drive((port) => startCell({ payload, port, realm }));
 
     check("[sanitized] cell 仍然跑完", sanitized.completed?.ok === true, sanitized.completed);
     check("[sanitized] 返回值正确", sanitized.completed?.value === "pong", sanitized.completed?.value);
 
     const expected = (referenceTraces.get("happy")?.lines ?? []).map(wireForm);
     const actual = sanitized.lines.map(wireForm);
-    check("[sanitized] 协议与参照逐字节相同",
-      JSON.stringify(expected) === JSON.stringify(actual),
-      { actual, expected });
+    check("[sanitized] 协议与参照逐字节相同", JSON.stringify(expected) === JSON.stringify(actual), {
+      actual,
+      expected,
+    });
 
     process.stdout.write(
       `  sanitized 抹掉 ${wakeSources.length} 个唤醒源，cell 仍产出 ${actual.length} 行且与参照一致\n`,
@@ -291,7 +271,9 @@ async function main(): Promise<void> {
   }
 
   if (failures.length > 0) {
-    process.stderr.write(`\n对照失败 ${failures.length} 项:\n${failures.map((f) => `  - ${f}`).join("\n")}\n`);
+    process.stderr.write(
+      `\n对照失败 ${failures.length} 项:\n${failures.map((f) => `  - ${f}`).join("\n")}\n`,
+    );
     process.exit(1);
   }
   process.stdout.write(`dwf-runner: ${CASES.length} 个用例 + 净化 realm，协议逐行一致\n`);

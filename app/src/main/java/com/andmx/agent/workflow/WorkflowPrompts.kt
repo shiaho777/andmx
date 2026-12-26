@@ -1,6 +1,5 @@
 package com.andmx.agent.workflow
 
-// ZCode workflow/{scheduler/prompts,expert/prompts,ids,formatters} 对齐。
 
 object WorkflowPrompts {
 
@@ -57,7 +56,7 @@ object WorkflowPrompts {
             """.trimMargin()
         }
         return buildString {
-            append("You are running the ZCode workflow phase: ${definition.phase}.\n")
+            append("You are running the AndMX workflow phase: ${definition.phase}.\n")
             append("Workflow run: ${snapshot.runId}\n")
             append("Working directory: ${snapshot.cwd}\n\n")
             append("User task:\n${snapshot.task}\n\n")
@@ -77,7 +76,7 @@ object WorkflowPrompts {
     fun buildDefaultNodePrompt(snapshot: WorkflowRunSnapshot, node: WorkflowGraphNode, phase: String): String {
         val arts = artifactLines(snapshot)
         return buildString {
-            append("You are running a ZCode workflow node for phase: $phase.\n")
+            append("You are running an AndMX workflow node for phase: $phase.\n")
             append("Workflow run: ${snapshot.runId}\n")
             append("Working directory: ${snapshot.cwd}\n\n")
             append("User task:\n${snapshot.task}\n\n")
@@ -100,7 +99,7 @@ object WorkflowPrompts {
         }
         val arts = artifactLines(snapshot)
         return buildString {
-            append("You are running a ZCode workflow node inside phase: ${definition.phase}.\n")
+            append("You are running an AndMX workflow node inside phase: ${definition.phase}.\n")
             append("Workflow run: ${snapshot.runId}\n")
             append("Working directory: ${snapshot.cwd}\n\n")
             append("User task:\n${snapshot.task}\n\n")
@@ -126,7 +125,7 @@ object WorkflowPrompts {
                 "- ${node.id} [${node.status}]: ${node.title}${node.description?.let { d -> " - $d" } ?: ""}"
             }
         return buildString {
-            append("You are running a ZCode workflow exploration planner for phase: $phase.\n")
+            append("You are running an AndMX workflow exploration planner for phase: $phase.\n")
             append("Workflow run: ${snapshot.runId}\n")
             append("Working directory: ${snapshot.cwd}\n\n")
             append("User task:\n${snapshot.task}\n\n")

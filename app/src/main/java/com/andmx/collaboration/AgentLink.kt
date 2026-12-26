@@ -44,7 +44,7 @@ internal data class Permission(val id: String, val title: String, val choices: L
 
 @Serializable
 internal data class HostFeatures(
-    val available: List<String>, val git: Boolean, val terminal: Boolean, val files: Boolean, val writable: Boolean,
+    val available: List<String>, val git: Boolean, val files: Boolean, val writable: Boolean,
 )
 
 @Serializable

@@ -107,7 +107,7 @@ class MicrocompactTest {
     }
 
     @Test
-    fun contextWindowThresholdMatchesZcodeBudget() {
+    fun contextWindowThresholdMatchesBudget() {
         assertEquals(
             (200_000 * 0.9f).toInt().coerceAtMost(200_000 - 2_000),
             Microcompact.thresholdTokens(200_000),

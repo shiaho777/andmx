@@ -1,7 +1,7 @@
 package com.andmx.agent.workflow
 
 /**
- * ZCode frontmatter 用到的 YAML 子集解析器（对齐上游 `yaml` 库在 `saved-workflows/frontmatter.ts`
+ * frontmatter 用到的 YAML 子集解析器（对齐上游 `yaml` 库在 `saved-workflows/frontmatter.ts`
  * 里的实际用法）。
  *
  * 为什么不是完整 YAML：这里只需要解析由 `SavedWorkflowMetaSchema` 约束的那一小块形状，

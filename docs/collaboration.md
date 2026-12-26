@@ -23,8 +23,6 @@
 
 远端任务状态保存在 SSH 用户的 ~/.andmx/collaboration/任务编号 下。每个任务最多保留末尾 12 万字符和 60 条工具摘要。移除本机看板记录会保留远端文件与两端的工作树。清理前请确认任务已停，保存所需改动，使用 Git 的工作树管理命令移除对应工作树，再按需清理该任务的目录。
 
-远程终端在主机有 tmux 时可重新附着，重连期间输入禁用。没有 tmux 时只能打开新的临时终端。远端重启或系统主动清理登录会话可能结束后台进程。
-
 ## 验证
 
 运行 python3 tools/test_acp_host.py 验证临时 Git 仓库和模拟 ACP 后端。安装 Debug 应用与测试 APK 后，可在带 Paramiko 的隔离 Python 环境运行 python3 tools/test_ssh_agent.py 模拟器序列号。该脚本使用一次性的本地 SSH 测试服务和 adb reverse，不需要生产主机。
@@ -35,19 +33,17 @@
 
 跨设备交接可将近期消息和工具结果填入草稿，来源包含对话和消息编号。发送前请检查敏感信息。远端模型设置经后端确认后对下一次发送生效。若后端没有返回完整选项，未确认的其他档位会隐藏。
 
-## 换网与终端恢复
+## 换网与 SSH 项目检查
 
-文件页显示当前 SSH 项目的读取、写入、导出、终端及 Python 环境探测结果。换网、回到前台或主动刷新时重新检查。探测是只读的，写入和导出时仍会核对具体路径。网络中断后请检查目标状态，客户端不会自动重发文件写入或终端命令。
-
-可恢复终端按项目和已确认的主机指纹保存会话编号。重新连接时只附着原 tmux 会话。收到新的终端画面后才能输入。点「快照」可查看附着前的屏幕和最近的滚动内容，最多向前请求 120 行，最多保存 65536 个字符。快照仅保留在本次应用进程的终端对象中。远端已结束的窗格若有退出码会显示该值。会话已被主机移除时可能无法取回退出码。没有 tmux 的主机只支持临时终端。
+文件页显示当前 SSH 项目的读取、写入、导出及 Python 环境探测结果。换网、回到前台或主动刷新时重新检查。探测是只读的，写入和导出时仍会核对具体路径。网络中断后请检查目标状态，客户端不会自动重发文件写入或 Agent 命令。
 
 ## 功能与回归验证
 
 | 功能 | 主要实现 | 验证 |
 | --- | --- | --- |
 | 项目能力与切换 | RemoteHealth、FilesScreen、WorkspaceFileTree | WorkspaceContinuityTest、FilesBrowseTargetTest |
-| 终端快照与输入隔离 | RemotePane、TerminalSession、TerminalSessionRegistry | SshAgentTest、TerminalEmulatorTest |
+| SSH 文件传输与远端任务审批 | ProjectImport、AgentLink | SshAgentTest |
 | 升级计划与中断恢复 | LinuxRuntime、AlpineStartup、AlpineRecovery | AlpineRuntimeTest、AlpineDiskImageTest |
 | 诊断脱敏与分段显示 | DiagnosticText、ModelCallTrace、DiagnosticSections | WorkspaceContinuityTest、ModelCallTracePersistenceTest、MobileWorkbenchUiTest |
 
-SSH 自动化测试建立本机隔离连接，模拟 tmux 输出和 ACP 请求。真实主机的 tmux 版本、系统策略及物理网络切换仍需按部署环境验证。
+SSH 自动化测试建立本机隔离连接，验证文件传输和 ACP 请求。真实主机的系统策略及物理网络切换仍需按部署环境验证。

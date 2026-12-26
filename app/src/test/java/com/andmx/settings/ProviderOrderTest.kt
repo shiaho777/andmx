@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * ZCode's drag result (`YLt`) and order merge (`sz`):
+ * drag result (`YLt`) and order merge (`sz`):
  *
  * ```
  * function YLt(e){ let t = indexOf(active), n = indexOf(over)

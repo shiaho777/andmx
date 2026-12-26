@@ -1,6 +1,6 @@
 # Android Environment Setup (AndMX)
 
-Ported from ZCode android-emulator plugin. Use when `android_preflight` reports incomplete setup.
+Use when `android_preflight` reports incomplete setup.
 
 
 Use this procedure only when `android_preflight` reports that the Android development environment is not ready.

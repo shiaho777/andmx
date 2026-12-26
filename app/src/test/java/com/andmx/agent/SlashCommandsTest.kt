@@ -77,16 +77,14 @@ class SlashCommandsTest {
     }
 
     @Test
-    fun recognizesApprovalModes() {
-        assertEquals(com.andmx.ui2.chat.ExecMode.BUILD, (SlashCommands.parse("/edit") as SlashResult.Mode).mode)
-        assertEquals(com.andmx.ui2.chat.ExecMode.GUARDED, (SlashCommands.parse("/auto") as SlashResult.Mode).mode)
-        assertEquals(com.andmx.ui2.chat.ExecMode.BUILD, com.andmx.ui2.chat.ExecMode.from("auto_edit"))
-        assertEquals(com.andmx.ui2.chat.ExecMode.GUARDED, com.andmx.ui2.chat.ExecMode.from("auto"))
-        assertEquals(com.andmx.ui2.chat.ExecMode.YOLO, (SlashCommands.parse("/full") as SlashResult.Mode).mode)
-        assertEquals(com.andmx.ui2.chat.ExecMode.BUILD, (SlashCommands.parse("/ask") as SlashResult.Mode).mode)
-        assertEquals(com.andmx.ui2.chat.ExecMode.PLAN, (SlashCommands.parse("/readonly") as SlashResult.Mode).mode)
-        assertEquals(com.andmx.ui2.chat.ExecMode.PLAN, (SlashCommands.parse("/read") as SlashResult.Mode).mode)
-        assertEquals(com.andmx.ui2.chat.ExecMode.GUARDED, (SlashCommands.parse("/guarded") as SlashResult.Mode).mode)
+    fun planningRemainsIndependentOfRemovedApprovalCommands() {
+        for (name in listOf("/ask", "/edit", "/build", "/guarded", "/auto", "/yolo", "/full", "/mode")) {
+            assertTrue(SlashCommands.parse(name) is SlashResult.Unknown)
+            assertFalse(SlashCommands.list.any { it.name == name })
+        }
+        for (name in listOf("/plan", "/read", "/readonly")) {
+            assertEquals(SlashResult.EnterPlan, SlashCommands.parse(name))
+        }
     }
 
     @Test

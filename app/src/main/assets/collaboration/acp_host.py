@@ -306,8 +306,7 @@ def dispatch(req):
                     git=bool(shutil.which("git") and subprocess.run(
                         ["git", "-C", path, "rev-parse", "--verify", "HEAD"], stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL).returncode == 0),
-                    terminal=bool(shutil.which("tmux")), files=os.access(path, os.R_OK),
-                    writable=os.access(path, os.W_OK))
+                    files=os.access(path, os.R_OK), writable=os.access(path, os.W_OK))
     key = str(uuid.UUID(req["id"]))
     folder = ROOT / key
     if op == "prepare":

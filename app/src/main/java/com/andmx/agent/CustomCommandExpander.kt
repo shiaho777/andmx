@@ -1,7 +1,7 @@
 package com.andmx.agent
 
 /**
- * ZCode custom command 展开：支持 `$ARGUMENTS`、`$1..$n` 与 `${n}`；
+ * custom command 展开：支持 `$ARGUMENTS`、`$1..$n` 与 `${n}`；
  * 没有占位符时把参数追加到 prompt 末尾。
  */
 object CustomCommandExpander {

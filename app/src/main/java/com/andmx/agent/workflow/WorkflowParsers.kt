@@ -12,7 +12,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-// ZCode workflow/expert/parsers/* 对齐：宽松 JSON 提取 + planner/critic/seed/prompts 归一化。
+// 宽松 JSON 提取 + planner/critic/seed/prompts 归一化。
 
 object WorkflowParsers {
 

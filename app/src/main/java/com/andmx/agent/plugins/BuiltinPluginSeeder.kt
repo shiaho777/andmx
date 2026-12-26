@@ -11,7 +11,7 @@ object BuiltinPluginSeeder {
     private const val ASSET_ROOT = "andmx-plugins"
     private const val PREFS = "andmx_builtin_plugins"
     private const val KEY_VERSION = "seeded_version"
-    private const val VERSION = 12
+    private const val VERSION = 14
 
     data class SeedFailure(val name: String, val reason: String)
 
@@ -88,7 +88,6 @@ object BuiltinPluginSeeder {
 
     private fun manifestCandidates(dir: String): List<String> = listOf(
         "$dir/${PluginSystem.ANDMX_PLUGIN_DIR}/${PluginSystem.CODEX_MANIFEST}",
-        "$dir/${PluginSystem.ZCODE_PLUGIN_DIR}/${PluginSystem.CODEX_MANIFEST}",
         "$dir/${PluginSystem.CODEX_PLUGIN_DIR}/${PluginSystem.CODEX_MANIFEST}",
         "$dir/${PluginSystem.CODEX_MANIFEST}",
         "$dir/${PluginSystem.CLAUDE_MANIFEST}",

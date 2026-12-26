@@ -1,11 +1,9 @@
 package com.andmx.ui2.nav
 
 /**
- * ZCode 对齐：对话是唯一主屏，没有底部 TAB。
+ * 对话是唯一主屏，没有底部 TAB。
  * 此前 AppNav 承载的 Scaffold + NavigationBar + NavHost 四目的地结构已移除。
  *
- * 终端、设置、文件现在分别从以下入口唤起（均为浮层，非独占 TAB）：
- * - 终端：对话头部 TopAppBar 右上角终端图标
  * - 设置：侧边栏底部入口
  * - 文件：侧边栏工作区入口 / @ 引用
  *
@@ -16,7 +14,6 @@ package com.andmx.ui2.nav
 object AppRoutes {
     const val CHAT = "chat"
     const val FILES = "files"
-    const val TERMINAL = "terminal"
     const val SETTINGS = "settings"
 }
 
@@ -24,6 +21,5 @@ object AppRoutes {
 object Screen {
     const val CHAT = AppRoutes.CHAT
     const val FILES = AppRoutes.FILES
-    const val TERMINAL = AppRoutes.TERMINAL
     const val SETTINGS = AppRoutes.SETTINGS
 }

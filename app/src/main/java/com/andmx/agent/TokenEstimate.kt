@@ -19,7 +19,7 @@ object TokenEstimate {
     fun estimateAll(texts: List<String>): Int = texts.sumOf { estimate(it) }
 
     /**
-     * ZCode's compaction estimator: ceil(total chars / 3) per message, counting
+     * compaction estimator: ceil(total chars / 3) per message, counting
      * tool-call names and JSON arguments. Deliberately aggressive so compaction
      * fires early.
      */

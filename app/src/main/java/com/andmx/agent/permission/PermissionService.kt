@@ -128,10 +128,6 @@ class PermissionService(
             return checkAlwaysAsk(context, capability, projectRules)
         }
 
-        if ((context.mode == CollaborationMode.YOLO || context.mode == CollaborationMode.GUARDED) && !planEnabled) {
-            return allow(context, capability, "mode.yolo", "Yolo mode bypasses permission prompts")
-        }
-
         if (context.toolName in config.disallowedTools) {
             return deny(context, capability, "rule.disallowedTools", "Tool ${context.toolName} is explicitly disallowed")
         }
@@ -146,6 +142,10 @@ class PermissionService(
 
         if (matches(projectRules, "ask", context, capability)) {
             return ask(context, capability, "rule.project.ask", "Tool ${context.toolName} requires approval by project permission rules")
+        }
+
+        if ((context.mode == CollaborationMode.YOLO || context.mode == CollaborationMode.GUARDED) && !planEnabled) {
+            return allow(context, capability, "mode.yolo", "No explicit rule requires approval")
         }
 
         if (

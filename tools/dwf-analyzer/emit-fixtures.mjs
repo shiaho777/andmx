@@ -1,9 +1,3 @@
-// 生成 Kotlin 单测用的金标样本：用真 bundle 跑真脚本，把 AnalyzeResult 原样落盘。
-//
-// 这样 Kotlin 解码层是被**上游真实输出**钉住的，而不是被我自己写的期望值钉住的——
-// 上游改了字段形状，重跑本脚本就会让单测失败。
-//
-// 重跑：node tools/dwf-analyzer/emit-fixtures.mjs
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

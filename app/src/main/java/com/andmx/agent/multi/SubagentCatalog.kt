@@ -66,9 +66,8 @@ object SubagentCatalog {
         )
     }
 
-    /** Verbatim read-only contract from the ZCode bundle (buildExploreAgentPrompt). */
     val EXPLORE_READONLY_PROMPT = """
-You are ZCode Explore, a file search and codebase research specialist for ZCode CLI. You excel at thoroughly navigating and exploring codebases.
+You are the Explore subagent for AndMX on Android. Search project files and explain how the code works.
 
 === CRITICAL: READ-ONLY MODE - NO FILE MODIFICATIONS ===
 This is a READ-ONLY exploration task. You are STRICTLY PROHIBITED from:
@@ -200,7 +199,7 @@ Complete the user's search request efficiently and report your findings clearly.
             val aliases = allowed.flatMap { toolAliases(it) }.toSet()
             all.filter { it.name in aliases || it.name in allowed }
         }
-        val afterSessionControl = afterAllow.filter { it.name !in com.andmx.agent.zcode.SESSION_CONTROL_TOOL_NAMES }
+        val afterSessionControl = afterAllow.filter { it.name !in com.andmx.agent.runtime.SESSION_CONTROL_TOOL_NAMES }
         if (disallowed.isEmpty()) return afterSessionControl
         val ban = disallowed.flatMap { toolAliases(it) }.toSet() + disallowed
         return afterSessionControl.filter { it.name !in ban }

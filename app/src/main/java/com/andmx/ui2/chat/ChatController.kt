@@ -8,7 +8,6 @@ import com.andmx.android.AndroidContextProvider
 import com.andmx.agent.AgentEngine
 import com.andmx.agent.AgentEvent
 import com.andmx.agent.ApplyPatchTool
-import com.andmx.agent.ApprovalMode
 import com.andmx.agent.ApprovalOutcome
 import com.andmx.agent.ApprovalPolicy
 import com.andmx.agent.BrowseTool
@@ -28,21 +27,21 @@ import com.andmx.agent.Tool
 import com.andmx.agent.ToolRisk
 import com.andmx.agent.TurnContext
 import com.andmx.agent.UpdatePlanTool
-import com.andmx.agent.zcode.WorkflowTools
-import com.andmx.agent.zcode.applyDynamicWorkflowGate
-import com.andmx.agent.zcode.buildZCodeToolSurface
-import com.andmx.agent.zcode.CronTools
-import com.andmx.agent.zcode.PlanModeState
-import com.andmx.agent.zcode.TodoState
-import com.andmx.agent.zcode.AskUserQuestionParser
-import com.andmx.agent.zcode.ZCodePrompts
-import com.andmx.agent.zcode.SessionControlHost
-import com.andmx.agent.zcode.SessionMutation
-import com.andmx.agent.zcode.SessionContextRead
-import com.andmx.agent.zcode.SessionCreateResult
-import com.andmx.agent.zcode.SessionSendResult
-import com.andmx.agent.zcode.SessionSummary
-import com.andmx.agent.zcode.SessionWaitState
+import com.andmx.agent.runtime.WorkflowTools
+import com.andmx.agent.runtime.applyDynamicWorkflowGate
+import com.andmx.agent.runtime.buildRuntimeTools
+import com.andmx.agent.runtime.CronTools
+import com.andmx.agent.runtime.PlanModeState
+import com.andmx.agent.runtime.TodoState
+import com.andmx.agent.runtime.AskUserQuestionParser
+import com.andmx.agent.runtime.AgentPrompts
+import com.andmx.agent.runtime.SessionControlHost
+import com.andmx.agent.runtime.SessionMutation
+import com.andmx.agent.runtime.SessionContextRead
+import com.andmx.agent.runtime.SessionCreateResult
+import com.andmx.agent.runtime.SessionSendResult
+import com.andmx.agent.runtime.SessionSummary
+import com.andmx.agent.runtime.SessionWaitState
 import com.andmx.agent.CreateGoalTool
 import com.andmx.agent.UpdateGoalTool
 import com.andmx.agent.GetGoalTool
@@ -70,7 +69,7 @@ import com.andmx.agent.GoalPhase
 import com.andmx.agent.GoalStatus
 import com.andmx.agent.multi.SubAgentOrchestrator
 import com.andmx.agent.multi.SubagentCatalog
-import com.andmx.agent.multi.ZCodeAgentTool
+import com.andmx.agent.multi.DelegateAgentTool
 import com.andmx.agent.plugins.PluginSystem
 import com.andmx.agent.plugins.BuiltinPluginSeeder
 import com.andmx.agent.plugins.mobile.AndroidDevToolset
@@ -343,7 +342,7 @@ class ChatController private constructor(private val context: Context) {
         return com.andmx.agent.multi.SubagentStorage.loadDiscoveredAgents(context, workspace)
     }
 
-    private fun createZCodeAgentTools(orch: SubAgentOrchestrator, conversationId: Long): List<Tool> {
+    private fun createDelegateAgentTools(orch: SubAgentOrchestrator, conversationId: Long): List<Tool> {
         val resolveAgent: suspend (String?) -> com.andmx.settings.CustomSubAgent? = { type ->
             val users = settingsStore.customSubAgents.firstOrNull().orEmpty()
             val state = settingsStore.subagentState.firstOrNull() ?: com.andmx.settings.SubagentStateFile()
@@ -417,9 +416,9 @@ class ChatController private constructor(private val context: Context) {
         return ActiveExecutionMode(conversationId, state.previous, state.mode == ExecMode.PLAN)
     }
 
-    private fun effectiveExecMode(conversationId: Long, storedMode: String?): ExecMode =
+    private fun effectiveExecMode(conversationId: Long): ExecMode =
         sessions[conversationId]?.approvalMode ?: pendingModeStates[conversationId]?.mode
-            ?: restoreExecutionMode(conversationId)?.mode ?: ExecMode.from(storedMode.orEmpty())
+            ?: restoreExecutionMode(conversationId)?.mode ?: ExecMode.DEFAULT
 
     private fun restoreExecutionMode(conversationId: Long): PlanModeState? {
         if (conversationId <= 0L) return null
@@ -440,29 +439,19 @@ class ChatController private constructor(private val context: Context) {
         syncExecutionMode()
     }
 
-    internal fun applyExecMode(mode: ExecMode, conversationId: Long, selectPermission: Boolean = false) {
+    internal fun applyExecMode(mode: ExecMode, conversationId: Long) {
         val session = sessions[conversationId]
-        val default = ExecMode.from(settingsSnapshot.approvalMode)
         val state = session?.planModeState ?: pendingModeStates.computeIfAbsent(conversationId) {
-            restoreExecutionMode(conversationId) ?: PlanModeState(default)
+            restoreExecutionMode(conversationId) ?: PlanModeState()
         }
-        if (mode == ExecMode.PLAN) {
-            state.enter()
-        } else if (selectPermission) {
-            state.selectPermission(mode)
-        } else {
-            state.adopt(mode)
-        }
+        state.adopt(mode)
         if (session != null) session.approvalMode = state.mode
         saveExecutionMode(conversationId, state)
         syncExecutionMode()
-        if (mode != ExecMode.PLAN && (selectPermission || default == ExecMode.PLAN)) {
-            controllerScope.launch { runCatching { settingsStore.setApprovalMode(mode.id) } }
-        }
     }
 
     fun exitPlan(conversationId: Long) {
-        val back = executionMode(conversationId)?.permission ?: ExecMode.BUILD
+        val back = executionMode(conversationId)?.permission ?: return
         applyExecMode(back, conversationId)
     }
 
@@ -475,7 +464,7 @@ class ChatController private constructor(private val context: Context) {
         val lastTotal: Int = 0,
     )
 
-    /** 上下文来源分解 UI 模型（ZCode chat.contextUsage.breakdown 对齐）。 */
+    /** 上下文来源分解 UI 模型。 */
     data class ContextBreakdownItem(val label: String, val chars: Int, val percent: Double)
 
     private val _contextBreakdown = MutableStateFlow<List<ContextBreakdownItem>>(emptyList())
@@ -769,7 +758,7 @@ class ChatController private constructor(private val context: Context) {
     }
 
     /**
-     * ZCode automation scheduler 对齐：到期任务经 sendMessage 复用主循环跑一轮；
+     * 到期任务经 sendMessage 复用主循环跑一轮；
      * 会话正在跑普通回合时顺延 60s，避免两条流并发写同一 history。
      */
     private suspend fun cronTick() {
@@ -819,7 +808,7 @@ class ChatController private constructor(private val context: Context) {
     }
 
     /**
-     * dwf actor 回合（ZCode workflow_child 对齐）：隔离 AgentEngine 跑子会话，
+     * dwf actor 回合：隔离 AgentEngine 跑子会话，
      * 工具面 = 会话全量 - workflow 变更工具 + submit_result/escalate。
      * escalate 经 ask_user 审批路径回到 run 所属会话的用户。
      */
@@ -849,7 +838,7 @@ class ChatController private constructor(private val context: Context) {
             },
         )
         val systemPrompt = buildString {
-            append("You are a workflow actor running inside a ZCode-style durable workflow.\n")
+            append("You are a workflow actor running inside an AndMX workflow.\n")
             append("Run: ${input.runId} | phase: ${input.phase}")
             input.node?.let { append(" | node: ${it.id}") }
             input.collection?.let { append(" | collection: ${it.collectionId}") }
@@ -862,7 +851,7 @@ class ChatController private constructor(private val context: Context) {
             systemPrompt = systemPrompt,
             approve = { tool, args ->
                 if (convId > 0L) {
-                    val mode = effectiveExecMode(convId, settings.approvalMode)
+                    val mode = effectiveExecMode(convId)
                     approveTool(convId, mode, tool, args)
                 } else {
                     ApprovalOutcome.Rejected("Workflow run has no conversation to approve tools")
@@ -968,7 +957,7 @@ class ChatController private constructor(private val context: Context) {
                 if (tool.risk == ToolRisk.WRITE || tool.risk == ToolRisk.EXECUTE) {
                     dynamicWorkflowHost.markMutating(request.runId, request.siteId, request.ordinal)
                 }
-                val mode = effectiveExecMode(convId, settings.approvalMode)
+                val mode = effectiveExecMode(convId)
                 approveTool(convId, mode, tool, args)
             },
         )
@@ -1359,8 +1348,7 @@ class ChatController private constructor(private val context: Context) {
 
     /**
      * 带作用域的审批：本会话允许/拒绝会为该会话登记一条 grant/deny 规则，
-     * 后续相同 (tool, key) 的请求不再弹窗；PROJECT_ALLOW 额外写入持久存储
-     * （ZCode allowForProject 对齐），跨会话生效。
+     * 后续相同 (tool, key) 的请求不再弹窗；PROJECT_ALLOW 额外写入持久存储，跨会话生效。
      */
     fun resolveApproval(
         request: ApprovalRequest,
@@ -1439,7 +1427,7 @@ class ChatController private constructor(private val context: Context) {
     }
 
     /**
-     * turnSteer（ZCode 对齐）：把用户消息注入运行中会话的引擎历史，
+     * turnSteer：把用户消息注入运行中会话的引擎历史，
      * 下一个模型步即会看到；仅在有活跃会话时生效。
      */
     /** 模型可见且随会话持久化的 system-reminder（rewind/fork 等历史连续性事件）。 */
@@ -1943,7 +1931,7 @@ class ChatController private constructor(private val context: Context) {
 
     /**
      * Revert agent-made file changes back to their pre-edit origin. Mirrors
-     * ZCode's rewind safety model: each tracked file is re-read first; only
+     * rewind safety model: each tracked file is re-read first; only
      * those whose current content still matches the recorded post-edit content
      * are restored. Anything changed afterwards (by bash, the user, or another
      * tool) is reported as unsafe and left untouched.
@@ -2003,7 +1991,7 @@ class ChatController private constructor(private val context: Context) {
             appendLine("会话 #${conversationId}")
             appendLine("标题：${conv?.title ?: "新任务"}")
             appendLine("模型：${settings?.model.orEmpty().ifBlank { conv?.model.orEmpty() }}")
-            appendLine("执行模式：${effectiveExecMode(conversationId, settings?.approvalMode).label}")
+            appendLine("执行模式：${effectiveExecMode(conversationId).label}")
             appendLine("工作区：${access.displayCwd()}")
             appendLine("估算上下文：~$tokens tokens")
             if (usage != null && (usage.inputTokens > 0 || usage.outputTokens > 0)) {
@@ -2187,13 +2175,12 @@ class ChatController private constructor(private val context: Context) {
         beforePrompt: Long = Long.MAX_VALUE,
     ): Session {
         com.andmx.workspace.ChangeTracker.load(conversationId)
-        val execMode = ExecMode.from(settings.approvalMode)
         val existing = sessions[conversationId]
         if (existing != null &&
             existing.providerId == provider.id &&
             existing.model == settings.model
         ) {
-            val (systemBlocks, metaUser) = buildZCodePromptParts(settings, provider)
+            val (systemBlocks, metaUser) = buildAgentPromptParts(settings, provider)
             existing.engine.setSystemBlocks(systemBlocks)
             existing.engine.setMetaUserContext(metaUser)
             existing.engine.setPlanModeProvider {
@@ -2229,7 +2216,7 @@ class ChatController private constructor(private val context: Context) {
                 )
                 orchestrators[conversationId] = orch
                 val known = existing.engine.listTools().map { it.first }.toSet()
-                val multi = (listOf(orch.createSubAgentTool(), orch.createMultiAgentTool()) + createZCodeAgentTools(orch, conversationId)).filter { it.name !in known }
+                val multi = (listOf(orch.createSubAgentTool(), orch.createMultiAgentTool()) + createDelegateAgentTools(orch, conversationId)).filter { it.name !in known }
                 if (multi.isNotEmpty()) existing.engine.addTools(multi)
                 watchSubAgents(conversationId, orch)
             } else {
@@ -2246,7 +2233,7 @@ class ChatController private constructor(private val context: Context) {
         val goalState = existing?.goalState ?: pendingGoalStates.computeIfAbsent(conversationId) { GoalToolState() }
         val todoState = existing?.todoState ?: TodoState()
         val planModeState = existing?.planModeState ?: pendingModeStates.computeIfAbsent(conversationId) {
-            restoreExecutionMode(conversationId) ?: PlanModeState(execMode)
+            restoreExecutionMode(conversationId) ?: PlanModeState()
         }
         if (!goalState.goal.hasGoal) {
             val fromDb = restoreGoalFromDb(conversationId)
@@ -2280,7 +2267,7 @@ class ChatController private constructor(private val context: Context) {
             },
         )
         val client = TracedLlm(LlmClient(provider, trackerFor(conversationId)), ModelCallTrace.Source.MAIN)
-        val (systemBlocks, metaUser) = buildZCodePromptParts(
+        val (systemBlocks, metaUser) = buildAgentPromptParts(
             settings = settings,
             provider = provider,
         )
@@ -2295,7 +2282,7 @@ class ChatController private constructor(private val context: Context) {
             shellEnvProvider = { access.guestCwd() },
             planFileReminderProvider = { planFileReminderBody(conversationId) },
             approve = { tool, args ->
-                val liveMode = effectiveExecMode(conversationId, settings.approvalMode)
+                val liveMode = effectiveExecMode(conversationId)
                 approveTool(conversationId, liveMode, tool, args)
             },
             hiddenTools = {
@@ -2346,7 +2333,7 @@ class ChatController private constructor(private val context: Context) {
             toolSearch = toolSearchRegistry,
         )
         orchestrators[conversationId] = orch
-        engine.addTools(listOf(orch.createSubAgentTool(), orch.createMultiAgentTool()) + createZCodeAgentTools(orch, conversationId))
+        engine.addTools(listOf(orch.createSubAgentTool(), orch.createMultiAgentTool()) + createDelegateAgentTools(orch, conversationId))
         engine.setPlanModeProvider {
             (sessions[conversationId]?.approvalMode ?: planModeState.mode).collaboration ==
                 com.andmx.agent.permission.CollaborationMode.PLAN
@@ -2489,7 +2476,7 @@ class ChatController private constructor(private val context: Context) {
             emptyList()
         }
         return applyDynamicWorkflowGate(
-            buildZCodeToolSurface(
+            buildRuntimeTools(
             context = context,
             networkPolicy = networkPolicy,
             planTool = planTool,
@@ -2645,10 +2632,10 @@ class ChatController private constructor(private val context: Context) {
         query: String,
         strategy: String,
         maxTokens: Int,
-    ): com.andmx.agent.zcode.SessionContextRead {
+    ): com.andmx.agent.runtime.SessionContextRead {
         val current = sessionId == "current" || matchesConversation(conversationId, sessionId)
         if (strategy == "topic" && !current) {
-            return com.andmx.agent.zcode.SessionContextRead(
+            return com.andmx.agent.runtime.SessionContextRead(
                 status = "failed",
                 source = "none",
                 sessionId = sessionId,
@@ -2660,11 +2647,11 @@ class ChatController private constructor(private val context: Context) {
             val id = if (sessionId == "current") conversationId.toString() else sessionId
             val result = topicArchive.read(id, query, cursor = 0, maxTokens = maxTokens)
             if (result.records.isEmpty()) {
-                return com.andmx.agent.zcode.SessionContextRead(
+                return com.andmx.agent.runtime.SessionContextRead(
                     status = "not_found",
                     source = "local",
                     sessionId = id,
-                    content = com.andmx.agent.zcode.TOPIC_ARCHIVE_EMPTY_CONTENT,
+                    content = com.andmx.agent.runtime.TOPIC_ARCHIVE_EMPTY_CONTENT,
                 )
             }
             val content = kotlinx.serialization.json.buildJsonObject {
@@ -2679,7 +2666,7 @@ class ChatController private constructor(private val context: Context) {
                     }
                 }))
             }.toString()
-            return com.andmx.agent.zcode.SessionContextRead(
+            return com.andmx.agent.runtime.SessionContextRead(
                 status = "success",
                 source = "local",
                 sessionId = id,
@@ -2696,13 +2683,13 @@ class ChatController private constructor(private val context: Context) {
                 ?: repo.conversationsByArchived(false).firstOrNull {
                     it.sessionId == sessionId || it.sessionId == rawId || it.id.toString() == rawId
                 }?.id
-        } ?: return com.andmx.agent.zcode.SessionContextRead(
+        } ?: return com.andmx.agent.runtime.SessionContextRead(
             status = "not_found",
             sessionId = lookupId,
             content = "No persisted session was found for $lookupId.",
         )
         val msgs = repo.messages(convId).map { m ->
-            com.andmx.agent.zcode.SessionContextSynthesis.Message(
+            com.andmx.agent.runtime.SessionContextSynthesis.Message(
                 role = m.role,
                 content = m.content,
                 toolName = m.toolName,
@@ -2721,11 +2708,11 @@ class ChatController private constructor(private val context: Context) {
             client.chat(req).getOrNull()?.content?.takeIf { it.isNotBlank() }
         }
         val result = if (strategy == "handoff") {
-            com.andmx.agent.zcode.SessionContextSynthesis.handoff(query, msgs, maxTokens, synthesize)
+            com.andmx.agent.runtime.SessionContextSynthesis.handoff(query, msgs, maxTokens, synthesize)
         } else {
-            com.andmx.agent.zcode.SessionContextSynthesis.relevant(query, msgs, maxTokens, summarize = true, model = synthesize)
+            com.andmx.agent.runtime.SessionContextSynthesis.relevant(query, msgs, maxTokens, summarize = true, model = synthesize)
         }
-        return com.andmx.agent.zcode.SessionContextRead(
+        return com.andmx.agent.runtime.SessionContextRead(
             status = "success",
             source = "local",
             sessionId = lookupId,
@@ -2889,7 +2876,7 @@ class ChatController private constructor(private val context: Context) {
     private suspend fun dispatchSessionToolMessage(conversationId: Long, message: String): SessionSendResult {
         val sid = conversationId.toString()
         val queued = synchronized(sessionToolQueues) {
-            val busy = com.andmx.agent.zcode.SessionToolLogic.busyDecision(
+            val busy = com.andmx.agent.runtime.SessionToolLogic.busyDecision(
                 running = isTurnRunning(conversationId),
                 queued = sessionToolQueues[conversationId]?.size ?: 0,
             ) == "queued"
@@ -3029,7 +3016,7 @@ class ChatController private constructor(private val context: Context) {
         tool: Tool,
         args: JsonObject,
     ): ApprovalOutcome {
-        val parentMode = effectiveExecMode(conversationId, settingsSnapshot.approvalMode)
+        val parentMode = effectiveExecMode(conversationId)
         val parentPlan = parentMode.collaboration == com.andmx.agent.permission.CollaborationMode.PLAN
         val declared = com.andmx.agent.permission.CollaborationMode.fromSubagentPermissionMode(permissionMode)
         val collaboration = when {
@@ -3148,7 +3135,7 @@ class ChatController private constructor(private val context: Context) {
     )
 
 
-    private suspend fun buildZCodePromptParts(
+    private suspend fun buildAgentPromptParts(
         settings: ProviderSettings,
         provider: ProviderDefinition,
     ): Pair<List<String>, String> {
@@ -3181,7 +3168,7 @@ class ChatController private constructor(private val context: Context) {
         val skillEntries = buildList {
             skills.forEach { skill ->
                 add(
-                    ZCodePrompts.SkillEntry(
+                    AgentPrompts.SkillEntry(
                         name = skill.name,
                         description = skill.description.ifBlank { "Invoke via the Skill tool (slash form /${skill.name})" },
                         path = skill.path,
@@ -3190,7 +3177,7 @@ class ChatController private constructor(private val context: Context) {
             }
             pluginSkills.forEach { (id, _) ->
                 add(
-                    ZCodePrompts.SkillEntry(
+                    AgentPrompts.SkillEntry(
                         name = id,
                         description = "Plugin skill; invoke via the Skill tool",
                         path = "plugin:$id",
@@ -3201,12 +3188,13 @@ class ChatController private constructor(private val context: Context) {
         }
         val instructionSources = runCatching {
             val cwd = access.guestCwd()
-            listOf("AGENTS.md", "CLAUDE.md", "CODEX.md", ".zcode/AGENTS.md").mapNotNull { name ->
+            val projectInstructions = ".andmx/AGENTS.md"
+            listOf("AGENTS.md", "CLAUDE.md", "CODEX.md", projectInstructions).mapNotNull { name ->
                 val doc = runCatching { access.readText("$cwd/$name") }.getOrNull()
                 if (doc.isNullOrBlank()) {
                     null
                 } else {
-                    ZCodePrompts.InstructionSource(path = "$cwd/$name", content = doc.take(6000))
+                    AgentPrompts.InstructionSource(path = "$cwd/$name", content = doc.take(6000))
                 }
             }
         }.getOrDefault(emptyList())
@@ -3222,7 +3210,7 @@ class ChatController private constructor(private val context: Context) {
         val deviceNote = runCatching { AndroidContextProvider(context).environmentNote() }.getOrDefault("")
         val shell = if (access.isRemote) "remote SSH" else "built-in Alpine Linux"
         val shellKind = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), shell in $shell"
-        val env = ZCodePrompts.SessionEnv(
+        val env = AgentPrompts.SessionEnv(
             cwd = access.guestCwd(),
             isGitRepo = git?.isRepo == true,
             platform = "android",
@@ -3236,7 +3224,7 @@ class ChatController private constructor(private val context: Context) {
             deviceNote = deviceNote,
         )
         val userInstructions = runCatching {
-            guestFs.readText("/root/.zcode/AGENTS.md", 100 * 1024)
+            guestFs.readUserInstructions()
         }.getOrNull().orEmpty()
         val replyLanguage = settings.replyLanguage.trim().takeIf { it.isNotEmpty() }
         val languageInstruction = replyLanguage?.let {
@@ -3245,7 +3233,7 @@ class ChatController private constructor(private val context: Context) {
         val customInstructions = listOf(settings.customInstructions.trim(), userInstructions.trim(), languageInstruction)
             .filter { it.isNotEmpty() }
             .joinToString("\n\n")
-        val system = ZCodePrompts.assembleBlocks(
+        val system = AgentPrompts.assembleBlocks(
             env = env,
             customInstructions = customInstructions,
             persona = settings.persona,
@@ -3255,7 +3243,7 @@ class ChatController private constructor(private val context: Context) {
             outputStyleName = settings.outputStyleName,
             outputStylePrompt = settings.outputStylePrompt,
         )
-        val metaUser = ZCodePrompts.metaUserContext(
+        val metaUser = AgentPrompts.metaUserContext(
             instructionSources = instructionSources,
             skills = skillEntries,
             dateIso = java.time.LocalDate.now().toString(),
@@ -3277,7 +3265,7 @@ class ChatController private constructor(private val context: Context) {
         }.toString()
     }
 
-    private suspend fun buildWorkspaceContext(settings: ProviderSettings): String {
+    private suspend fun buildWorkspaceContext(conversationId: Long): String {
         val kind = projectManager.workspaceKind.value
         val workspaceLine = when (kind) {
             WorkspaceKind.REMOTE -> {
@@ -3298,7 +3286,7 @@ class ChatController private constructor(private val context: Context) {
             appendLine("# 当前工作区")
             appendLine(workspaceLine)
             appendLine("工作目录：${access.guestCwd()}")
-            appendLine("执行模式：${ExecMode.from(settings.approvalMode).label}")
+            appendLine("执行模式：${effectiveExecMode(conversationId).label}")
             appendLine("优先工具：Read / Write / Edit / Bash / Grep / Glob / WebFetch / WebSearch / TodoWrite / Agent / Task / TaskOutput / TaskStop / Skill / AskUserQuestion / EnterPlanMode / ExitPlanMode。")
             appendLine("复杂可并行子任务用 Agent 或 Task；后台任务用 TaskOutput 读结果、TaskStop 停止。")
             appendLine("搜索代码用 grep/glob，不要用 python 整文件 dump。")
@@ -3363,7 +3351,7 @@ class ChatController private constructor(private val context: Context) {
             modelProvider = provider.id,
             baseInstructions = listOf(
                 settings.customInstructions.trim(),
-                runCatching { guestFs.readText("/root/.zcode/AGENTS.md", 100 * 1024) }
+                runCatching { guestFs.readUserInstructions() }
                     .getOrNull().orEmpty().trim(),
             ).filter { it.isNotEmpty() }.joinToString("\n\n"),
             cliVersion = "andmx-ui2",
@@ -3412,7 +3400,7 @@ class ChatController private constructor(private val context: Context) {
                     is SubAgentOrchestrator.SubAgentEvent.ToolActivity ->
                         sessionControl.emitLiveEvent(conversationId, ChatEvent.SubAgentToolActivity(ev.agentId, ev.toolName, ev.detail, ev.running))
                     is SubAgentOrchestrator.SubAgentEvent.Terminated -> {
-                        // ZCode queued_system_notification：后台子代理终态
+                        // queued_system_notification：后台子代理终态
                         // 以 <system-reminder> 形式推回主代理的下一个模型步。
                         if (ev.background) {
                             val body = orch.notificationFor(ev.agentId)
@@ -3486,7 +3474,7 @@ class ChatController private constructor(private val context: Context) {
             ThreadHandoffContext(
                 project = access.displayCwd(),
                 model = settings?.model.orEmpty().ifBlank { conv?.model.orEmpty() },
-                approvalModeLabel = effectiveExecMode(conversationId, settings?.approvalMode).label,
+                approvalModeLabel = effectiveExecMode(conversationId).label,
                 goalText = goal.text,
                 goalPhaseLabel = goal.status.label,
                 goalNote = goal.note,

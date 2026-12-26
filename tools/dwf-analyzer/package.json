@@ -5,5 +5,9 @@
   "devDependencies": {
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node verify.mjs"
   }
 }

@@ -46,23 +46,7 @@ class SshAgentTest {
             try {
                 manager.selectRemoteProject(spec)
                 val features = RemoteHealth.inspect(ctx, spec)
-                assertTrue(features.files && features.tmux && features.upload && features.export && features.python)
-                val pane = com.andmx.term.TerminalSession(ctx, remote = spec, restoredId = java.util.UUID.randomUUID().toString())
-                try {
-                    pane.write("stale\n")
-                    pane.start()
-                    withTimeout(15000) { while (!pane.state.value.running) delay(50) }
-                    assertEquals("last output before disconnect", pane.state.value.snapshot)
-                    assertTrue(pane.screen.contains("active shell"))
-                    manager.clearProject()
-                    pane.write("wrong-project\n")
-                    manager.selectRemoteProject(spec)
-                    pane.write("fresh\n")
-                    withTimeout(15000) { while (pane.state.value.running) delay(50) }
-                    assertFalse(pane.state.value.ended)
-                } finally {
-                    pane.destroy()
-                }
+                assertTrue(features.files && features.upload && features.export && features.python)
                 source.writeBytes(ByteArray(65536) { it.toByte() })
                 val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", source)
                 val plan = ProjectImport.inspect(ctx, owner, uri, "payload.bin")

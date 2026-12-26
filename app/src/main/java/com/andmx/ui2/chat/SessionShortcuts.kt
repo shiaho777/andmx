@@ -1,11 +1,8 @@
 package com.andmx.ui2.chat
 
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 
 data class ShortcutCommand(
@@ -19,10 +16,8 @@ object SessionShortcuts {
     const val OPEN_COMMAND_CENTER = "openCommandCenter"
     const val OPEN_SETTINGS = "openSettings"
     const val TOGGLE_SIDEBAR = "toggleSidebar"
-    const val TOGGLE_TERMINAL = "toggleTerminal"
     const val SWITCH_THEME = "switchTheme"
     const val CYCLE_THOUGHT = "cycleThoughtLevel"
-    const val CYCLE_MODE = "cycleSessionMode"
     const val NEW_TASK = "newTask"
     const val OPEN_FILES = "openWorkspace"
     const val STOP = "stop"
@@ -42,10 +37,8 @@ object SessionShortcuts {
         ShortcutCommand(OPEN_COMMAND_CENTER, "打开命令面板", "全局", "Ctrl+K"),
         ShortcutCommand(OPEN_SETTINGS, "打开设置", "全局", "Ctrl+,"),
         ShortcutCommand(TOGGLE_SIDEBAR, "切换左侧栏", "全局", "Ctrl+B"),
-        ShortcutCommand(TOGGLE_TERMINAL, "打开终端", "全局", "Ctrl+J"),
         ShortcutCommand(SWITCH_THEME, "切换主题", "全局", "Ctrl+Shift+L"),
         ShortcutCommand(CYCLE_THOUGHT, "切换思考级别", "全局", "Ctrl+T"),
-        ShortcutCommand(CYCLE_MODE, "切换会话模式", "全局", "Ctrl+Shift+M"),
         ShortcutCommand(NEW_TASK, "新建任务", "全局", "Ctrl+N"),
         ShortcutCommand(OPEN_FILES, "打开文件", "全局", "Ctrl+O"),
         ShortcutCommand(FIND_IN_TASK, "在任务中查找", "全局", "Ctrl+F"),
@@ -115,16 +108,6 @@ object SessionShortcuts {
         suggestionsEmpty: Boolean,
     ): String? {
         if (event.type != KeyEventType.KeyDown) return null
-        val cycleDefault = commands.first { it.id == CYCLE_MODE }.defaultBinding
-        val native = event.nativeKeyEvent
-        if (
-            event.key == Key.Tab &&
-            event.isShiftPressed &&
-            native?.isCtrlPressed != true &&
-            bindingOf(CYCLE_MODE).equals(cycleDefault, ignoreCase = true)
-        ) {
-            return CYCLE_MODE
-        }
         val combo = format(event) ?: return null
         if (
             bindingOf(STOP).equals(combo, ignoreCase = true) &&
@@ -133,7 +116,6 @@ object SessionShortcuts {
         ) {
             return STOP
         }
-        if (bindingOf(CYCLE_MODE).equals(combo, ignoreCase = true)) return CYCLE_MODE
         if (bindingOf(SEND).equals(combo, ignoreCase = true)) {
             return SEND
         }

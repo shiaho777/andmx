@@ -114,8 +114,6 @@ class ChatPresentationTest {
                     reasoningEffort = "",
                     reasoning = null,
                     onReasoningSelected = {},
-                    execMode = ExecMode.BUILD,
-                    onExecModeSelected = {},
                     inputHistory = listOf(InputHistoryEntry(8L, "Previous request", 1L)),
                     onPickHistory = { picked = it.messageId },
                     modifier = Modifier.width(288.dp),
@@ -124,6 +122,11 @@ class ChatPresentationTest {
         }
         compose.onNodeWithContentDescription(tr("发送")).assertIsDisplayed()
         compose.onNodeWithContentDescription(tr("选择模型")).assertIsDisplayed()
+        compose.onNodeWithContentDescription(tr("添加上下文")).assertIsDisplayed()
+        for (mode in listOf(ExecMode.BUILD, ExecMode.GUARDED, ExecMode.YOLO)) {
+            compose.onNodeWithContentDescription(mode.label).assertDoesNotExist()
+            compose.onNodeWithText(mode.label).assertDoesNotExist()
+        }
         compose.onNodeWithContentDescription(tr("历史提示词")).performClick()
         compose.onNodeWithText("Previous request").performClick()
         compose.runOnIdle { assertEquals(8L, picked) }

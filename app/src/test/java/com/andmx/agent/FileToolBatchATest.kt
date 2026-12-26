@@ -5,9 +5,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.andmx.agent.permission.PermissionToolCapability
 import com.andmx.agent.permission.bashRuntimeCapability
-import com.andmx.agent.zcode.PlanModeState
-import com.andmx.agent.zcode.TodoState
-import com.andmx.agent.zcode.buildZCodeToolSurface
+import com.andmx.agent.runtime.PlanModeState
+import com.andmx.agent.runtime.TodoState
+import com.andmx.agent.runtime.buildRuntimeTools
 import com.andmx.exec.policy.NetworkPolicy
 import com.andmx.workspace.WorkspaceAccess
 import kotlinx.coroutines.test.runTest
@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 class FileToolBatchATest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun surface(legacy: Boolean = false): List<Tool> = buildZCodeToolSurface(
+    private fun surface(legacy: Boolean = false): List<Tool> = buildRuntimeTools(
         context = context,
         networkPolicy = NetworkPolicy(),
         planTool = UpdatePlanTool(),

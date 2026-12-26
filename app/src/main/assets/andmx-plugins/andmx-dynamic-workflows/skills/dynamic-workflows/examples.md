@@ -1,5 +1,9 @@
-# Not a spec catalog
+# Starting a workflow
 
-The JSON WorkflowDefinition shape is not accepted. Do not submit `spec`, `task`, or a bare `name`.
+If CreateWorkflow is not in the tool list, do not call it. Load the skill before submitting a script. For example, to ask a reviewer for a summary, pass this object to CreateWorkflow.
 
-Read `SKILL.md` in this directory. It lists only the arguments the handlers accept. A call does not typecheck a script and does not start a run. If a tool name is not in the tool list, do not call it.
+```json
+{"script":"const reviewer = agent('reviewer'); return await reviewer.ask('Summarize the latest changes.');"}
+```
+
+Use the returned run ID with GetWorkflowRun when available.

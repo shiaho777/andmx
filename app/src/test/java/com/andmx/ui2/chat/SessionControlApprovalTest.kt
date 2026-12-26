@@ -9,7 +9,7 @@ import com.andmx.agent.Tool
 import com.andmx.agent.ToolResult
 import com.andmx.agent.ToolRisk
 import com.andmx.agent.UpdatePlanTool
-import com.andmx.agent.zcode.AskQuestion
+import com.andmx.agent.runtime.AskQuestion
 import com.andmx.llm.ApiMessage
 import com.andmx.llm.ChatRequest
 import com.andmx.llm.LlmApi

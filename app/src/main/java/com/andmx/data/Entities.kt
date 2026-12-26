@@ -200,7 +200,7 @@ data class LogEntity(
     val level: String = "info",
 )
 
-// ── v14: Scheduled automations (mirrors ZCode cron automations) ──
+// ── v14: Scheduled automations ──
 
 @Entity(
     tableName = "cron_automations",
@@ -295,7 +295,7 @@ data class WorkflowActorMessageEntity(
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
-// ── v8: Model providers (mirrors Codex model_providers + ZCode provider map) ──
+// ── v8: Model providers (mirrors Codex model_providers) ──
 
 /**
  * A persisted model provider. Multiple rows coexist; the one with

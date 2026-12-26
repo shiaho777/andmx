@@ -47,8 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.andmx.ui2.theme.ZCodeSuccess
-import com.andmx.ui2.theme.ZCodeWarning
+import com.andmx.ui2.theme.StatusSuccess
+import com.andmx.ui2.theme.StatusWarning
 import com.andmx.workspace.ConflictDocument
 import com.andmx.workspace.ConflictFile
 import com.andmx.workspace.ConflictLine
@@ -165,7 +165,7 @@ fun ConflictResolverDialog(
                         Text(
                             tr("所有冲突已解决。"),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = ZCodeSuccess,
+                            color = StatusSuccess,
                             modifier = Modifier.padding(top = 16.dp),
                         )
                         val opLabel = when (operation) {
@@ -404,7 +404,7 @@ private fun ConflictFileEditorDialog(
                             Text(
                                 tr("冲突标记不完整，请手动编辑后标记已解决。"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ZCodeWarning,
+                                color = StatusWarning,
                                 modifier = Modifier.padding(bottom = 6.dp),
                             )
                         }
@@ -533,15 +533,15 @@ private fun ConflictBlockCard(
         Text(
             tr("当前（ours）") + (block.oursLabel.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
             style = MaterialTheme.typography.labelSmall,
-            color = ZCodeSuccess,
+            color = StatusSuccess,
             modifier = Modifier.padding(top = 6.dp),
         )
-        ConflictSideLines(block.ours, ZCodeSuccess)
+        ConflictSideLines(block.ours, StatusSuccess)
         block.base?.let { base ->
             Text(
                 tr("基准（base）") + (block.baseLabel?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
                 style = MaterialTheme.typography.labelSmall,
-                color = ZCodeWarning,
+                color = StatusWarning,
                 modifier = Modifier.padding(top = 6.dp),
             )
             ConflictSideLines(base, MaterialTheme.colorScheme.onSurfaceVariant)

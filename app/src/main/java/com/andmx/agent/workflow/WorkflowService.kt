@@ -8,7 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * ZCode dwf runtime 对齐：run 生命周期登记处。
+ * run 生命周期登记处。
  * actorRunner 由宿主注入（ChatController 侧建 AgentEngine 回合），
  * 这里只管定义库 + 快照 + 事件 + job 生命周期。
  */

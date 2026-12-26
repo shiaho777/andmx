@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * Applies ZCode-style data-driven reasoning level rules onto a request body.
+ * Applies data-driven reasoning level rules onto a request body.
  * Each rule's dotted [ReasoningLevelRule.path] is created (nested objects as
  * needed) with its literal value. `thinking` rules carrying budgetTokens write
  * the Anthropic thinking block, clamping to [AnthropicMessagesAdapter.MIN_THINKING_BUDGET].

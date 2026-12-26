@@ -22,9 +22,9 @@ import com.andmx.ui2.settings.tr
 
 /**
  * Resolves a tool call to its UI presentation. Single authority for the
- * ZCode-aligned status machine, family/icon, summary line and affordances —
+ * status machine, family/icon, summary line and affordances —
  * so ToolCallCard only has to lay things out. Recognizes both wire surfaces
- * (PascalCase ZCode names and legacy snake_case) via [ToolArgs.canonical].
+ * (PascalCase names and legacy snake_case) via [ToolArgs.canonical].
  */
 object ToolPresentation {
 
@@ -58,7 +58,7 @@ object ToolPresentation {
     fun family(name: String): Family = rawFamily(name).let { it.copy(label = tr(it.label)) }
 
     private fun rawFamily(name: String): Family = when (ToolArgs.canonical(name)) {
-        "shell" -> Family(tr("终端"), Icons.Outlined.Terminal)
+        "shell" -> Family(tr("命令执行"), Icons.Outlined.Terminal)
         "git" -> Family("Git", Icons.Outlined.Terminal)
         "read", "list", "todoread" -> Family(tr("读取"), Icons.Outlined.Description)
         "write", "edit", "multiedit", "patch" -> Family(tr("编辑"), Icons.Outlined.Edit)
@@ -82,7 +82,7 @@ object ToolPresentation {
         else -> Family(displayName(name), Icons.Outlined.Build)
     }
 
-    /** Short verb label reflecting current status, ZCode-aligned. */
+    /** Short verb label reflecting current status. */
     fun kindLabel(tc: ToolCall): String = tr(kindLabelZh(tc))
 
     private fun kindLabelZh(tc: ToolCall): String {
@@ -144,7 +144,7 @@ object ToolPresentation {
 
     /** Right-aligned secondary hint when collapsed (e.g. output line count). */
     fun secondary(tc: ToolCall): String? {
-        // ZCode todo renderer：摘要行常显 done/total，折叠态可读进度。
+        // todo renderer：摘要行常显 done/total，折叠态可读进度。
         if (ToolArgs.canonical(tc.name) == "todo") {
             val items = todoItems(tc)
             if (items != null) {
@@ -168,7 +168,7 @@ object ToolPresentation {
     /** Collapsible by default; some tools stay single-line (read/search). */
     fun isCollapsible(tc: ToolCall): Boolean = when (ToolArgs.canonical(tc.name)) {
         "read", "list", "grep", "glob", "todoread" -> tc.isError
-        // ZCode ask-question：等待时单行（交互在审批面板），完成后可展开回看问答。
+        // ask-question：等待时单行（交互在审批面板），完成后可展开回看问答。
         "ask" -> !tc.isRunning
         else -> true
     }
@@ -180,7 +180,7 @@ object ToolPresentation {
         return isEditTool(tc.name) || ToolArgs.canonical(tc.name) == "todo"
     }
 
-    /** ZCode 分组语义：changes（写改）/ execute（命令）/ read（只读扇出）。 */
+    /** 分组语义：changes（写改）/ execute（命令）/ read（只读扇出）。 */
     enum class GroupKind { READ, CHANGE, EXECUTE }
 
     fun groupKind(name: String): GroupKind? = when (ToolArgs.canonical(name)) {
@@ -224,7 +224,6 @@ object ToolPresentation {
     sealed class Action(private val zh: String) {
         val label: String get() = tr(zh)
         class OpenFile(val path: String) : Action(tr("打开文件"))
-        data object OpenTerminal : Action(tr("终端"))
         class OpenUrl(val url: String) : Action(tr("打开链接"))
         class Copy(val text: String) : Action(tr("复制"))
     }
@@ -233,7 +232,6 @@ object ToolPresentation {
         val out = mutableListOf<Action>()
         when (ToolArgs.canonical(tc.name)) {
             "shell", "git" -> {
-                out += Action.OpenTerminal
                 ToolArgs.shellCommand(tc.name, tc.args).takeIf { it.isNotBlank() }?.let { out += Action.Copy(it) }
             }
             "read", "list", "write", "edit", "multiedit", "patch", "grep", "glob" -> {

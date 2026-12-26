@@ -6,7 +6,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 /**
- * ZCode's `testModel` failure taxonomy.
+ * `testModel` failure taxonomy.
  *
  * Reverse-engineered from `settings.modelProvider.testModel.error.*` (the seven
  * display strings) together with the HTTP classification cascade in the renderer
@@ -20,7 +20,7 @@ import java.net.UnknownHostException
  * | 408/504| timeout         | network  |
  * | 5xx    | server_error    | provider |
  *
- * ZCode renders `连接失败：{reason}` when a reason is known and a bare
+ * AndMX renders `连接失败：{reason}` when a reason is known and a bare
  * `连接失败` when it is not; a result set with zero endpoints is reported as
  * `未配置 endpoint`.
  */

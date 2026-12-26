@@ -1,7 +1,7 @@
 package com.andmx.agent
 
 /**
- * ZCode `system-reminder` 框架对齐（core/src/system-reminder/source.ts）：
+ * `system-reminder` 框架对齐（core/src/system-reminder/source.ts）：
  * 所有模型可见的旁路注入都走统一的 `<system-reminder>` 包装，并按来源
  * （[Source]）携带投递通道与生命周期语义。
  *

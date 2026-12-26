@@ -35,9 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val USER_INSTRUCTIONS_PATH = "/root/.zcode/AGENTS.md"
-private const val USER_INSTRUCTIONS_MAX_BYTES = 100 * 1024
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonalizationPage(onBack: () -> Unit) {
@@ -50,12 +47,12 @@ fun PersonalizationPage(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val bytes = remember(draft) { draft.toByteArray(Charsets.UTF_8).size }
     val dirty = draft != saved
-    val tooLarge = bytes > USER_INSTRUCTIONS_MAX_BYTES
+    val tooLarge = bytes > GuestFs.USER_INSTRUCTIONS_MAX_BYTES
 
     LaunchedEffect(Unit) {
         loading = true
         val result = withContext(Dispatchers.IO) {
-            runCatching { fs.readText(USER_INSTRUCTIONS_PATH, USER_INSTRUCTIONS_MAX_BYTES) }
+            runCatching { fs.readUserInstructions() }
         }
         loading = false
         result.onSuccess {
@@ -127,7 +124,7 @@ fun PersonalizationPage(onBack: () -> Unit) {
                     onClick = {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
-                                runCatching { fs.writeText(USER_INSTRUCTIONS_PATH, draft) }
+                                runCatching { fs.writeText(GuestFs.USER_INSTRUCTIONS_PATH, draft) }
                             }
                             result.onSuccess {
                                 saved = draft

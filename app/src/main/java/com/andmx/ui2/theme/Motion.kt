@@ -43,6 +43,9 @@ private val Ease = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 private fun <T> paced(ms: Int): FiniteAnimationSpec<T> =
     if (ms <= 0) snap() else tween(durationMillis = ms, easing = Ease)
 
+private fun <T> response(ms: Int, damping: Float, stiffness: Float): FiniteAnimationSpec<T> =
+    if (ms <= 0) snap() else spring(dampingRatio = damping, stiffness = stiffness)
+
 @Immutable
 data class Motion(
     val fastMs: Int = 120,
@@ -50,20 +53,19 @@ data class Motion(
     val enterMs: Int = 200,
     val inkMs: Int = 320,
 ) {
-    val fastSpatial: FiniteAnimationSpec<Float> = paced(fastMs)
-    val defaultSpatial: FiniteAnimationSpec<Float> = paced(baseMs)
-    val slowSpatial: FiniteAnimationSpec<Float> = paced(enterMs)
+    val fastSpatial: FiniteAnimationSpec<Float> = response(fastMs, .9f, 1200f)
+    val defaultSpatial: FiniteAnimationSpec<Float> = response(baseMs, .78f, 420f)
+    val slowSpatial: FiniteAnimationSpec<Float> = response(enterMs, 1f, 220f)
+    val release: FiniteAnimationSpec<Float> = response(baseMs, .6f, 520f)
     val fastEffects: FiniteAnimationSpec<Float> = paced(fastMs)
     val defaultEffects: FiniteAnimationSpec<Float> = paced(baseMs)
     val slowEffects: FiniteAnimationSpec<Float> = paced(inkMs)
-    val enter: FiniteAnimationSpec<Float> = paced(enterMs)
-    val defaultExpand: FiniteAnimationSpec<IntSize> = paced(enterMs)
-    val enterOffset: FiniteAnimationSpec<IntOffset> = paced(enterMs)
-    val baseDp: FiniteAnimationSpec<Dp> = paced(baseMs)
-    val springFloat: FiniteAnimationSpec<Float> =
-        if (baseMs <= 0) snap() else spring(dampingRatio = 0.82f, stiffness = 380f)
-    val springDp: FiniteAnimationSpec<Dp> =
-        if (baseMs <= 0) snap() else spring(dampingRatio = 0.82f, stiffness = 380f)
+    val enter: FiniteAnimationSpec<Float> = response(enterMs, 1f, 320f)
+    val defaultExpand: FiniteAnimationSpec<IntSize> = response(enterMs, .9f, 420f)
+    val enterOffset: FiniteAnimationSpec<IntOffset> = response(enterMs, .78f, 420f)
+    val baseDp: FiniteAnimationSpec<Dp> = response(baseMs, .9f, 520f)
+    val springFloat = defaultSpatial
+    val springDp: FiniteAnimationSpec<Dp> = response(baseMs, .78f, 420f)
     val cursorPulse: InfiniteRepeatableSpec<Float> = infiniteRepeatable(
         animation = tween(durationMillis = if (inkMs <= 0) 1 else 480, easing = LinearEasing),
         repeatMode = RepeatMode.Reverse,
@@ -76,15 +78,16 @@ data class Motion(
     fun contentSize(): FiniteAnimationSpec<IntSize> = defaultExpand
 
     fun overlayEnter(): EnterTransition =
-        slideInVertically(enterOffset) { it / 28 } + scaleIn(enter, initialScale = .98f) + fadeIn(enter)
+        slideInVertically(enterOffset) { it / 28 } + scaleIn(enter, initialScale = .985f) + fadeIn(enter)
 
     fun overlayExit(): ExitTransition =
-        slideOutVertically(enterOffset) { it / 28 } + scaleOut(enter, targetScale = .98f) + fadeOut(enter)
+        slideOutVertically(enterOffset) { it / 28 } + scaleOut(enter, targetScale = .985f) + fadeOut(enter)
 
     fun riseIn(): EnterTransition = expandVertically(defaultExpand) + fadeIn(enter)
     fun riseOut(): ExitTransition = shrinkVertically(defaultExpand) + fadeOut(enter)
 
-    fun crossfade(): ContentTransform = fadeIn(defaultEffects) togetherWith fadeOut(defaultEffects)
+    fun crossfade(): ContentTransform =
+        (fadeIn(defaultEffects) + scaleIn(enter, initialScale = .985f)) togetherWith fadeOut(defaultEffects)
 
     fun rollUp(): ContentTransform =
         (slideInVertically(enterOffset) { it / 4 } + fadeIn(enter)) togetherWith

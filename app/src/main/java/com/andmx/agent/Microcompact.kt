@@ -3,7 +3,7 @@ package com.andmx.agent
 import com.andmx.llm.ApiMessage
 
 /**
- * ZCode-style local microcompact: replace old tool-result payloads with a
+ * local microcompact: replace old tool-result payloads with a
  * marker instead of calling the LLM. Triggered by token pressure or idle time;
  * keeps the most recent tool results intact and never touches errors or media.
  */

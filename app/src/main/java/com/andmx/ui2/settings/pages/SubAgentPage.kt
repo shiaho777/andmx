@@ -431,7 +431,7 @@ private fun AgentListView(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                ResourcePageDescription(tr("管理 AndMX Agent 运行时消费的用户级子智能体 Markdown 文件。"))
+                ResourcePageDescription(tr("管理自定义子智能体的 Markdown 文件。"))
             }
 
             item {

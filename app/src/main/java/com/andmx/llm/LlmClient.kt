@@ -44,7 +44,7 @@ interface LlmApi {
  * SSE read loop. Mirrors Codex's model_client (x-codex-installation-id,
  * exponential backoff, rate-limit awareness).
  *
- * Retry policy mirrors ZCode's AI-SDK layer: HTTP 408/409/429 and 5xx are
+ * Retry policy mirrors the AI-SDK layer: HTTP 408/409/429 and 5xx are
  * retryable, everything else fails fast; a server `retry-after` /
  * `retry-after-ms` header overrides exponential backoff (capped at 60s);
  * 429 always backs off instead of hammering.
@@ -112,7 +112,7 @@ class LlmClient(
     }.flowOn(Dispatchers.IO)
 
     /**
-     * ZCode's backoff rule: honor a server-provided retry-after(-ms) when it is
+     * backoff rule: honor a server-provided retry-after(-ms) when it is
      * sane (non-negative and either <60s or shorter than the exponential
      * backoff would be); otherwise exponential backoff capped at 10s.
      */
@@ -233,7 +233,7 @@ class LlmClient(
 
     companion object {
         /**
-         * ZCode/AI-SDK retryable statuses: 408 request timeout, 409 conflict,
+         * AI-SDK retryable statuses: 408 request timeout, 409 conflict,
          * 429 rate limited, and all 5xx server errors. Other 4xx are
          * deterministic request errors — retrying them wastes quota.
          */

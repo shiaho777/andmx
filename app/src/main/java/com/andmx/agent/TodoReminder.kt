@@ -3,7 +3,7 @@ package com.andmx.agent
 import com.andmx.llm.ApiMessage
 
 /**
- * ZCode-style TodoWrite nudge: after 10 assistant rounds without a TodoWrite
+ * TodoWrite nudge: after 10 assistant rounds without a TodoWrite
  * call and 10 rounds since the last reminder, inject the reminder once as a
  * system turn so long-running work re-adopts progress tracking.
  */

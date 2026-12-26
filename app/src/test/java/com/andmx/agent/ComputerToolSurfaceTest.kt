@@ -2,9 +2,9 @@ package com.andmx.agent
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.andmx.agent.zcode.PlanModeState
-import com.andmx.agent.zcode.TodoState
-import com.andmx.agent.zcode.buildZCodeToolSurface
+import com.andmx.agent.runtime.PlanModeState
+import com.andmx.agent.runtime.TodoState
+import com.andmx.agent.runtime.buildRuntimeTools
 import com.andmx.exec.policy.NetworkPolicy
 import android.app.Application
 import org.junit.Assert.assertEquals
@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class ComputerToolSurfaceTest {
-    private fun surface(): List<Tool> = buildZCodeToolSurface(
+    private fun surface(): List<Tool> = buildRuntimeTools(
         context = ApplicationProvider.getApplicationContext<Context>(),
         networkPolicy = NetworkPolicy(),
         planTool = UpdatePlanTool(),
@@ -62,7 +62,7 @@ class ComputerToolSurfaceTest {
     }
 
     @Test
-    fun zcodeWireNamesExposeCoreSurface() {
+    fun wireNamesExposeCoreSurface() {
         val names = surface().map { it.name }.toSet()
         assertTrue("Read" in names)
         assertTrue("Write" in names)

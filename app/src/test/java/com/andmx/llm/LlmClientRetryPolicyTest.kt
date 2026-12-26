@@ -9,7 +9,7 @@ import org.junit.Test
 class LlmClientRetryPolicyTest {
 
     @Test
-    fun retryableStatusesMatchZcodeAiSdkPolicy() {
+    fun retryableStatusesMatchAiSdkPolicy() {
         assertTrue(LlmClient.isRetryableStatus(408))
         assertTrue(LlmClient.isRetryableStatus(409))
         assertTrue(LlmClient.isRetryableStatus(429))

@@ -51,6 +51,6 @@ class AgentMethodologyTest {
         assertTrue(text.contains("`/tools` 将观察、编辑、执行"))
         assertTrue(text.contains("`/self-model` 看指令"))
         assertTrue(text.contains("`/improve` 看自我完善队列"))
-        assertTrue(text.contains("`/full`、`/ask`、`/readonly`"))
+        assertTrue(text.contains("新任务默认完全访问权限，`/plan`"))
     }
 }

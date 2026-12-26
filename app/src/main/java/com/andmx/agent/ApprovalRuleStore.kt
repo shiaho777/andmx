@@ -16,7 +16,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * 项目级持久权限 ruleset（ZCode PermissionRuleset 对齐）：
+ * 项目级持久权限 ruleset：
  * 每个项目分 allow / ask / deny 三桶，规则 = {toolName, ruleContent}。
  *
  * ruleContent 匹配语义对齐上游 matchesRuleContent：

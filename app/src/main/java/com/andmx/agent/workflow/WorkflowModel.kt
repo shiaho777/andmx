@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-// ZCode contracts/workflow/index.ts 对齐：definition + run snapshot + graph + scheduler 派生态。
+// definition + run snapshot + graph + scheduler 派生态。
 // 序列化字段名与上游 schema 逐字一致，便于跨端读写同一快照格式。
 
 val workflowJson = Json {

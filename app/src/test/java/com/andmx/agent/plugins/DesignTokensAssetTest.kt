@@ -58,8 +58,8 @@ class DesignTokensAssetTest {
         assertEquals(motion.inkMs, obj["inkMs"]!!.jsonPrimitive.content.toInt())
         val ease = obj["easingCubicBezier"]!!.jsonArray.map { it.jsonPrimitive.double }
         assertEquals(listOf(0.4, 0.0, 0.2, 1.0), ease)
-        assertEquals(0.82, obj["springDampingRatio"]!!.jsonPrimitive.double, 0.001)
-        assertEquals(380.0, obj["springStiffness"]!!.jsonPrimitive.double, 0.001)
+        assertEquals(0.78, obj["springDampingRatio"]!!.jsonPrimitive.double, 0.001)
+        assertEquals(420.0, obj["springStiffness"]!!.jsonPrimitive.double, 0.001)
     }
 
     @Test
@@ -119,9 +119,9 @@ class DesignTokensAssetTest {
         assertColor(colors["brand"]!!.jsonPrimitive.content, "WorkspaceInk")
         assertColor(colors["brandSoft"]!!.jsonPrimitive.content, "WorkspaceSelection")
         assertColor(colors["accent"]!!.jsonPrimitive.content, "WorkspaceAccent")
-        assertColor(colors["success"]!!.jsonPrimitive.content, "ZCodeSuccess")
-        assertColor(colors["warning"]!!.jsonPrimitive.content, "ZCodeWarning")
-        assertColor(colors["destructive"]!!.jsonPrimitive.content, "ZCodeDestructive")
+        assertColor(colors["success"]!!.jsonPrimitive.content, "StatusSuccess")
+        assertColor(colors["warning"]!!.jsonPrimitive.content, "StatusWarning")
+        assertColor(colors["destructive"]!!.jsonPrimitive.content, "StatusDestructive")
         assertColor(colors["light"]!!.jsonObject["background"]!!.jsonPrimitive.content, "WorkspaceCanvasLight")
         assertColor(colors["dark"]!!.jsonObject["background"]!!.jsonPrimitive.content, "WorkspaceCanvasDark")
         assertColor(colors["dark"]!!.jsonObject["card"]!!.jsonPrimitive.content, "WorkspaceCardDark")
@@ -150,7 +150,7 @@ class DesignTokensAssetTest {
         assertTrue(assetFile("$base/runtime/session_summary.sh").isFile)
         assertTrue(assetFile("$base/runtime/design_lint.sh").isFile)
         val designDoc = assetFile("$base/DESIGN.md").readText()
-        assertTrue(designDoc.contains("#0D0D0D"))
+        assertTrue(designDoc.contains("#30312E"))
         assertTrue(designDoc.contains("design_lint"))
         assertTrue(designDoc.contains("cubic-bezier(0.4, 0, 0.2, 1)"))
     }

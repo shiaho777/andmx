@@ -26,7 +26,7 @@ data class AssistantFileProjection(
 object AssistantFileCitations {
     private const val MAX_CARDS = 10
 
-    private val directive = Regex(""":{1,2}zcode-file-citation\{([^}]*)\}""")
+    private val directive = Regex(""":{1,2}andmx-file-citation\{([^}]*)\}""")
     private val attribute = Regex(
         """([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s"'}]+))""",
     )

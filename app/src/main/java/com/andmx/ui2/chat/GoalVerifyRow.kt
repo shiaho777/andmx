@@ -36,7 +36,7 @@ import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.settings.tr
 
 /**
- * Goal 完成度验证时间线行（ZCode goalVerificationTimeline 对齐）：
+ * Goal 完成度验证时间线行：
  * 一轮 verifier 判定显示为一行「目标验证 #N · 验证中/未通过/已完成」，
  * 未通过时附 reason 与驱动下一轮续跑的 nextAction。
  */

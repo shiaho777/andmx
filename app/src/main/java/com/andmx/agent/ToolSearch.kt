@@ -14,7 +14,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * ZCode tool-search exposure（local 模式）的 Kotlin 对应物。
+ * tool-search exposure（local 模式）的 Kotlin 对应物。
  *
  * 目录由引擎的实时工具面提供：`shouldDefer` 的工具默认不随请求发送，只以
  * 名字出现在 system-reminder 里；ToolSearch 命中后把完整定义展开给模型，

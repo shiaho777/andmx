@@ -7,7 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * ZCode-style prompt-based permissions: semantic action categories approved
+ * prompt-based permissions: semantic action categories approved
  * alongside a plan (ExitPlanMode's `allowedPrompts`), matched against later
  * Bash tool calls so an approved category ("run tests", "install dependencies")
  * auto-approves matching commands instead of prompting every time.

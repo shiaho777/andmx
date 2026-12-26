@@ -3,7 +3,7 @@ package com.andmx.agent
 import java.util.Calendar
 
 /**
- * ZCode `automationCron.ts` 对齐：5 段 cron 解析 + scheduleRule 的 nextRunAt 计算。
+ * 5 段 cron 解析 + scheduleRule 的 nextRunAt 计算。
  * 全部本地时区语义（android 本地时间 = 用户时区），不做 UTC 换算。
  */
 object CronSchedule {

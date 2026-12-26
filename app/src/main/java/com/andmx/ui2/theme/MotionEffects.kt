@@ -12,7 +12,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -110,8 +109,8 @@ private fun Modifier.softTransition(amount: () -> Float): Modifier {
     if (!active) return this
     return graphicsLayer {
         val progress = amount()
-        val px = 3.dp.toPx() * progress
-        scaleX = 1f - .008f * progress
+        val px = 7.dp.toPx() * progress
+        scaleX = 1f - .015f * progress
         scaleY = scaleX
         renderEffect = if (Build.VERSION.SDK_INT >= 31 && px > .5f) BlurEffect(px, px, TileMode.Clamp) else null
         clip = true
@@ -139,20 +138,20 @@ internal fun Modifier.modalDepth(sheetOpen: Boolean, drawerFraction: () -> Float
 }
 
 @Composable
-internal fun Modifier.controlFeedback(source: MutableInteractionSource, pressedScale: Float = .98f): Modifier {
+internal fun Modifier.controlFeedback(source: MutableInteractionSource, pressedScale: Float = .97f): Modifier {
     val motion = LocalMotion.current
     val pressed by source.collectIsPressedAsState()
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
-    val ink = MaterialTheme.colorScheme.primary
+    val ink = MaterialTheme.colorScheme.onSurface
     val scale = animateFloatAsState(
         if (pressed && motion.baseMs > 0) pressedScale else 1f,
-        if (pressed && motion.baseMs > 0) spring(.9f, 1200f) else motion.springFloat,
+        if (pressed) motion.fastSpatial else motion.release,
         label = "pressScale",
     )
     val emphasis = animateFloatAsState(
-        if (pressed) .11f else if (hovered || focused) .055f else 0f,
-        motion.fastEffects,
+        if (pressed) .09f else if (hovered || focused) .045f else 0f,
+        if (pressed) motion.fastEffects else motion.defaultEffects,
         label = "controlTint",
     )
     return graphicsLayer {
@@ -170,7 +169,7 @@ internal fun Modifier.controlFeedback(source: MutableInteractionSource, pressedS
 }
 
 @Composable
-internal fun Modifier.pressAction(pressedScale: Float = .98f, onClick: () -> Unit): Modifier {
+internal fun Modifier.pressAction(pressedScale: Float = .97f, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     return controlFeedback(source, pressedScale)
         .clickable(source, indication = null, role = Role.Button, onClick = onClick)

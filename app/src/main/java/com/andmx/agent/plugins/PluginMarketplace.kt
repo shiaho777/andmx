@@ -107,7 +107,7 @@ class PluginMarketplace(
         if (!forceRefresh) {
             val cached = readCachedCatalog()
             if (cached != null && cached.plugins.isNotEmpty()) {
-                return@withContext BrowseResult(cached, "cache")
+                return@withContext BrowseResult(mergeWithOfficial(cached, bundled), "cache")
             }
             if (bundled != null) {
                 runCatching { writeCached(bundled) }
@@ -129,9 +129,10 @@ class PluginMarketplace(
             return@withContext BrowseResult(merged, "git")
         }
 
-        val fallback = readCachedCatalog() ?: bundled
+        val cached = readCachedCatalog()
+        val fallback = cached?.let { mergeWithOfficial(it, bundled) } ?: bundled
         if (fallback != null) {
-            return@withContext BrowseResult(fallback, if (readCachedCatalog() != null) "cache" else "bundled")
+            return@withContext BrowseResult(fallback, if (cached != null) "cache" else "bundled")
         }
         BrowseResult(Catalog(), "empty", error = "无法加载插件市场目录")
     }

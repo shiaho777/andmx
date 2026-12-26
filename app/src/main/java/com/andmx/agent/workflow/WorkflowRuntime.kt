@@ -4,7 +4,6 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
-// ZCode workflow/{definition,expert/run-loop,phase-runner,scheduled-phase,critic-loop,failures} 对齐。
 // agentRunner 抽象子代理回合；调度器/phase/critic 都经它跑子会话。
 
 object ExpertWorkflow {

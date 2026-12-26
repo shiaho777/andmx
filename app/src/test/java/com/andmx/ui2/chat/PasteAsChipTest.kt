@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 粘贴长文本转附件 chip（ZCode paste-as-attachment 对齐）：
+ * 粘贴长文本转附件 chip：
  * 单次插入 ≥800 字符时抽出为 PastedSegment，其余键入不触发。
  */
 class PasteAsChipTest {

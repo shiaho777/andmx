@@ -10,9 +10,9 @@ import com.andmx.agent.ToolArgs
 import com.andmx.agent.ToolRisk
 import com.andmx.agent.UpdatePlanTool
 import com.andmx.agent.multi.SubAgentOrchestrator
-import com.andmx.agent.zcode.AskQuestion
-import com.andmx.agent.zcode.PlanModeState
-import com.andmx.agent.zcode.TodoState
+import com.andmx.agent.runtime.AskQuestion
+import com.andmx.agent.runtime.PlanModeState
+import com.andmx.agent.runtime.TodoState
 import com.andmx.data.rollout.RolloutWriter
 import com.andmx.llm.TokenUsageTracker
 import com.andmx.ui2.settings.tr
@@ -57,7 +57,7 @@ data class ApprovalRequest(
     val projectKey: String? = null,
 )
 
-/** 审批作用域（ZCode chat.permission 对齐）。 */
+/** 审批作用域。 */
 enum class ApprovalScope { ONCE, SESSION_ALLOW, SESSION_DENY, PROJECT_ALLOW, PROJECT_DENY, PROJECT_ASK }
 
 internal class SessionControl {
@@ -109,7 +109,7 @@ internal class SessionControl {
     val turnJobs = ConcurrentHashMap<Long, Job>()
     val sessionToolQueues = ConcurrentHashMap<Long, MutableList<String>>()
     val sessionToolDrainJobs = ConcurrentHashMap<Long, Job>()
-    val sessionSendLedger = com.andmx.agent.zcode.SessionRequestLedger()
+    val sessionSendLedger = com.andmx.agent.runtime.SessionRequestLedger()
 
     private val _runningIds = MutableStateFlow<Set<Long>>(emptySet())
     val runningIds: StateFlow<Set<Long>> = _runningIds.asStateFlow()
@@ -346,8 +346,7 @@ internal class SessionControl {
 
     /**
      * 带作用域的审批：本会话允许/拒绝会为该会话登记一条 grant/deny 规则，
-     * 后续相同 (tool, key) 的请求不再弹窗；PROJECT_ALLOW 额外写入持久存储
-     * （ZCode allowForProject 对齐），跨会话生效。
+     * 后续相同 (tool, key) 的请求不再弹窗；PROJECT_ALLOW 额外写入持久存储，跨会话生效。
      */
     fun resolveApprovalScoped(
         request: ApprovalRequest,

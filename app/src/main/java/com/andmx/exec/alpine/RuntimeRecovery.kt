@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
 internal enum class BootIssue(val advice: String, val retryable: Boolean = false) {
     SPACE("存储空间不足。请释放空间后重试。"),
     DISK("磁盘大小或格式异常。已保留原文件，请先备份并核对版本。"),
-    BUSY("磁盘正被使用。请先关闭活动终端和后台进程。"),
+    BUSY("磁盘正被使用。请先停止正在运行的命令和后台任务。"),
     EXTERNAL("上次引导被外部中止，请检查内存和系统后台限制。"),
     UNSUPPORTED("当前设备或安装包不支持 ARM64 Alpine。"),
     IMAGE("引导文件校验失败。请重新安装完整软件包，保留应用数据。"),

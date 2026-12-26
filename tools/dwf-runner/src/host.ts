@@ -1,379 +1,448 @@
-/**
- * 引擎宿主：把「一条 NDJSON 端点」接到上游 `WorkflowEngine` 上。
- *
- * ## 它替换的是 `harness.ts` 的哪一半
- *
- * 上游 `runWorkflowScript` = 建引擎 + 写入口文件 + `spawn` 子进程 + `bridge`。其中
- * `bridge` / `handleChildMessage` / `handleRequest` 三段（约 145 行）**与传输无关**：它们只
- * 消费 `ChildMessage`、调引擎、回 `ResponseMessage`。本文件就是那三段，加上结算收敛。
- *
- * 被替换的是进程那半：`spawn`、stdio、`kill`、`close` 事件。设备上这些由 WebView 生命周期
- * 取代，node 上由 `loopback.ts` 用 vm realm 顶替——两端喂给本文件的都是同一种端点。
- *
- * ## 刻意保留的上游语义（每一条都有代价，删不得）
- *
- * - **single-writer finalize**：无论从引擎结算、超时、abort 还是沙箱死亡触达，第一个到达者胜出。
- * - **create-actor 同步处理**：FIFO 保证任何引用该句柄的 ask 到达前映射已就绪。
- * - **事件同步分派**：`report` 与 `declare-artifact` 的到达顺序就是 journal 顺序，异步化会让
- *   一条打了标签的 report 落到它的声明之前。
- * - **宿主侧故障 → stopped(interrupted) 而不是 failed**：可 resume；脚本抛错才是 failed。
- * - **协议损坏大声拒绝**：一行不是合法 JSON 就停下，不猜、不跳过。
- *
- * ## 与上游的一处必然差异
- *
- * 上游靠子进程的 `close` 事件判「沙箱没了但引擎还没结算」。`close` 在该进程 stdio 排空之后
- * 才触发，所以收到的行一定先于它到达。设备上没有进程可等，所以这里在端点 `done` 之后**再等
- * 一个宏任务**才判定死亡——否则 `complete` 那一行还在路上就会被误判成崩溃。
- */
-import { WorkflowEngine } from "@zcode/dynamic-workflow/engine/engine";
-import { WorkflowError } from "@zcode/dynamic-workflow/engine/errors";
-import type {
-  ActorId,
-  AskSpec,
-  Caps,
-  ImportedRunCache,
-  RunSettlement,
-  ValidateFn,
-  WorkflowDriver,
-  WorkflowReportSink,
-} from "@zcode/dynamic-workflow/engine/types";
-import type { ChildMessage, ResponseMessage } from "../../ZCode-main/apps/zcode-cli/packages/dynamic-workflow-runtime/src/protocol.js";
-
-/** 宿主对沙箱说的话：一条 NDJSON 行。 */
+import { Journal, keyOf, type InstanceRef, type Row, type RunEvent } from "./journal";
+import { validate } from "./validation";
+export type { CellRealm } from "./cell";
+export type { InstanceRef, RunEvent };
+export type ActorRef = InstanceRef;
+export type SessionRef = { id: string };
+export type PersonaSpec = { name: string; model?: string; system?: string };
+export type ActorSessionSeed = { sourceSessionId: string; messageCount: number };
+export type AskStats = Record<string, unknown>;
+export type AskSpec = { typed: boolean; schema?: object };
+export type AskMessage = AskSpec & { instructions: string };
+export type Caps = { maxConcurrency: number };
+export type ImportedAskEntry = {
+  inputHash: string;
+  result: unknown;
+  messageBoundary: number;
+  stats?: AskStats;
+};
+export type ImportedActorCandidate = {
+  persona: PersonaSpec;
+  entries: ImportedAskEntry[];
+  transcriptSourceSessionId: string;
+  resolvedModel?: string;
+};
+export type ImportedWorldEntry = { kind: string; inputHash: string; result: unknown };
+export type ImportedRunCache = {
+  actors: Map<string, ImportedActorCandidate>;
+  world: Map<string, ImportedWorldEntry[]>;
+};
+export type ArtifactPublishRequest = {
+  op: string;
+  id: string;
+  version: number;
+  content?: string;
+  path?: string;
+};
+export type ArtifactVersionRecord = Record<string, unknown>;
+export type SubmitVerdict = { kind: "accept" } | { kind: "reject"; violations: string[] };
 export interface CellEndpoint {
-  /** 发一行给沙箱（不含换行）。 */
   send(line: string): void;
-  /** 收沙箱发来的行（不含换行）。 */
   onLine(handler: (line: string) => void): void;
-  /** 沙箱终结（正常退出或异常）。 */
   readonly done: Promise<void>;
-  /** 主动销毁沙箱。 */
   close(): void;
 }
-
-/** 上游 `DriverFactory`：先建 sink（引擎的向上回报面），交给工厂造 driver，再以该 driver 建引擎。 */
-export type DriverFactory = (sink: WorkflowReportSink) => WorkflowDriver;
-
-export interface StartRunOptions {
+export interface WorkflowDriver {
+  journal: Journal;
+  createActorSession(actor: ActorRef, persona: PersonaSpec, seed?: ActorSessionSeed): Promise<SessionRef>;
+  startAsk(session: SessionRef, instance: InstanceRef, message: AskMessage): void;
+  respondToSubmit(instance: InstanceRef, verdict: SubmitVerdict): void;
+  cancelAsk(instance: InstanceRef): void;
+  executeWorldRead(op: string, args: unknown[]): Promise<unknown>;
+  executeArtifactPublish?(request: ArtifactPublishRequest): Promise<ArtifactVersionRecord>;
+  emit(event: RunEvent): void;
+}
+type Settlement = {
+  status: "completed" | "errored" | "stopped";
+  artifact?: unknown;
+  reason?: string;
+  supersededBy?: string;
+  error?: { code: string; message: string };
+};
+type Actor = {
+  row: Row;
+  persona: PersonaSpec;
+  session?: SessionRef;
+  cache?: ImportedActorCandidate;
+  seq: number;
+  busy: boolean;
+};
+type Ticket = {
+  actor: Actor;
+  row: Row;
+  message: AskMessage;
+  retries: number;
+  resolve(v: unknown): void;
+  reject(e: unknown): void;
+};
+type Options = {
   runId: string;
-  endpoint: CellEndpoint;
-  makeDriver: DriverFactory;
-  caps: Caps;
-  askSpecs: ReadonlyMap<string, AskSpec>;
-  validate: ValidateFn;
-  sitePhases?: ReadonlyMap<string, string>;
-  scriptText?: string;
-  name?: string;
-  args?: Record<string, unknown>;
-  scriptHash?: string;
-  parentSessionId?: string;
-  resumedFrom?: string;
-  importedCache?: ImportedRunCache;
   cwd: string;
-  /**
-   * journal **不在这里**：它挂在 `driver.journal` 上（上游 `EngineConfig` 没有这个字段）。
-   * 所以「journal 落在哪一侧」这件事由 driver 的实现决定——设备侧就是桥到 Room 的那个
-   * `JournalStorePort`，node 侧就是 `InMemoryJournalStore`。
-   */
+  endpoint: CellEndpoint;
+  caps: Caps;
   timeoutMs?: number;
-  signal?: AbortSignal;
-  /** 活体控制面（改并发上界、补留白）。 */
-  bindControl?(engine: WorkflowEngine): void;
-}
-
-export interface RunHandle {
-  /** run 结算后兑现——与上游 `runWorkflowScript` 的返回值同一形状。 */
-  settled: Promise<RunSettlement>;
-  /** 活体引擎（控制面用）。引擎结算后调用是 no-op。 */
-  engine: WorkflowEngine;
-}
-
-/** 启动一次 run。同步建引擎（journal 行随之落库），返回句柄。 */
-export function startRun(options: StartRunOptions): RunHandle {
-  // 引擎与 driver 互为输入：driver 需要 sink，sink 需要引擎。用**每次 run 一个**的盒子打破
-  // 这个环——不是模块级单例，否则两个并发 run 会互相覆盖。
-  const box: { engine?: WorkflowEngine } = {};
-  const driver = options.makeDriver(makeSink((method, args) => {
-    const engine = box.engine;
-    if (engine === undefined) throw new Error(`sink.${method} arrived before the engine was built`);
-    return (engine as unknown as Record<string, (...inner: unknown[]) => unknown>)[method](...args);
-  }));
-
-  const engine = new WorkflowEngine({
-    askSpecs: options.askSpecs,
-    caps: options.caps,
-    cwd: options.cwd,
-    driver,
-    runId: options.runId,
-    validate: options.validate,
-    ...(options.args === undefined ? {} : { args: options.args }),
-    ...(options.name === undefined ? {} : { name: options.name }),
-    ...(options.parentSessionId === undefined ? {} : { parentSessionId: options.parentSessionId }),
-    ...(options.resumedFrom === undefined ? {} : { resumedFrom: options.resumedFrom }),
-    ...(options.importedCache === undefined ? {} : { importedCache: options.importedCache }),
-    ...(options.scriptHash === undefined ? {} : { scriptHash: options.scriptHash }),
-    ...(options.scriptText === undefined ? {} : { scriptText: options.scriptText }),
-    ...(options.sitePhases === undefined ? {} : { sitePhases: options.sitePhases }),
-  });
-  box.engine = engine;
-  options.bindControl?.(engine);
-
-  return { engine, settled: bridge(options, engine) };
-}
-
-/**
- * 造一个把调用转发到 `engine[method](...args)` 的 sink。
- *
- * 逐个方法转发而不是 `new Proxy`：sink 的成员是**枚举出来的契约**，漏一个就会在运行期变成
- * 「某个观察静默丢失」，而 Proxy 会让漏掉的成员看起来正常工作。
- */
-function makeSink(forward: (method: string, args: unknown[]) => unknown): WorkflowReportSink {
-  const methods = [
-    "askSubmitAttempted",
-    "askTurnEnded",
-    "askProgress",
-    "askStats",
-    "askFailed",
-    "stopRun",
-    "askWaiting",
-    "askExecuting",
-    "askMutating",
-    "concurrencyChanged",
-    "runStalled",
-  ] as const;
-  const sink: Record<string, (...args: unknown[]) => unknown> = {};
-  for (const method of methods) {
-    sink[method] = (...args: unknown[]) => forward(method, args);
+  makeDriver(sink: WorkflowReportSink): WorkflowDriver;
+  askSpecs: Map<string, AskSpec>;
+  sitePhases?: Map<string, string>;
+  importedCache?: ImportedRunCache;
+  scriptText?: string;
+  scriptHash?: string;
+  resumedFrom?: string;
+  args?: object;
+};
+type Hole = { siteId: string; name: string; prompt?: string; resolve(source: string): void };
+type Failure = { code: string; message: string };
+export class WorkflowError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+  ) {
+    super(message);
   }
-  return sink as unknown as WorkflowReportSink;
 }
-
-function bridge(options: StartRunOptions, engine: WorkflowEngine): Promise<RunSettlement> {
-  const { endpoint, runId, signal, timeoutMs } = options;
-
-  // local#N（沙箱内句柄）→ engine ActorId。FIFO + 同步 create-actor 处理保证任何引用某句柄的
-  // ask 到达前，这里已经有映射。
-  const actorMap = new Map<string, ActorId>();
-  let finalized = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let unbind: (() => void) | undefined;
-
-  return new Promise<RunSettlement>((resolve) => {
-    const finalize = (settlement: RunSettlement): void => {
-      if (finalized) return;
-      finalized = true;
-      if (timer !== undefined) clearTimeout(timer);
-      unbind?.();
-      endpoint.close();
-      resolve(settlement);
-    };
-
-    /** 脚本抛错 / 协议损坏：run 失败。裁决归引擎，journal 与调用方不分叉。 */
-    const failRun = (error: WorkflowError): void => {
-      if (finalized) return;
-      engine.fail(error);
-    };
-
-    /** 宿主侧故障（沙箱崩溃 / 超时 / 协议损坏）：stopped(interrupted)，可 resume。 */
-    const interruptRun = (message: string, cause?: unknown): void => {
-      if (finalized) return;
-      engine.stop(
-        "interrupted",
-        new WorkflowError("Interrupted", message, cause === undefined ? undefined : { cause }),
-      );
-    };
-
-    const onAbort = (): void => {
-      if (finalized) return;
-      const reason: unknown = signal?.reason;
-      const supersededBy = readSupersededBy(reason);
-      if (supersededBy !== undefined) {
-        engine.stop("superseded", undefined, supersededBy);
-        return;
-      }
-      if (reason === "interrupted") {
-        engine.stop(
-          "interrupted",
-          new WorkflowError(
-            "Interrupted",
-            `dynamic workflow run ${runId} was interrupted: the owning session closed before the run settled`,
-          ),
-        );
-        return;
-      }
-      engine.stop(reason === "model" ? "model" : "user");
-    };
-
-    // 一切结算（complete / fail / stop / 引擎内部 cap 失败）都经 engine.settled 冒到这里。
-    void engine.settled.then(finalize);
-
-    if (signal !== undefined) {
-      if (signal.aborted) {
-        onAbort();
-      } else {
-        signal.addEventListener("abort", onAbort, { once: true });
-        unbind = () => signal.removeEventListener("abort", onAbort);
-      }
-    }
-
-    if (timeoutMs !== undefined) {
-      timer = setTimeout(() => {
-        interruptRun(`The workflow sandbox exceeded its wall-clock timeout of ${timeoutMs}ms`);
-      }, timeoutMs);
-      // node 上别让这个 timer 拦住进程退出；设备侧没有 unref。
-      (timer as unknown as { unref?: () => void }).unref?.();
-    }
-
-    const respond = (message: Extract<ChildMessage, { kind: "request" }>, ok: boolean, value: unknown, error?: WorkflowError): void => {
-      const response: ResponseMessage = {
-        id: message.id,
-        kind: "response",
-        ok,
-        ...(ok ? { value } : { error: toWireError(error) }),
-      };
-      endpoint.send(JSON.stringify(response));
-    };
-
-    const handleRequest = (message: Extract<ChildMessage, { kind: "request" }>): void => {
-      let promise: Promise<unknown>;
-      if (message.type === "ask") {
-        const actorId = actorMap.get(message.actor ?? "");
-        if (actorId === undefined) {
-          // 映射缺失（FIFO 下理应不会发生）——归一成结构化拒绝，不静默。
-          respond(message, false, undefined,
-            new WorkflowError("UnknownActor", `Unknown subagent handle: ${message.actor}`));
-          return;
-        }
-        promise = engine.ask(message.siteId, actorId, message.instructions ?? "");
-      } else if (message.type === "publish-artifact") {
-        const op = message.artifactOp;
-        if (op === undefined) {
-          // 缺 op 是接线错误。**不编默认值**：被当成 file 处理的 markdown 发布，错误会出现在
-          // 离故障点很远的地方。
-          respond(message, false, undefined,
-            new WorkflowError("DriverError",
-              `publish-artifact request is missing artifactOp (site ${message.siteId})`));
-          return;
-        }
-        promise = engine.publishArtifact(message.siteId, op, message.args ?? []);
-      } else if (message.type === "hole") {
-        promise = engine.hole(message.siteId, message.name ?? "", message.prompt);
-      } else {
-        promise = engine.worldRead(message.siteId, message.op ?? "read", message.args ?? []);
-      }
-
-      promise.then(
-        (value) => respond(message, true, value),
-        (cause: unknown) => {
-          respond(message, false, undefined, cause instanceof WorkflowError
-            ? cause
-            : new WorkflowError("DriverError",
-              cause instanceof Error ? cause.message : String(cause), { cause }));
-        },
-      );
-    };
-
-    const handleChildMessage = (message: ChildMessage): void => {
-      switch (message.kind) {
-        case "create-actor": {
-          try {
-            const actorId = engine.createActor(
-              message.siteId,
-              message.name,
-              message.persona as string | undefined,
-            );
-            actorMap.set(message.localId, actorId);
-          } catch (cause) {
-            failRun(cause instanceof WorkflowError
-              ? cause
-              : new WorkflowError("DriverError",
-                `createActor failed at site ${message.siteId}`, { cause }));
-          }
-          return;
-        }
-        case "event":
-          // 同步分派：事件通道的 FIFO 顺序对 report 与 declare-artifact 都是承重的。
-          if (message.type === "report") {
-            engine.report(message.siteId, message.item, message.artifactId);
-          } else if (message.type === "declare-artifact") {
-            engine.declareArtifact(message.siteId, message.op, message.args);
-          } else if (message.type === "phase-entered") {
-            engine.enterPhase(message.name);
-          } else {
-            engine.log(message.message);
-          }
-          return;
-        case "complete":
-          if (message.ok) {
-            engine.complete(message.value);
-          } else {
-            const error = message.error;
-            failRun(new WorkflowError("DriverError",
-              error?.message ?? "The workflow script threw an error",
-              { cause: error?.stack ?? error?.name }));
-          }
-          return;
-        case "request":
-          handleRequest(message);
-          return;
-        default:
-          return;
-      }
-    };
-
-    endpoint.onLine((line) => {
-      if (finalized) return;
-      if (line.trim().length === 0) return;
-      let message: ChildMessage;
-      try {
-        message = JSON.parse(line) as ChildMessage;
-      } catch (cause) {
-        // 沙箱行 JSON 损坏：暴露而非吞掉。
-        interruptRun(
-          `The workflow sandbox emitted a line that is not valid NDJSON: ${line}`,
-          cause,
-        );
-        return;
-      }
-      handleChildMessage(message);
-    });
-
-    // 沙箱没了但引擎未结算 → 崩溃/被杀而无 complete。与上游 `child.on("close")` 同一分支，
-    // 只是要多等一个宏任务：`complete` 那一行可能还在异步通道里。
-    void endpoint.done.then(
-      () => {
-        setTimeout(() => {
-          interruptRun("The workflow sandbox closed before the run settled");
-        }, 0);
-      },
-      (error: unknown) => {
-        setTimeout(() => {
-          interruptRun(
-            `The workflow sandbox failed: ${error instanceof Error ? error.message : String(error)}`,
-            error,
-          );
-        }, 0);
-      },
-    );
-  });
-}
-
-/** WorkflowError → 线形态（保留 code/violations/finalText，供沙箱脚本 try/catch 结构化处理）。 */
-function toWireError(error: WorkflowError | undefined): ResponseMessage["error"] {
-  if (error === undefined) return { message: "unknown error", name: "Error" };
-  const wire: NonNullable<ResponseMessage["error"]> = {
-    code: error.code,
-    message: error.message,
-    name: error.name,
+function failure(error: unknown): Failure {
+  return {
+    code: error instanceof WorkflowError ? error.code : "DriverError",
+    message: error instanceof Error ? error.message : String(error),
   };
-  if (error.violations !== undefined) wire.violations = error.violations;
-  if (error.finalText !== undefined) wire.finalText = error.finalText;
-  return wire;
 }
 
-/** abort reason 是 `{ superseded: <runId> }` 时取出后继 id；其余形状返回 undefined。 */
-function readSupersededBy(reason: unknown): string | undefined {
-  if (typeof reason !== "object" || reason === null) return undefined;
-  const value = (reason as { superseded?: unknown }).superseded;
-  return typeof value === "string" && value.length > 0 ? value : undefined;
+class Run {
+  private actors = new Map<string, Actor>();
+  private queue: Ticket[] = [];
+  private active = new Map<string, Ticket>();
+  private counts = new Map<string, number>();
+  private versions = new Map<string, number>();
+  private holes = new Map<string, Hole[]>();
+  private fills = new Map<string, string>();
+  private stopped = false;
+  private driver: WorkflowDriver;
+  private timer?: ReturnType<typeof setTimeout>;
+  private finish!: (result: Settlement) => void;
+  readonly settled = new Promise<Settlement>((resolve) => {
+    this.finish = resolve;
+  });
+
+  constructor(private cfg: Options) {
+    this.driver = cfg.makeDriver(this);
+    const { runId, cwd, scriptText, scriptHash, resumedFrom, args, endpoint, timeoutMs, caps } = cfg;
+    this.driver.journal.update(runId, {
+      status: "running",
+      cwd,
+      scriptText,
+      scriptHash,
+      resumedFrom,
+      args,
+      caps,
+    });
+    this.emit("run-started");
+    endpoint.onLine((line) => {
+      if (this.stopped) return;
+      try {
+        this.handle(JSON.parse(line));
+      } catch (err) {
+        this.fail(err);
+      }
+    });
+    const interrupt = () => {
+      if (!this.stopped) this.stop("interrupted");
+    };
+    endpoint.done.then(interrupt, interrupt);
+    if (timeoutMs) this.timer = setTimeout(interrupt, timeoutMs);
+  }
+
+  private emit(type: string, extra: object = {}) {
+    const event = { type, runId: this.cfg.runId, at: Date.now(), ...extra };
+    this.driver.journal.record(this.cfg.runId, event);
+    this.driver.emit(event);
+  }
+
+  private settle(result: Settlement) {
+    if (this.stopped) return;
+    this.stopped = true;
+    clearTimeout(this.timer);
+    for (const ticket of this.active.values()) {
+      this.driver.cancelAsk(ticket.row);
+      this.record(ticket.row, "cancelled");
+    }
+    for (const ticket of this.queue) this.record(ticket.row, "cancelled");
+    this.queue = [];
+    this.active.clear();
+    this.holes.clear();
+    this.driver.journal.update(this.cfg.runId, { ...result, settlement: result });
+    this.emit("run-settled", result);
+    this.cfg.endpoint.close();
+    this.finish(result);
+  }
+
+  private fail(error: unknown) {
+    this.settle({ status: "errored", error: failure(error) });
+  }
+  stop(reason: string, error?: unknown, supersededBy?: string) {
+    this.settle({ status: "stopped", reason, supersededBy, error: error ? failure(error) : undefined });
+  }
+
+  private next(siteId: string, kind: string, fields: object = {}): Row {
+    const ordinal = this.counts.get(siteId) ?? 0;
+    this.counts.set(siteId, ordinal + 1);
+    return {
+      runId: this.cfg.runId,
+      siteId,
+      ordinal,
+      kind,
+      phase: this.cfg.sitePhases?.get(siteId),
+      ...fields,
+    };
+  }
+
+  private record(row: Row, status: string, result?: unknown, error?: Failure) {
+    Object.assign(row, { status, result, error });
+    this.driver.journal.putNode({ ...row });
+    const outcome = status === "completed" ? "ok" : status;
+    const final = ["completed", "cancelled", "failed"].includes(status);
+    this.emit(final ? "node-settled" : "node-" + status, {
+      instance: { siteId: row.siteId, ordinal: row.ordinal },
+      outcome,
+      error,
+    });
+  }
+
+  private prior(row: Row) {
+    const old = this.driver.journal.getNode(row.runId, row.siteId, row.ordinal);
+    return old?.status === "completed" && old.kind === row.kind && old.inputHash === row.inputHash
+      ? old
+      : undefined;
+  }
+
+  private actor(msg: any) {
+    if ([...this.actors.values()].some((a) => a.persona.name === msg.name))
+      throw new Error("Duplicate actor " + msg.name);
+    const persona = {
+      ...(typeof msg.persona === "string" ? { system: msg.persona } : msg.persona),
+      name: msg.name,
+    };
+    const row = this.next(msg.siteId, "actor", { name: msg.name, persona, resolvedModel: persona.model });
+    const imported = this.cfg.importedCache?.actors.get(msg.name);
+    const cache =
+      imported && JSON.stringify(imported.persona) === JSON.stringify(persona) ? imported : undefined;
+    this.actors.set(msg.localId, { row, persona, cache, seq: 0, busy: false });
+    this.driver.journal.putActor(row);
+    this.emit("actor-created", { actor: row });
+  }
+
+  private ask(msg: any) {
+    const actor = this.actors.get(msg.actor);
+    if (!actor) throw new WorkflowError("UnknownActor", "No actor registered for this request");
+    const spec = this.cfg.askSpecs.get(msg.siteId) ?? { typed: false };
+    const message = { ...spec, instructions: msg.instructions };
+    const inputHash = JSON.stringify([actor.persona, message]);
+    const row = this.next(msg.siteId, "ask", {
+      actorSiteId: actor.row.siteId,
+      actorOrdinal: actor.row.ordinal,
+      actorSeq: actor.seq++,
+      inputHash,
+    });
+    const cached = this.prior(row) ?? actor.cache?.entries[row.actorSeq];
+    if (cached && cached.inputHash === inputHash) {
+      row.messageBoundary = cached.messageBoundary;
+      row.stats = cached.stats;
+      this.record(row, "completed", cached.result);
+      return Promise.resolve(cached.result);
+    }
+    if (actor.cache) actor.cache.entries.length = Math.min(actor.cache.entries.length, row.actorSeq);
+    this.record(row, "queued");
+    return new Promise((resolve, reject) => {
+      this.queue.push({ actor, row, message, resolve, reject, retries: 0 });
+      this.schedule();
+    });
+  }
+
+  private schedule() {
+    const limit = Math.max(1, this.cfg.caps.maxConcurrency || 1);
+    while (!this.stopped && this.active.size < limit) {
+      const index = this.queue.findIndex((ticket) => !ticket.actor.busy);
+      if (index < 0) break;
+      const [ticket] = this.queue.splice(index, 1);
+      const { actor, row } = ticket;
+      actor.busy = true;
+      this.active.set(keyOf(row), ticket);
+      this.record(row, "dispatched");
+      this.dispatch(ticket).catch((e) => this.askFailed(row, e));
+    }
+  }
+
+  private async dispatch({ actor, row, message }: Ticket) {
+    if (!actor.session) {
+      const prev = actor.cache?.entries[row.actorSeq - 1];
+      const source = actor.cache?.transcriptSourceSessionId;
+      const seed =
+        prev && source ? { sourceSessionId: source, messageCount: prev.messageBoundary } : undefined;
+      actor.session = await this.driver.createActorSession(actor.row, actor.persona, seed);
+      if (this.stopped) return;
+      this.driver.journal.putActor({ ...actor.row, sessionId: actor.session.id });
+    }
+    this.driver.startAsk(actor.session, row, message);
+  }
+
+  private end(ticket: Ticket, value: unknown, error?: Failure) {
+    const { row, actor } = ticket;
+    this.active.delete(keyOf(row));
+    actor.busy = false;
+    this.record(row, error ? "failed" : "completed", value, error);
+    if (error) ticket.reject(new WorkflowError(error.code, error.message));
+    else ticket.resolve(value);
+    this.schedule();
+  }
+
+  private reply(ref: InstanceRef, value: unknown, submitted: boolean) {
+    const t = this.active.get(keyOf(ref));
+    if (!t) return;
+    const violations =
+      t.message.typed && !submitted
+        ? ["Use submit_result for a structured result"]
+        : validate(t.message.schema, value);
+    if (!violations.length) {
+      this.driver.respondToSubmit(ref, { kind: "accept" });
+      this.end(t, value);
+    } else if (++t.retries <= 3) this.driver.respondToSubmit(ref, { kind: "reject", violations });
+    else {
+      this.driver.cancelAsk(ref);
+      this.end(t, undefined, { code: "InvalidResult", message: violations.join(", ") });
+    }
+  }
+
+  askSubmitAttempted(ref: InstanceRef, v: unknown) {
+    this.reply(ref, v, true);
+  }
+  askTurnEnded(ref: InstanceRef, v: string) {
+    this.reply(ref, v, false);
+  }
+  askFailed(ref: InstanceRef, error: unknown) {
+    const t = this.active.get(keyOf(ref));
+    if (t) this.end(t, undefined, failure(error));
+  }
+  askStats(ref: InstanceRef, stats: AskStats) {
+    const t = this.active.get(keyOf(ref));
+    if (t) t.row.stats = stats;
+  }
+  askMutating(ref: InstanceRef) {
+    const t = this.active.get(keyOf(ref));
+    if (t) {
+      t.row.mutating = true;
+      this.record(t.row, "executing");
+    }
+  }
+
+  private async world(msg: any) {
+    const { op, args, siteId } = msg;
+    const publish = msg.type === "publish-artifact";
+    const kind = publish ? "publish-artifact" : op === "run" ? "world-run" : "world-read";
+    const inputHash = JSON.stringify([op, args]);
+    const row = this.next(siteId, kind, { inputHash });
+    const cached = this.prior(row) ?? (!publish && this.cfg.importedCache?.world.get(inputHash)?.shift());
+    const version = publish ? (this.versions.get(args[0]) ?? 0) + 1 : 0;
+    if (publish) this.versions.set(args[0], version);
+    if (cached) {
+      this.record(row, "completed", cached.result);
+      return cached.result;
+    }
+    this.record(row, "dispatched");
+    try {
+      let result;
+      if (publish) {
+        if (!this.driver.executeArtifactPublish) throw new Error("Artifacts unavailable");
+        const [id, body] = args;
+        result = await this.driver.executeArtifactPublish({
+          id,
+          version,
+          op,
+          ...(op === "file" ? { path: body } : { content: body }),
+        });
+        if (!this.stopped) this.emit("artifact-published", { artifact: result });
+      } else result = await this.driver.executeWorldRead(op, args);
+      if (!this.stopped) this.record(row, "completed", result);
+      return result;
+    } catch (e) {
+      if (!this.stopped) this.record(row, "failed", undefined, failure(e));
+      throw e;
+    }
+  }
+
+  private hole({ siteId, name, prompt }: Hole) {
+    const code = this.fills.get(siteId);
+    if (code) return Promise.resolve(code);
+    return new Promise<string>((resolve) => {
+      if (!this.holes.has(siteId)) this.holes.set(siteId, []);
+      this.holes.get(siteId)!.push({ siteId, name, prompt, resolve });
+      this.emit("hole-opened", { siteId, name, prompt });
+    });
+  }
+  openHoles() {
+    return [...this.holes.values()].map(([{ siteId, name, prompt }]) => ({ siteId, name, prompt }));
+  }
+  fillHole(fill: {
+    siteId: string;
+    code: string;
+    script: { text: string; hash: string };
+    askSpecs: Map<string, AskSpec>;
+    sitePhases: Map<string, string>;
+  }) {
+    const waiting = this.holes.get(fill.siteId);
+    if (!waiting || !fill.code) return { ok: false, reason: "hole_not_open" };
+    this.cfg.askSpecs = fill.askSpecs;
+    this.cfg.sitePhases = fill.sitePhases;
+    this.driver.journal.update(this.cfg.runId, {
+      scriptText: fill.script.text,
+      scriptHash: fill.script.hash,
+    });
+    const source = "(" + fill.code + ")()";
+    this.fills.set(fill.siteId, source);
+    this.holes.delete(fill.siteId);
+    for (const h of waiting) h.resolve(source);
+    this.emit("hole-filled", { siteId: fill.siteId });
+    return { ok: true };
+  }
+  private handle(msg: any) {
+    if (msg.kind === "create-actor") return this.actor(msg);
+    if (msg.kind === "complete") {
+      if (msg.ok) this.settle({ status: "completed", artifact: msg.value });
+      else this.fail(new Error(msg.error?.message ?? "Workflow failed"));
+      return;
+    }
+    if (msg.kind === "event") {
+      if (msg.type === "report") {
+        const row = this.next(msg.siteId, "report", { artifactId: msg.artifactId });
+        this.driver.journal.putNode({ ...row, status: "completed", result: msg.item });
+        this.emit("report", { instance: row, artifactId: msg.artifactId, item: msg.item });
+      } else if (msg.type === "declare-artifact") {
+        const [id, spec] = msg.args;
+        this.emit("artifact-published", {
+          artifact: {
+            id,
+            kind: msg.op,
+            spec,
+            title: spec?.title,
+            description: spec?.description,
+            siteId: msg.siteId,
+          },
+        });
+      } else this.emit(msg.type, { message: msg.message, name: msg.name });
+      return;
+    }
+    if (msg.kind !== "request") throw new Error("Unknown workflow message");
+    const result =
+      msg.type === "ask" ? this.ask(msg) : msg.type === "hole" ? this.hole(msg) : this.world(msg);
+    const send = (fields: object) => {
+      if (!this.stopped) this.cfg.endpoint.send(JSON.stringify({ id: msg.id, kind: "response", ...fields }));
+    };
+    result.then(
+      (value) => send({ ok: true, value }),
+      (error) => send({ ok: false, error: failure(error) }),
+    );
+  }
+}
+export type WorkflowReportSink = Pick<Run, "askStats" | "askFailed" | "askTurnEnded" | "askSubmitAttempted">;
+export function startRun(options: Options) {
+  const engine = new Run(options);
+  return { engine, settled: engine.settled };
 }

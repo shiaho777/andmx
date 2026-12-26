@@ -10,7 +10,7 @@ import com.andmx.agent.workflow.workflowJson
 import com.andmx.exec.files.GuestFs
 import kotlinx.serialization.json.JsonObject
 
-/** ZCode WorkflowStorePort/DefinitionStorePort 对齐：Room 快照 + GuestFs artifact。 */
+/** Room 快照 + GuestFs artifact。 */
 class WorkflowStore(
     context: android.content.Context,
     private val guestFs: GuestFs,

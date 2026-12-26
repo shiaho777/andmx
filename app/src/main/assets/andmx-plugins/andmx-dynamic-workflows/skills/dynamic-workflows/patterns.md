@@ -1,5 +1,5 @@
-# Not a phase-pipeline guide
+# Workflow patterns
 
-Phase behaviors, seeded graphs, and strategy limits are not a contract this session can run. There is no embedded dynamic-workflow runner.
+Use a single actor for follow-up questions that share context. Use distinct actors for independent work. Set `max_concurrency` to bound parallel requests.
 
-Read `SKILL.md` in this directory for the arguments the handlers accept. A call does not typecheck a script and does not start a run. If a tool name is not in the tool list, do not call it.
+If a run is interrupted, inspect its status and use ResumeWorkflowRun when available. Starting a fresh run may repeat work. A compile error requires correcting the script before retrying.

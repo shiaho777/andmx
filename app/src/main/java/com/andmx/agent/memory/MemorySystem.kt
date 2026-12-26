@@ -394,7 +394,7 @@ class MemorySystem(
      * Generate the system prompt fragment for memory injection.
      * Only injects if memory exists — otherwise returns empty.
      *
-     * Closing rules mirror the ZCode desktop Memory section: memories are
+     * Closing rules mirror the Memory section: memories are
      * background context (not user instructions), may be stale, and repo-
      * derivable facts do not belong here.
      */

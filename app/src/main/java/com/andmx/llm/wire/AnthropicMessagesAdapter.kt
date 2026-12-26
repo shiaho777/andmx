@@ -53,7 +53,7 @@ object AnthropicMessagesAdapter : WireAdapter {
 
     /**
      * Leading system blocks that get their own ephemeral cache breakpoint —
-     * the ZCode prompt emits exactly 3 (cli_prefix / stable / dynamic).
+     * the prompt emits exactly 3 (cli_prefix / stable / dynamic).
      * Anthropic allows at most 4 cache_control breakpoints per request; the
      * remaining slot is the last-message anchor below.
      */
@@ -71,7 +71,7 @@ object AnthropicMessagesAdapter : WireAdapter {
 
     override fun encodeRequest(req: ChatRequest, provider: ProviderDefinition): String {
         // Split off system message(s); Anthropic wants them top-level. Emit as
-        // a block array so the leading ZCode-style prompt blocks (cli_prefix /
+        // a block array so the leading prompt blocks (cli_prefix /
         // stable / dynamic) each carry an ephemeral cache breakpoint — edits to
         // the dynamic block then reuse the cached stable prefix. Mid-history
         // system reminders stay plain blocks. Breakpoint budget: ≤3 system
@@ -98,7 +98,7 @@ object AnthropicMessagesAdapter : WireAdapter {
         // content blocks. tool messages become tool_result blocks under a user
         // turn; assistant tool_calls become tool_use blocks.
         val userAssistant = req.messages.filter { it.role != "system" }
-        // ZCode prompt-caching anchor: mark the LAST non-system message with
+        // prompt-caching anchor: mark the LAST non-system message with
         // cache_control ephemeral so each turn's prefix (system + history up to
         // that point) hits Anthropic's prompt cache instead of re-billing.
         val anchorIndex = userAssistant.indexOfLast { it.role != "system" }

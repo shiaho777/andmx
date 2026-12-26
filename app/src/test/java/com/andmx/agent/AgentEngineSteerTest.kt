@@ -18,7 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * turnSteer（ZCode 对齐）：运行中的 turn 在下一次模型请求前能看到
+ * turnSteer：运行中的 turn 在下一次模型请求前能看到
  * [AgentEngine.injectUserMessage] 注入的引导消息；空白注入被忽略。
  */
 class AgentEngineSteerTest {

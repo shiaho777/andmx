@@ -16,7 +16,7 @@ sealed class MdBlock {
     data class List(val ordered: Boolean, val items: kotlin.collections.List<String>) : MdBlock()
     data class Quote(val text: String) : MdBlock()
 
-    /** GFM 管道表格（ZCode markdownTable 对齐）。 */
+    /** GFM 管道表格。 */
     data class Table(val header: kotlin.collections.List<String>, val rows: kotlin.collections.List<kotlin.collections.List<String>>) : MdBlock()
 
     data class Math(val tex: String, val display: Boolean) : MdBlock()

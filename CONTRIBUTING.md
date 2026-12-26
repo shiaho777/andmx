@@ -41,6 +41,20 @@ Issue → PR (base=main, Fixes #N) → CI green → merge → Issue closes
 ./gradlew :app:compileDebugKotlin --no-daemon
 ```
 
+### 更新设备端工作流
+
+Android 构建直接使用 `app/src/main/assets/dwf/` 中的脚本。修改工作流分析器或执行器时，在仓库根目录用 Node.js 22 和 npm 重新生成并校验它们。
+
+```bash
+npm ci --prefix tools/dwf-analyzer
+npm ci --prefix tools/dwf-runner
+npm test --prefix tools/dwf-analyzer
+npm test --prefix tools/dwf-runner
+node tools/dwf-analyzer/emit-fixtures.mjs
+```
+
+`tools/dwf-analyzer` 使用 TypeScript 检查脚本并生成执行代码。`tools/dwf-runner` 负责调度、结果校验和中断恢复。两个目录各自锁定依赖，构建时无需检出其他仓库。提交前检查生成脚本和 `app/src/test/resources/dwf/` 中的样本是否与源码一致。
+
 ## PR 检查清单
 
 - [ ] 关联 Issue：`Fixes #N` / `Closes #N`

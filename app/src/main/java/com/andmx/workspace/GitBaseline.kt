@@ -616,7 +616,7 @@ class GitBaseline(
     }
 
     /**
-     * ZCode-aligned branch switch: attempts checkout/create; on overwrite risk
+     * branch switch: attempts checkout/create; on overwrite risk
      * returns TRACKED_OVERWRITE / UNTRACKED_OVERWRITE with affected paths so UI
      * can offer commit-and-switch.
      */
@@ -707,7 +707,6 @@ class GitBaseline(
 
     /**
      * Stage all workspace changes and commit, then switch/create branch.
-     * Mirrors ZCode commit-and-switch.
      */
     suspend fun commitAndSwitch(
         workspacePath: String,

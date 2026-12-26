@@ -23,7 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ZCode ToolSearch/DeferredToolCall（local 模式）在引擎里的接线：
+ * ToolSearch/DeferredToolCall（local 模式）在引擎里的接线：
  * deferred 工具不随请求发送，加载后仍只能经 DeferredToolCall 调用。
  */
 class AgentEngineToolSearchTest {

@@ -50,13 +50,8 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.ListAlt
-import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.DropdownMenu
@@ -101,8 +96,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -131,11 +124,10 @@ import com.andmx.ui2.chat.voice.appendVoiceText
 import kotlinx.coroutines.delay
 
 /**
- * ZCode 对齐的对话输入区。
+ * 对话输入区。
  *
- * 底栏：`+` | 执行模式 | spacer | 模型 | 思考级别 | 发送/停止
  *
- * `+` 菜单（对标 ZCode Adding Context）：
+ * `+` 菜单：
  * 添加附件 / 插入 @ / 插入 # / 插入 /
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -156,8 +148,6 @@ fun Composer(
     reasoningEffort: String,
     reasoning: ReasoningConfig?,
     onReasoningSelected: (String) -> Unit,
-    execMode: ExecMode,
-    onExecModeSelected: (ExecMode) -> Unit,
     planOverlayActive: Boolean = false,
     onExitPlanMode: () -> Unit = {},
     contextChips: List<ContextChip> = emptyList(),
@@ -190,7 +180,6 @@ fun Composer(
     modelMenuToken: Int = 0,
     voiceTranscribe: (suspend (ByteArray) -> String?)? = null,
     modifier: Modifier = Modifier,
-    inputModifier: Modifier = Modifier,
     contextHeader: (@Composable () -> Unit)? = null,
     onManageModels: (() -> Unit)? = null,
     draftId: Long = 0L,
@@ -331,10 +320,6 @@ fun Composer(
                         suggestionsEmpty = !suggestionsOpen,
                     )
                 ) {
-                    SessionShortcuts.CYCLE_MODE -> {
-                        onExecModeSelected(execMode.nextPermission())
-                        true
-                    }
                     SessionShortcuts.STOP -> {
                         onStop()
                         true
@@ -416,7 +401,7 @@ fun Composer(
         Box(
             Modifier
                 .fillMaxWidth()
-                .blockSurface(outline = borderColor, shape = RoundedCornerShape(20.dp))
+                .blockSurface(outline = borderColor, shape = RoundedCornerShape(24.dp))
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
             Column {
@@ -485,7 +470,7 @@ fun Composer(
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             maxLines = 8,
                             decorationBox = { inner ->
-                                Box(Modifier.fillMaxWidth().padding(start = 4.dp, top = 9.dp, bottom = 8.dp)) {
+                                Box(Modifier.fillMaxWidth().padding(start = 4.dp, top = 11.dp, bottom = 10.dp)) {
                                     if (value.isEmpty() && contextChips.isEmpty() && attachments.isEmpty()) {
                                         val hint = if (!inputFocused && !isLoading && inputHistory.isNotEmpty()) {
                                             tr("继续这个任务…")
@@ -499,7 +484,7 @@ fun Composer(
                                     inner()
                                 }
                             },
-                            modifier = inputModifier
+                            modifier = Modifier
                                 .focusRequester(returnFocus)
                                 .weight(1f)
                                 .onFocusChanged { inputFocused = it.isFocused }
@@ -539,12 +524,6 @@ fun Composer(
                     )
                 }
                 val modelActions: @Composable RowScope.() -> Unit = {
-                    ExecModePill(
-                        mode = execMode,
-                        planEnabled = planOverlayActive,
-                        onSelect = onExecModeSelected,
-                        onExitPlan = onExitPlanMode,
-                    )
                     if (planOverlayActive) {
                         PlanOverlayChip(onExit = onExitPlanMode)
                     }
@@ -575,7 +554,7 @@ fun Composer(
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    val minToolbarWidth = 180.dp + 126.dp * scale +
+                    val minToolbarWidth = 136.dp + 86.dp * scale +
                         (if (isLoading && canSend) 44.dp else 0.dp)
                     if (maxWidth >= minToolbarWidth && !planOverlayActive) {
                         Row(
@@ -610,7 +589,7 @@ fun Composer(
     }
 }
 
-// ── turnSteer 引导条（ZCode 对齐：运行中把草稿注入当前轮）────────────────
+// ── turnSteer 引导条（运行中把草稿注入当前轮）────────────────
 @Composable
 private fun SteerBar(
     pending: Boolean,
@@ -799,94 +778,6 @@ private fun PlusMenuItem(
         },
         onClick = onClick,
     )
-}
-
-// ── 执行模式 ──────────────────────────────────────────────────────────────
-
-@Composable
-private fun ExecModePill(
-    mode: ExecMode,
-    planEnabled: Boolean,
-    onSelect: (ExecMode) -> Unit,
-    onExitPlan: () -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val modeColor = if (mode == ExecMode.YOLO) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Box {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .padding(vertical = 4.dp)
-                .clip(Chrome.inset)
-                .background(if (mode == ExecMode.YOLO) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer)
-                .pressAction { expanded = true }
-                .heightIn(min = 36.dp)
-                .padding(horizontal = 8.dp),
-        ) {
-            // pill 图标跟随当前模式（ZCode：每档不同图标）
-            Icon(
-                mode.icon(),
-                contentDescription = null,
-                tint = modeColor,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                mode.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = modeColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 72.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.55f)),
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            (listOf(ExecMode.PLAN) + ExecMode.permissionOptions).forEach { option ->
-                if (option == ExecMode.BUILD) HorizontalDivider()
-                val selected = if (option == ExecMode.PLAN) planEnabled else option == mode
-                DropdownMenuItem(
-                    modifier = Modifier.semantics {
-                        if (option == ExecMode.PLAN) toggleableState = ToggleableState(selected)
-                        else this.selected = selected
-                    },
-                    text = {
-                        Column {
-                            Text(option.label, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                option.description,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    // 每档显示各自图标；选中时用 primary 高亮
-                    leadingIcon = {
-                        Icon(
-                            option.icon(),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    trailingIcon = {
-                        if (selected) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        if (option == ExecMode.PLAN && planEnabled) onExitPlan() else onSelect(option)
-                    },
-                )
-            }
-        }
-    }
 }
 
 // ── 计划模式 overlay 退出入口 ──────────────────────────────────────────────
@@ -1421,22 +1312,6 @@ private fun ContextChipKind.icon(): ImageVector = when (this) {
     ContextChipKind.AGENT -> Icons.Outlined.Psychology
 }
 
-/**
- * 执行模式图标（逆向自 ZCode 执行模式菜单截图：每档不同图标）。
- * - 改前确认：手掌「停/等」
- * - 自动编辑：盾牌（文件改动自动放行）
- * - 计划模式：清单文档
- * - 完全访问：火箭（全速放行）
- */
-private fun ExecMode.icon(): ImageVector = when (this) {
-    ExecMode.BUILD -> Icons.Outlined.PanTool
-    ExecMode.EDIT -> Icons.Outlined.Security
-    ExecMode.AUTO -> Icons.Outlined.AutoAwesome
-    ExecMode.PLAN -> Icons.Outlined.ListAlt
-    ExecMode.YOLO -> Icons.Outlined.RocketLaunch
-    ExecMode.GUARDED -> Icons.Outlined.Shield
-}
-
 /** 斜杠命令参数联想项（上游 mode/model/effort suggestion panel 对齐）。 */
 data class ArgSuggestion(
     val value: String,
@@ -1462,7 +1337,7 @@ data class SkillSuggestion(
     val path: String,
 )
 
-/** @ 提及联想项（ZCode @ 面板对齐：子代理 / 会话 / 插件命令 / 文件浏览入口）。 */
+/** @ 提及联想项（子代理 / 会话 / 插件命令 / 文件浏览入口）。 */
 enum class MentionKind { AGENT, SESSION, PLUGIN, FILE, FILE_BROWSER }
 
 data class MentionSuggestion(
@@ -1473,7 +1348,6 @@ data class MentionSuggestion(
     val conversationId: Long = 0L,
 )
 
-/** ZCode 对齐占位符。 */
 internal const val DEFAULT_PLACEHOLDER =
     "向 AndMX 提问，@ 提及文件，/ 使用命令或子智能体，\$ 使用技能，# 关联对话"
 

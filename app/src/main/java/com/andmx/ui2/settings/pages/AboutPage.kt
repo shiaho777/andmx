@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,7 +69,7 @@ fun AboutPage(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        tr("Android 原生的 AI 编程 Agent"),
+                        tr("面向 Android 的独立 Agent 项目"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
@@ -78,6 +79,7 @@ fun AboutPage(onBack: () -> Unit) {
 
             InfoRow(tr("版本"), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             InfoRow(tr("渠道"), productBuildChannelLabel)
+            InfoRow(tr("内置字体"), "MiSans · Xiaomi")
             InfoRow(tr("构建类型"), BuildConfig.BUILD_TYPE)
             InfoRow(tr("包名"), BuildConfig.APPLICATION_ID)
             InfoRow(tr("系统版本"), "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
@@ -90,7 +92,7 @@ fun AboutPage(onBack: () -> Unit) {
                 modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
             )
             Text(
-                tr("AndMX 在 Android 上连接你选用的模型，在项目中查看文件、审阅改动和运行已授权的操作。可先体验离线样例，再从一个文本文件开始。"),
+                tr("我们的目标是在 Android 本地打造最强大的编程 Agent。接入你选择的模型，Agent 就能在设备上读写项目文件、运行命令、构建应用并执行测试。你可以在同一任务中查看改动和验证结果。"),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
@@ -168,7 +170,7 @@ private fun InfoRow(label: String, value: String) {
             tr(label),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(end = 16.dp),
+            modifier = Modifier.widthIn(min = 84.dp).padding(end = 12.dp),
         )
         Text(
             value,

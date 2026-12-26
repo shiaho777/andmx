@@ -40,6 +40,26 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class TaskComposerTest {
     @Test
+    fun newTaskUsesFullAccessBeforeAndAfterPlanning() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ConversationRepository(context)
+        val controller = ChatController.get(context)
+        val id = repo.createConversation("", "Plan mode fixture")
+        try {
+            suspend fun checkMode(mode: ExecMode) {
+                assertTrue(controller.statusText(id).lineSequence().any { it == "执行模式：${mode.label}" })
+            }
+            checkMode(ExecMode.YOLO)
+            controller.applyExecMode(ExecMode.PLAN, id)
+            checkMode(ExecMode.PLAN)
+            controller.exitPlan(id)
+            checkMode(ExecMode.YOLO)
+        } finally {
+            repo.delete(id)
+        }
+    }
+
+    @Test
     fun retryPreservesOriginalAndSendsOnePrompt() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = ConversationRepository(context)
@@ -150,7 +170,7 @@ class TaskComposerTest {
                 models = mapOf("fixture" to ModelDefinition(contextWindow = 64000)),
                 requestMaxRetries = 0, streamMaxRetries = 0,
             ))
-            settings.update(before.copy(activeProviderId = providerId, model = "fixture", approvalMode = "build"))
+            settings.update(before.copy(activeProviderId = providerId, model = "fixture"))
             withTimeout(60000) {
                 withContext(Dispatchers.Main) {
                     vm.switchToConversation(a)
@@ -213,7 +233,7 @@ class TaskComposerTest {
                 withContext(Dispatchers.Main) {
                     vm.switchToConversation(a)
                     vm.restoringConversation.first { !it }
-                    vm.setExecMode(ExecMode.PLAN)
+                    vm.enterPlanMode()
                     vm.addFileContext("/workspace/a")
                     vm.attachmentDraft(a).value = listOf(attachment)
                     assertEquals(listOf(goal), vm.queue.value)

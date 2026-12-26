@@ -6,7 +6,7 @@ if command -v python3 >/dev/null 2>&1; then
 elif command -v python >/dev/null 2>&1; then
   PY=python
 else
-  echo "AndMX design tokens: brand #0D0D0D; chatBody 15/22sp; cardTitle 13/18sp; gutter 16dp; panel radius 16dp; sheet radius 20dp; shadow 1/6/8dp; motion 120/160/200/320ms."
+  echo "AndMX design tokens: brand #30312E; chatBody 15/23sp; cardTitle 13/18sp; gutter 16dp; panel radius 20dp; sheet radius 26dp; shadow 1/6/8dp; motion 120/160/200/320ms."
   echo "设计规则: 字号/间距/颜色/圆角/时长一律取 token；间距用 4dp 网格；主操作使用中性色，链接使用蓝色；产出后用 design_lint 检查。"
   exit 0
 fi

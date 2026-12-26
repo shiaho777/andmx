@@ -3,7 +3,7 @@ package com.andmx.data
 import com.andmx.agent.CronSchedule
 import java.util.UUID
 
-/** ZCode automation port 对齐：cron 定时任务的持久化与调度推进。 */
+/** cron 定时任务的持久化与调度推进。 */
 class CronStore(context: android.content.Context) {
     private val dao = AndmxDatabase.get(context).dao()
 
@@ -54,7 +54,7 @@ class CronStore(context: android.content.Context) {
         prompt: String,
         model: String,
         runAtMs: Long,
-        kind: String = com.andmx.agent.zcode.OffPeakSchedule.KIND,
+        kind: String = com.andmx.agent.runtime.OffPeakSchedule.KIND,
     ): CronAutomationEntity {
         val entity = CronAutomationEntity(
             id = "auto_${UUID.randomUUID().toString().take(12)}",

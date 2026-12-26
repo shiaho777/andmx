@@ -146,7 +146,7 @@ class ChatControllerLogicTest {
         val payload = ChatControllerLogic.formatSkillPayload(
             "s",
             "/skills/s/SKILL.md",
-            "see \${ZCODE_SKILL_DIR}/" + "x".repeat(200_000),
+            "see \${ANDMX_SKILL_DIR}/" + "x".repeat(200_000),
         )
         assertTrue(payload.contains("see /skills/s/"))
         assertTrue(payload.contains("[Skill content truncated]"))

@@ -25,7 +25,6 @@ import java.util.UUID
  * - Natural integration point for execpolicy (intercept before sending)
  *
  * Limitations:
- * - Interactive commands (vi, top) won't work — use TerminalSession for those
  * - Output is captured as raw bytes (ANSI codes included)
  */
 class PersistentShell(

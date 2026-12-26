@@ -7,9 +7,9 @@ import com.andmx.agent.permission.CollaborationMode
 import com.andmx.agent.permission.PermissionContext
 import com.andmx.agent.permission.PermissionService
 import com.andmx.agent.permission.PermissionToolCapability
-import com.andmx.agent.zcode.PlanModeState
-import com.andmx.agent.zcode.TodoState
-import com.andmx.agent.zcode.buildZCodeToolSurface
+import com.andmx.agent.runtime.PlanModeState
+import com.andmx.agent.runtime.TodoState
+import com.andmx.agent.runtime.buildRuntimeTools
 import com.andmx.exec.policy.NetworkPolicy
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 class WebSearchToolTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun surface(legacy: Boolean = true): List<Tool> = buildZCodeToolSurface(
+    private fun surface(legacy: Boolean = true): List<Tool> = buildRuntimeTools(
         context = context,
         networkPolicy = NetworkPolicy(),
         planTool = UpdatePlanTool(),

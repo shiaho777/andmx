@@ -1,6 +1,6 @@
 ---
 name: andmx-android-dev
-description: Build, run, inspect, and lightly automate Android apps with AndMX Android Dev tools (ZCode android-emulator compatible surface).
+description: Build, run, inspect, and lightly automate Android apps with AndMX Android Dev tools.
 ---
 
 # AndMX Android Dev
@@ -9,7 +9,7 @@ Use this skill when the user wants you to create, modify, build, run, debug, scr
 
 ## Tool Names
 
-Native AndMX tools (same names as ZCode android-emulator MCP tools):
+Native AndMX tools:
 
 - `android_preflight`
 - `android_discover_project`
@@ -68,7 +68,7 @@ Native AndMX tools (same names as ZCode android-emulator MCP tools):
 
 ## Extension Point
 
-Backend uses Android SDK tools, ADB/UI Automator, and Gradle — same public surface as ZCode's android-emulator plugin, branded for AndMX.
+AndMX uses Android SDK tools, ADB, UI Automator, and Gradle to run these operations.
 
 ## Runtime Requirements
 

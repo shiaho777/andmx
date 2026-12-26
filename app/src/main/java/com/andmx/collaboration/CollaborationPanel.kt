@@ -265,7 +265,7 @@ private fun TargetPicker(
             ensureActive()
             info = features
             status = listOf(if (features.files) "文件可读" else "不可读", if (features.writable) "可写" else "只读",
-                if (features.git) "Git" else "无 Git HEAD", if (features.terminal) "tmux" else "普通终端",
+                if (features.git) "Git" else "无 Git HEAD",
                 if (features.available.isEmpty()) "未找到 ACP" else "ACP 可用").joinToString(" · ")
         } catch (e: Exception) {
             ensureActive()

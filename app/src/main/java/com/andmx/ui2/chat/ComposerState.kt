@@ -9,52 +9,42 @@ enum class ExecMode(
     val id: String,
     val collaboration: com.andmx.agent.permission.CollaborationMode,
     private val labelText: String,
-    private val descriptionText: String,
 ) {
     BUILD(
         id = "build",
         collaboration = com.andmx.agent.permission.CollaborationMode.BUILD,
-        labelText = "变更前确认",
-        descriptionText = "改文件或执行命令前先确认",
+        labelText = "请求批准",
     ),
     EDIT(
         id = "edit",
         collaboration = com.andmx.agent.permission.CollaborationMode.EDIT,
         labelText = "编辑",
-        descriptionText = "工作区文件编辑直接应用，其它副作用仍要确认",
     ),
     PLAN(
         id = "plan",
         collaboration = com.andmx.agent.permission.CollaborationMode.PLAN,
         labelText = "计划模式",
-        descriptionText = "先制定计划，确认后开始编辑",
     ),
     YOLO(
         id = "yolo",
         collaboration = com.andmx.agent.permission.CollaborationMode.YOLO,
-        labelText = "完全访问",
-        descriptionText = "减少操作确认次数",
+        labelText = "完全访问权限",
     ),
     GUARDED(
         id = "guarded",
         collaboration = com.andmx.agent.permission.CollaborationMode.GUARDED,
-        labelText = "自主模式",
-        descriptionText = "遇到有风险的操作时询问",
+        labelText = "帮我批准",
     ),
     AUTO(
         id = "auto",
         collaboration = com.andmx.agent.permission.CollaborationMode.AUTO,
         labelText = "自动",
-        descriptionText = "低/中风险直接执行，高风险与破坏性操作仍要确认",
     );
 
     val label: String get() = tr(labelText)
-    val description: String get() = tr(descriptionText)
-
-    fun nextPermission(): ExecMode = permissionOptions[(permissionOptions.indexOf(this) + 1) % permissionOptions.size]
 
     companion object {
-        val permissionOptions = listOf(BUILD, GUARDED, YOLO)
+        val DEFAULT = YOLO
 
         fun from(stored: String): ExecMode {
             val mode = com.andmx.agent.permission.CollaborationMode.fromWire(stored)
@@ -73,9 +63,6 @@ internal data class ActiveExecutionMode(
     val planEnabled: Boolean,
 )
 
-fun requiresYoloConfirmation(current: ExecMode, target: ExecMode): Boolean =
-    target == ExecMode.YOLO && current != ExecMode.YOLO
-
 /** 输入框上方的上下文 chip（@ 文件 / # 会话 等）。 */
 data class ContextChip(
     val id: String,
@@ -90,9 +77,9 @@ enum class ContextChipKind {
     COMMAND,    // /cmd
     SKILL,      // $skill
     ATTACHMENT, // 附件
-    MESSAGE,    // 对话引用（ZCode chat.selections 对齐）
-    PASTE,      // 长文本粘贴转附件（ZCode paste-as-attachment 对齐）
-    AGENT,      // @ 提及的子代理（ZCode @agents 对齐）
+    MESSAGE,    // 对话引用
+    PASTE,      // 长文本粘贴转附件
+    AGENT,      // @ 提及的子代理
 }
 
 /** 粘贴转附件阈值：单次插入超过该字符数的长文本收进 chip 而非塞进输入框。 */
@@ -100,7 +87,7 @@ const val PASTE_AS_CHIP_MIN_CHARS = 800
 
 /**
  * 提取一次输入变化中插入的片段（最长公共前后缀）。返回 null 表示非插入或太短。
- * ZCode 对齐：粘贴大段文本转附件 chip，保持输入框可读。
+ * 粘贴大段文本转附件 chip，保持输入框可读。
  */
 data class PastedSegment(val text: String, val start: Int, val endExclusive: Int)
 
@@ -115,7 +102,7 @@ fun extractPastedSegment(old: String, new: String, minChars: Int = PASTE_AS_CHIP
 }
 
 /**
- * 对话引用上限（ZCode chat.selections.limit 对齐）：
+ * 对话引用上限：
  * 单条 ≤ 8,000 字符、最多 8 条、总计 ≤ 16,000 字符。
  */
 object MessageSelections {
@@ -141,7 +128,7 @@ object MessageSelections {
 }
 
 /**
- * 思考级别选项。展示层对标 ZCode Thought Level；
+ * 思考级别选项。
  * [wireValue] 写入 [com.andmx.settings.ProviderSettings.reasoningEffort]。
  */
 data class ThoughtOption(

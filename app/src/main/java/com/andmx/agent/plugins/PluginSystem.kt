@@ -32,7 +32,6 @@ class PluginSystem(
         const val CLAUDE_MANIFEST = ".claude-plugin/plugin.json"
         const val CODEX_PLUGIN_DIR = ".codex-plugin"
         const val ANDMX_PLUGIN_DIR = ".andmx-plugin"
-        const val ZCODE_PLUGIN_DIR = ".zcode-plugin"
         private val DISABLED_FLAG = ".disabled"
     }
 
@@ -191,7 +190,6 @@ class PluginSystem(
     private suspend fun discoverPlugin(dir: String): Plugin? {
         val manifestPath = when {
             fs.exists("$dir/$ANDMX_PLUGIN_DIR/$CODEX_MANIFEST") -> "$dir/$ANDMX_PLUGIN_DIR/$CODEX_MANIFEST"
-            fs.exists("$dir/$ZCODE_PLUGIN_DIR/$CODEX_MANIFEST") -> "$dir/$ZCODE_PLUGIN_DIR/$CODEX_MANIFEST"
             fs.exists("$dir/$CODEX_PLUGIN_DIR/$CODEX_MANIFEST") -> "$dir/$CODEX_PLUGIN_DIR/$CODEX_MANIFEST"
             fs.exists("$dir/$CODEX_MANIFEST") -> "$dir/$CODEX_MANIFEST"
             fs.exists("$dir/$CLAUDE_MANIFEST") -> "$dir/$CLAUDE_MANIFEST"
@@ -460,7 +458,7 @@ class PluginSystem(
         val fetched = runCatching {
             shellExec(
                 "rm -rf '$tmp' '$destDir' && mkdir -p '$tmp/out' && " +
-                    "curl -fsSL -A 'ZCode-Plugin-Installer' -H 'Accept: application/vnd.github+json' " +
+                    "curl -fsSL -A 'AndMX-Plugin-Installer' -H 'Accept: application/vnd.github+json' " +
                     "-o '$tmp/src.zip' '$zipUrl'",
             )
         }.getOrDefault("curl failed")
@@ -788,8 +786,6 @@ suspend fun uninstall(pluginName: String): Boolean = withContext(Dispatchers.IO)
         val manifestPath = when {
             fs.exists("${plugin.dir}/$ANDMX_PLUGIN_DIR/$CODEX_MANIFEST") ->
                 "${plugin.dir}/$ANDMX_PLUGIN_DIR/$CODEX_MANIFEST"
-            fs.exists("${plugin.dir}/$ZCODE_PLUGIN_DIR/$CODEX_MANIFEST") ->
-                "${plugin.dir}/$ZCODE_PLUGIN_DIR/$CODEX_MANIFEST"
             fs.exists("${plugin.dir}/$CODEX_PLUGIN_DIR/$CODEX_MANIFEST") ->
                 "${plugin.dir}/$CODEX_PLUGIN_DIR/$CODEX_MANIFEST"
             fs.exists("${plugin.dir}/$CODEX_MANIFEST") -> "${plugin.dir}/$CODEX_MANIFEST"

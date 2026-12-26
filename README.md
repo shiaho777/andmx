@@ -2,14 +2,14 @@
   <h1>AndMX</h1>
   <p><img src="app/src/main/res/drawable-nodpi/andmx_block_m_mascot.webp" width="104" alt="AndMX Block M icon"></p>
   <p><a href="https://github.com/shiaho777/andmx/actions/workflows/ci.yml"><img src="https://github.com/shiaho777/andmx/actions/workflows/ci.yml/badge.svg?branch=main" alt="View the latest AndMX CI build on main"></a></p>
-  <p><strong>An Android coding agent that works directly in your project.</strong></p>
-  <p>Connect a model, ask it to read or edit code, and review proposed changes, terminal output, and file diffs in the same task.</p>
+  <p><strong>AndMX is an independent agent project. Our goal is to build the most capable coding agent for local work on Android.</strong></p>
+  <p>Connect your preferred model. The agent can edit project files, run commands, build apps, and test changes on your device. Review the diff and test results in the same task.</p>
   <p><a href="#install-and-get-started">Install and get started</a> · <a href="#screenshots">Screenshots</a> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
 ## Supported devices
 
-AndMX runs on **Android 8.0 (API 26) and later**. The ARM64 APK targets API 34 and includes Android Linux Runtime and the Alpine base system. The first boot works offline. The terminal and Agent share the selected project at `/root/project`.
+AndMX runs on **Android 8.0 (API 26) and later**. The ARM64 APK targets API 34 and includes Android Linux Runtime and the Alpine base system. The first boot works offline. The Agent accesses the selected project at `/root/project`.
 
 ## Screenshots
 
@@ -23,7 +23,7 @@ The offline walkthrough below was captured from the signed preview candidate on 
 
 The workbench screenshots below show the Android 15 build from `main` at [`509d1e2`](https://github.com/shiaho777/andmx/commit/509d1e206c30c6310f7c61dab87fdf45bb19c966). The task uses a demo model and a sample project. Select any image to open it at full size.
 
-**One task, from request to review.** AndMX reads a validation note, asks before editing, runs a verification command after approval, and opens the resulting diff.
+**One task, from request to review.** These screenshots show a task that required approval. New tasks default to full access.
 
 <p align="center">
   <a href="static/screenshot/conversation.webp"><img width="232" src="static/screenshot/conversation.webp" alt="Completed AndMX task with messages, a tool group and changed files"></a>
@@ -46,13 +46,12 @@ The workbench screenshots below show the Android 15 build from `main` at [`509d1
 </details>
 
 <details>
-<summary>Command approval, tool output, revert confirmation, terminal and files</summary>
+<summary>Command approval, tool output, revert confirmation and files</summary>
 
 <p align="center">
   <a href="static/screenshot/command-approval.webp"><img width="232" src="static/screenshot/command-approval.webp" alt="Command approval with its shell command and a one-time permission choice"></a>
   <a href="static/screenshot/tool-output.webp"><img width="232" src="static/screenshot/tool-output.webp" alt="Expanded tool result with command output, elapsed time and exit code"></a>
   <a href="static/screenshot/revert-confirmation.webp"><img width="232" src="static/screenshot/revert-confirmation.webp" alt="Confirmation shown before reverting an applied file edit"></a>
-  <a href="static/screenshot/terminal.webp"><img width="232" src="static/screenshot/terminal.webp" alt="Interactive terminal listing files in the sample workspace"></a>
   <a href="static/screenshot/file-browser.webp"><img width="232" src="static/screenshot/file-browser.webp" alt="Workspace file browser showing the sample documentation files"></a>
 </p>
 
@@ -75,8 +74,8 @@ The workbench screenshots below show the Android 15 build from `main` at [`509d1
 
 | Task | How AndMX helps |
 | --- | --- |
-| **Work in a project** | Open a local directory, reference files with `@`, browse the workspace, and use file-editing and Git tools. A built-in Linux shell and PTY terminal are available on ARM64. |
-| **Control tool execution** | In **Build** mode, reads run directly while file edits and commands ask for confirmation by default. Inspect the request, allow it once, or manage rules scoped to the task or project. |
+| **Work in a project** | Open a local directory, reference files with `@`, browse the workspace, and use file-editing and Git tools. On ARM64, the Agent can run commands in the built-in Linux shell. |
+| **Control tool execution** | New tasks default to **full access**. The Agent can change or delete files, run commands and access the network without routine prompts. Explicit project rules to deny an action or ask first still apply. |
 | **Review results** | Expand tool cards to inspect inputs and output, including the exit code for shell runs. Open **File changes** for line-by-line diffs and review tracked changes before confirming a revert. |
 | **Return to a task** | Search task titles and message text from the sidebar, jump to a match inside a folded process, and pick up where you were reading when switching tasks. |
 | **Choose how to connect** | Use a provider or a reachable self-hosted endpoint via OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages. Add tools through MCP, skills, and plugins. Android Use and experimental dynamic workflow tools are available in Settings. |
@@ -101,12 +100,12 @@ The APK is at `app/build/outputs/apk/debug/app-debug.apk`. [Release runbook](doc
 
 1. Open **Settings → Models → Add provider**. Choose the protocol and enter your provider’s base URL and any required API key. Fetch the model list or enter a model ID manually, then save.
 2. In **New task**, select the model and choose a project folder. Android may prompt for all-files access when you open local projects.
-3. Start with a small task, for example, “Read `README.md` and identify the local validation steps.” Keep **Build** mode selected if you want to approve edits and commands as they come up.
-4. For a task that writes files, inspect the proposed change first. After execution, open **File changes** in the task to review the applied diff.
+3. Start with a small task, for example, “Read `README.md` and identify the local validation steps.” Send `/plan` to review a plan before making changes.
+4. Run tasks only in projects you trust. After execution, open **File changes** in the task to review the applied diff.
 
 ### Built-in Alpine Linux
 
-Open **Terminal → Alpine Linux** and choose offline or network access. Alpine keeps installed packages on its virtual disk. Additional packages need access to their repositories. Close active Linux processes before switching the mounted project or network mode.
+Ask the Agent to run commands in the task. You can review permission requests and inspect command output in the conversation. Alpine keeps installed packages on its virtual disk. Additional packages need access to their repositories. Close active Linux processes before switching the mounted project or network mode.
 
 ### What leaves the device
 
@@ -122,7 +121,7 @@ Workspace tools and the Alpine VM execute on the device. Model calls send prompt
 
 | Location | Responsibility |
 | --- | --- |
-| [`ui2/`](app/src/main/java/com/andmx/ui2) | Native Jetpack Compose workbench, task history, settings and terminal UI |
+| [`ui2/`](app/src/main/java/com/andmx/ui2) | Native Jetpack Compose workbench, task history and settings |
 | [`agent/`](app/src/main/java/com/andmx/agent), [`llm/`](app/src/main/java/com/andmx/llm) | Agent loop, permission policy, tool registry, model adapters and streaming |
 | [`exec/`](app/src/main/java/com/andmx/exec), [`cpp/`](app/src/main/cpp) | Process execution, Alpine integration and PTY bridge |
 | [`data/`](app/src/main/java/com/andmx/data), [`workspace/`](app/src/main/java/com/andmx/workspace), [`diff/`](app/src/main/java/com/andmx/diff) | Room persistence, project files, change tracking and diff rendering data |

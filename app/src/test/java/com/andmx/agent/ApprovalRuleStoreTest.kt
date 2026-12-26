@@ -86,7 +86,7 @@ class ApprovalRuleStoreTest {
         assertFalse(all["/p2"].orEmpty().any { it.toolCanonical == "shell" })
     }
 
-    // ---- ZCode ruleContent 匹配语义 ----
+    // ---- ruleContent 匹配语义 ----
 
     @Test
     fun prefixRuleMatchesCommandHead() {

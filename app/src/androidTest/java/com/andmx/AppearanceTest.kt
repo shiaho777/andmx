@@ -1,10 +1,8 @@
 package com.andmx
 
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,10 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.andmx.settings.BackgroundTint
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.MainActivity2
 import com.andmx.ui2.settings.UiLang
@@ -32,15 +28,15 @@ class AppearanceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity2>()
 
     @Test
-    fun previewCancelApplyAndReset() {
+    fun themeModesAndFontsAreIndependent() {
         val store = SettingsStore(compose.activity)
         fun current() = runBlocking { store.settings.first() }
         val initial = current()
         fun tap(label: String) = compose.onNodeWithText(label).performScrollTo().performClick()
         try {
             runBlocking {
-                store.update(initial.copy(locale = "zh", themeMode = "light", dynamicColor = false,
-                    uiFont = "", readingFont = "inherit", customAccent = ""))
+                store.update(initial.copy(locale = "zh", themeMode = "system",
+                    uiFont = "", readingFont = "inherit"))
             }
             compose.waitUntil(5000) { UiLang.tag == "zh" }
             if (compose.onAllNodes(androidx.compose.ui.test.hasTestTag("product-first-skip")).fetchSemanticsNodes().isNotEmpty()) {
@@ -49,35 +45,19 @@ class AppearanceTest {
             compose.onNodeWithContentDescription("切换侧边栏").performClick()
             compose.onNodeWithText("设置").performClick()
             tap("外观")
-            compose.waitUntil(5000) { compose.onAllNodesWithText("烟紫").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("跟随系统").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("跟随系统").assertIsSelected()
+            compose.onNodeWithText("主题色").assertDoesNotExist()
+            compose.onNodeWithText("系统取色").assertDoesNotExist()
+            compose.onNodeWithText("底色浓度").assertDoesNotExist()
             tap("深色")
-            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                tap("系统取色")
-                compose.waitUntil(5000) { current().dynamicColor }
-            }
-            tap("烟紫")
-            tap("浓郁")
+            compose.waitUntil(5000) { current().themeMode == "dark" }
             tap("系统默认")
-            compose.waitUntil(5000) {
-                val s = current()
-                !s.dynamicColor && s.themeMode == "dark" && s.accent == "EBE5F6" &&
-                    s.backgroundTint == BackgroundTint.Rich && s.uiFont == "system"
-            }
-            tap("自定义")
-            compose.onNode(hasSetTextAction() and hasText("基准色号")).performTextReplacement("zzz")
-            compose.onNodeWithText("应用").assertIsNotEnabled()
-            compose.onNode(hasSetTextAction() and hasText("基准色号")).performTextReplacement("123456")
-            compose.onNodeWithText("取消").performClick()
-            check(current().accent == "EBE5F6")
-            tap("自定义")
-            compose.onNode(hasSetTextAction() and hasText("基准色号")).performTextReplacement("#123456")
-            compose.onNodeWithText("应用").performClick()
-            compose.waitUntil(5000) { current().accent == "123456" }
-            tap("恢复默认")
-            compose.waitUntil(5000) { current().accent.isEmpty() }
-            compose.onNodeWithText("米白").assertIsSelected()
-            check(current().customAccent == "123456")
-            check(current().backgroundTint == BackgroundTint.Standard)
+            compose.waitUntil(5000) { current().uiFont == "system" }
+            tap("浅色")
+            compose.waitUntil(5000) { current().themeMode == "light" }
+            tap("跟随系统")
+            compose.waitUntil(5000) { current().themeMode == "system" }
             check(current().uiFont == "system")
             tap("跟随界面")
             compose.onNode(hasText("MiSans") and hasAnyAncestor(isDialog())).performClick()
@@ -96,7 +76,7 @@ class AppearanceTest {
         try {
             file.writeText("not a font")
             check(runCatching { AppFonts.importFont(ctx, uri) }.isFailure)
-            ctx.resources.openRawResource(R.font.misans_regular).use { input ->
+            ctx.resources.openRawResource(R.font.misans_variable).use { input ->
                 file.outputStream().use { input.copyTo(it) }
             }
             val saved = AppFonts.importFont(ctx, uri)

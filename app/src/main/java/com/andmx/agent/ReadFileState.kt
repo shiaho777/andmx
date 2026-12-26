@@ -6,7 +6,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * ZCode ReadFileStateMap 对齐：记录本会话内读/写/编辑过的文件内容，
+ * 记录本会话内读/写/编辑过的文件内容，
  * 压缩后把仍相关的文件内容以 system-reminder 形式回放进 history，
  * 避免模型在压缩后丢失文件上下文而重读或幻觉路径。
  */

@@ -73,7 +73,7 @@ import com.andmx.llm.provider.ClaudeModelMapping
 import com.andmx.llm.provider.ModelDefinition
 import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.llm.provider.ProviderKind
-import com.andmx.llm.provider.ZcodeModelCatalog
+import com.andmx.llm.provider.ModelProfiles
 import com.andmx.llm.provider.ReasoningConfig
 import com.andmx.llm.provider.ReasoningStyle
 import com.andmx.llm.provider.claudeMappingWithSlot
@@ -1272,10 +1272,10 @@ private fun AddModelDialog(
             return@LaunchedEffect
         }
         val match = runCatching {
-            ZcodeModelCatalog.resolve(
-                ZcodeModelCatalog.load(context),
+            ModelProfiles.resolve(
+                ModelProfiles.load(context),
                 trimmedId,
-                ZcodeModelCatalog.apiType(kind),
+                ModelProfiles.apiType(kind),
                 baseUrl,
             )
         }.getOrNull()
@@ -1436,11 +1436,11 @@ private fun catalogMatch(
     modelId: String,
     kind: ProviderKind,
     baseUrl: String,
-): ZcodeModelCatalog.Match? = runCatching {
-    ZcodeModelCatalog.resolve(
-        ZcodeModelCatalog.load(context),
+): ModelProfiles.Match? = runCatching {
+    ModelProfiles.resolve(
+        ModelProfiles.load(context),
         modelId,
-        ZcodeModelCatalog.apiType(kind),
+        ModelProfiles.apiType(kind),
         baseUrl,
     )
 }.getOrNull()

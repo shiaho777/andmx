@@ -58,8 +58,8 @@ fun agentMethodologyText(context: AgentMethodologyContext): String = buildString
     appendLine("### 环境边界")
     appendLine("- 文件、终端、diff、浏览器都围绕 Android and the built-in Alpine Linux environment 工作")
     appendLine("- `@/root/file` 和 `@relative/path` 会被解析为工作区文件引用")
-    appendLine("- 右侧 Files/Terminal/Diff/Browser 是同一任务上下文的工作面板")
-    appendLine("- 底部终端适合保留长时间运行的 shell 状态")
+    appendLine("- 文件、差异和浏览器共享同一任务上下文")
+    appendLine("- 终端仅供 Agent 通过工具执行命令。用户可在对话中审批命令、查看输出和停止后台任务。")
     appendLine("- 运行环境: ${context.runtimeSurface.ifBlank { "built-in Alpine Linux" }} · ${context.runtimeHealth.ifBlank { "等待诊断" }}")
     if (context.instructionLayers.isNotEmpty()) {
         appendLine("- 可见指令层: ${context.instructionLayers.joinToString(" / ")}")
@@ -78,6 +78,6 @@ fun agentMethodologyText(context: AgentMethodologyContext): String = buildString
     appendLine("- `/status` 看会话状态, `/tools` 看能力边界, `/diag` 检查运行环境")
     appendLine("- `/self-model` 看指令、工具、环境和工作循环, `/flow` 看目标到交付链路")
     appendLine("- `/improve` 看自我完善队列、证据缺口和下一入口")
-    appendLine("- `/full`、`/ask`、`/readonly` 控制 agent 自治程度")
+    appendLine("- 新任务默认完全访问权限，`/plan` 进入只读计划模式")
     appendLine("- 任务面板用于追踪目标、工具调用、来源和变更")
 }

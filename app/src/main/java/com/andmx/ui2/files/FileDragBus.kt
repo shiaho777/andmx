@@ -5,10 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 文件树长按拖拽 → 对话框引用的会话总线（ZCode 对齐）。
+ * 文件树长按拖拽 → 对话框引用的会话总线。
  *
- * ZCode 用 HTML5 drag + 自定义 MIME `application/x-zcode-workspace-file` 传
- * `{type, workspacePath, workspaceIdentity, path, relativePath, name}`；
  * Android 无跨 view 拖放协议，源（侧边栏抽屉）与目标（对话 Composer）同在
  * 一个 window 内，故以纯 Compose 坐标流 + 本单例承载同一份数据。
  */

@@ -6,8 +6,15 @@ import java.io.File
 
 class GuestFs(context: Context) {
     private val root = File(context.filesDir, "rootfs")
-
     val rootfsRoot: File get() = root
+
+    companion object {
+        const val USER_INSTRUCTIONS_PATH = "/root/.andmx/AGENTS.md"
+        const val USER_INSTRUCTIONS_MAX_BYTES = 100 * 1024
+    }
+
+    fun readUserInstructions(): String =
+        if (exists(USER_INSTRUCTIONS_PATH)) readText(USER_INSTRUCTIONS_PATH, USER_INSTRUCTIONS_MAX_BYTES) else ""
 
     /** Resolve a guest path (absolute or relative to /root) to a host File. */
     fun resolve(guestPath: String): File = GuestPaths.resolve(root, guestPath)

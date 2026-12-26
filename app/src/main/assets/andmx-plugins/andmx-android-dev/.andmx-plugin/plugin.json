@@ -1,7 +1,7 @@
 {
   "name": "andmx-android-dev",
   "version": "0.1.1",
-  "description": "AndMX 官方 Android 开发插件：工程发现、Compose 脚手架、构建安装、模拟器/真机与 UI 自动化（对标 ZCode android-emulator）。",
+  "description": "AndMX 官方 Android 开发插件：工程发现、Compose 脚手架、构建安装、模拟器/真机与 UI 自动化。",
   "author": "AndMX",
   "license": "MIT",
   "skills": [
@@ -53,7 +53,7 @@
   "mcpServers": {
     "android-emulator": {
       "type": "builtin",
-      "description": "AndMX 官方 Android 开发插件：工程发现、Compose 脚手架、构建安装、模拟器/真机与 UI 自动化（对标 ZCode android-emulator）。"
+      "description": "AndMX 官方 Android 开发插件：工程发现、Compose 脚手架、构建安装、模拟器/真机与 UI 自动化。"
     }
   }
 }

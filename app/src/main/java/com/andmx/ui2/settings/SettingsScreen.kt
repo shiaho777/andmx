@@ -194,22 +194,22 @@ private fun SettingsHome(
         tr("帮助与支持") to listOf(SettingsPage.QUICK_START, SettingsPage.PRIVACY, SettingsPage.UPDATES, SettingsPage.ABOUT),
     )
     val descriptions = mapOf(
-        SettingsPage.APPEARANCE to tr("应用主题、主题色、底色浓度、字体与字号"),
-        SettingsPage.GENERAL to tr("语言、精简模式、离线语音和资源用量"),
+        SettingsPage.APPEARANCE to tr("明暗模式、字体与字号"),
+        SettingsPage.GENERAL to tr("语言、精简模式、离线语音与用量"),
         SettingsPage.PERSONALIZATION to tr("写一段全局指令，应用到本机 Agent 的后续会话。"),
-        SettingsPage.CODE_PREVIEW to tr("设置代码内容的主题、字号和显示方式，不受界面字号影响。"),
+        SettingsPage.CODE_PREVIEW to tr("独立的代码主题、字号与显示方式"),
         SettingsPage.MODEL to tr("模型供应商与默认模型"),
         SettingsPage.SKILLS to "管理项目级与用户级技能。启用后可在聊天里通过 \$skill-name 使用。",
-        SettingsPage.SUBAGENT to tr("管理 ZCode Agent 运行时消费的用户级子智能体 Markdown 文件。"),
-        SettingsPage.MCP to tr("管理 ZCode Agent 使用的 MCP 服务器配置。"),
+        SettingsPage.SUBAGENT to tr("管理自定义子智能体的 Markdown 文件。"),
+        SettingsPage.MCP to tr("管理 AndMX Agent 使用的 MCP 服务器配置。"),
         SettingsPage.PLUGIN to tr("启用或停用已安装的插件。插件可打包技能、命令、Hooks 和 MCP 服务器。"),
-        SettingsPage.COMMAND to tr("管理 ZCode Agent 的 .md 命令文件。命令可通过 /command-name 在聊天中调用。"),
+        SettingsPage.COMMAND to tr("管理 AndMX 的 Markdown 命令文件。在聊天中输入 /命令名 即可调用。"),
         SettingsPage.AUTOMATIONS to tr("查看、开关和删除已保存的定时任务。"),
         SettingsPage.HOOKS to tr("查看已启用插件声明的钩子。"),
-        SettingsPage.BROWSER to tr("开关网页抓取，以及证书校验和抓取缓存。"),
+        SettingsPage.BROWSER to tr("网页抓取、证书校验与缓存"),
         SettingsPage.COMPUTER to tr("查看无障碍和屏幕录制是否已打开，并前往系统设置。"),
         SettingsPage.SHORTCUTS to tr("外接键盘在输入框里实际生效的快捷键。"),
-        SettingsPage.WORKSPACE_SEARCH to tr("编辑当前工作区的 .zcodeignore。"),
+        SettingsPage.WORKSPACE_SEARCH to tr("编辑当前工作区的 .andmxignore。"),
         SettingsPage.INDEX to tr("工作区索引与搜索"),
         SettingsPage.USAGE to tr("查看会话活跃度与模型用量的粗略统计。"),
         SettingsPage.MODEL_TRAJECTORY to tr("逐次模型调用的来源、Token 与输入输出"),
@@ -273,7 +273,7 @@ private fun SettingsHome(
                                 .clip(Chrome.panel).background(MaterialTheme.colorScheme.surface),
                         ) {
                             items.forEachIndexed { index, item ->
-                                if (index > 0) HorizontalDivider(Modifier.padding(start = 64.dp, end = 14.dp),
+                                if (index > 0) HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp),
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
                                 SettingsItem(
                                     icon = item.icon,

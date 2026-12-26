@@ -88,7 +88,7 @@
     <string name="str_product_090">检查授权、数据去向和各项功能的开关</string>
     <string name="str_product_091">检查签名更新、设置更新偏好并查看版本记录</string>
     <string name="str_product_092">渠道</string>
-    <string name="str_product_093">AndMX 在 Android 上连接你选用的模型，在项目中查看文件、审阅改动和运行已授权的操作。可先体验离线样例，再从一个文本文件开始。</string>
+    <string name="str_product_093">我们的目标是在 Android 本地打造最强大的编程 Agent。接入你选择的模型，Agent 就能在设备上读写项目文件、运行命令、构建应用并执行测试。你可以在同一任务中查看改动和验证结果。</string>
     <string name="str_product_094">项目许可证</string>
     <string name="str_product_095">项目源码授权核验中</string>
     <string name="str_product_096">项目文档</string>

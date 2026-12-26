@@ -26,13 +26,12 @@ sealed interface SlashResult {
     data class Plugins(val args: String) : SlashResult
     data class ModelSwitch(val args: String) : SlashResult
     data class Locale(val args: String) : SlashResult
-    data class ExecModeSwitch(val args: String) : SlashResult
     data class SkillInvoke(val name: String, val task: String) : SlashResult
     data class Expert(val args: String) : SlashResult
     data class Init(val args: String) : SlashResult
     data class Effort(val args: String) : SlashResult
     data object OpenModel : SlashResult
-    data class Mode(val mode: com.andmx.ui2.chat.ExecMode) : SlashResult
+    data object EnterPlan : SlashResult
     data class Goal(val action: GoalAction, val text: String = "") : SlashResult
     data class Unknown(val name: String) : SlashResult
     data class PluginSlash(val name: String, val args: String) : SlashResult
@@ -58,8 +57,6 @@ object SlashCommands {
         Spec("/settings", "打开设置", keywords = listOf("设置")),
         Spec("/status", "显示会话状态", keywords = listOf("状态")),
         Spec("/help", "显示可用命令", aliases = listOf("/?"), keywords = listOf("帮助")),
-        Spec("/full", "授权:完全访问", keywords = listOf("full access", "完全访问")),
-        Spec("/ask", "授权:按需批准", keywords = listOf("approval", "批准")),
         Spec("/plan", "进入计划模式", aliases = listOf("/readonly", "/read"), keywords = listOf("只读", "sandbox")),
         Spec("/tools", "显示工具能力", aliases = listOf("/capabilities"), keywords = listOf("工具")),
         Spec("/handoff", "生成交接摘要", aliases = listOf("/summary"), keywords = listOf("交接")),
@@ -78,7 +75,6 @@ object SlashCommands {
         Spec("/workflow", "设计并启动动态工作流", keywords = listOf("工作流", "workflow", "dwf")),
         Spec("/workflows", "查看工作流定义与运行", aliases = listOf("/dwf"), keywords = listOf("工作流", "workflow", "dwf")),
         Spec("/expert", "启动或管理专家工作流", keywords = listOf("专家", "expert")),
-        Spec("/mode", "查看或切换执行模式", keywords = listOf("模式", "mode")),
         Spec("/skill", "列出或手动调用技能", keywords = listOf("技能", "skill")),
         Spec("/init", "生成或更新 AGENTS.md 项目指令文件", aliases = listOf("/AGENTS"), keywords = listOf("初始化", "agents.md", "指令")),
         Spec("/effort", "查看或设置推理强度", aliases = listOf("/variant"), keywords = listOf("推理", "effort", "思考")),
@@ -133,10 +129,7 @@ object SlashCommands {
             "/checkpoint", "/handoff-checkpoint" -> SlashResult.Checkpoint
             "/regen", "/retry", "/regenerate" -> SlashResult.Regenerate
             "/stop", "/cancel" -> SlashResult.Stop
-            "/build", "/ask", "/edit" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.BUILD)
-            "/plan", "/readonly", "/read" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.PLAN)
-            "/yolo", "/full" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.YOLO)
-            "/guarded", "/auto" -> SlashResult.Mode(com.andmx.ui2.chat.ExecMode.GUARDED)
+            "/plan", "/readonly", "/read" -> SlashResult.EnterPlan
             "/model" -> SlashResult.ModelSwitch(
                 t.substringAfter(' ', missingDelimiterValue = "").trim(),
             )
@@ -162,7 +155,6 @@ object SlashCommands {
             "/workflows", "/dwf" ->
                 SlashResult.Workflows(t.substringAfter(' ', missingDelimiterValue = "").trim())
             "/expert" -> SlashResult.Expert(t.substringAfter(' ', missingDelimiterValue = "").trim())
-            "/mode" -> SlashResult.ExecModeSwitch(t.substringAfter(' ', missingDelimiterValue = "").trim())
             "/skill" -> {
                 val rest = t.substringAfter(' ', missingDelimiterValue = "").trim()
                 SlashResult.SkillInvoke(

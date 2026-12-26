@@ -1,6 +1,6 @@
 package com.andmx.agent.workflow
 
-// ZCode workflow/scheduler/graph.ts 对齐：就绪节点推导与快照图变更辅助。
+// 就绪节点推导与快照图变更辅助。
 
 private val COMPLETED_NODE_STATUSES = setOf(
     WorkflowNodeStatus.cancelled, WorkflowNodeStatus.completed, WorkflowNodeStatus.skipped,

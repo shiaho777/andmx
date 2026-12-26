@@ -128,7 +128,7 @@ class LlmClientEndToEndTest {
             ).toList()
             error("expected stream failure")
         } catch (e: RuntimeException) {
-            // ZCode policy: 5xx is a retryable class, surfaced as
+            // policy: 5xx is a retryable class, surfaced as
             // RetryableHttpException when the retry budget is exhausted.
             assertTrue(e.message.orEmpty().contains("500"))
         }

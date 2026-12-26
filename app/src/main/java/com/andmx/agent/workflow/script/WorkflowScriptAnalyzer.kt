@@ -16,25 +16,15 @@ import org.json.JSONTokener
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/**
- * 工作流脚本的静态分析器。
- *
- * 上游对应物是 `analyzeWorkflowScript`（`@zcode/dynamic-workflow`）。AndMX 里它跑在
- * WebView 上——**跑的是上游那份 TypeScript 代码本身**，不是它的 Kotlin 复述。
- * 打包与校验见 `tools/dwf-analyzer`。
- */
 interface WorkflowScriptAnalyzer {
-    /** 编译并分析一段脚本。上游 `analyzeWorkflowScript`。 */
     suspend fun analyze(script: String): WorkflowAnalysis
 
-    /** 只问「编不编得过」。上游 `compileWorkflowScript`。 */
     suspend fun compile(script: String): CompileOutcome
 
     suspend fun prepareSnippet(script: String): SnippetPreparation =
         throw WorkflowAnalyzerUnavailableException("snippet compilation is not available")
 }
 
-/** 上游 `CompileResult`。 */
 data class CompileOutcome(val ok: Boolean, val diagnostics: List<CompileDiagnostic>)
 
 data class SnippetPreparation(
@@ -43,24 +33,9 @@ data class SnippetPreparation(
     val lowered: String?,
 )
 
-/**
- * 分析器不可用（没有 WebView、assets 里没有 analyzer.js、脚本执行超时……）。
- *
- * **必须**按「编不过」处理，不能按「没问题」处理。上游对这件事的说法是：
- * 「能存下来但跑不起来」是这个特性最难解释的一种坏掉方式。
- */
 class WorkflowAnalyzerUnavailableException(message: String, cause: Throwable? = null) :
     IllegalStateException(message, cause)
 
-/**
- * 单槽记忆——上游 `workflow-script-analysis.ts` 的 Kotlin 版。
- *
- * 审批 gate 会在执行前分析脚本，handler 执行后又分析一次，一次获批调用因此要跑两遍
- * 编译器。按脚本原文做单槽记忆把这一对折叠成一次编译。
- *
- * 刻意**不是**通用缓存：唯一值得收敛的重复就是这组紧邻的前后调用。也正因如此，
- * 槽里只留一格——留多了就变成缓存，而缓存要处理失效，那才是真正的复杂度来源。
- */
 class MemoizedWorkflowScriptAnalyzer(
     private val inner: WorkflowScriptAnalyzer,
 ) : WorkflowScriptAnalyzer {
@@ -94,15 +69,6 @@ class MemoizedWorkflowScriptAnalyzer(
     override suspend fun prepareSnippet(script: String): SnippetPreparation = inner.prepareSnippet(script)
 }
 
-/**
- * 在 WebView 里执行上游分析器。
- *
- * 线程：WebView 只在主线程上被创建和驱动，所有调用经一把锁串行化——两个会话同时
- * 分析会交错 `evaluateJavascript` 的回调，那是最难查的一类串味。
- *
- * 隔离：页面只加载 `file:///android_asset/dwf/analyzer.html`，脚本关掉网络与跨源。
- * 用户脚本是通过 `JSONObject.quote` 转成字符串字面量再进去的，不会被当代码执行。
- */
 class WebViewWorkflowScriptAnalyzer(
     private val context: Context,
     private val readyTimeoutMs: Long = READY_TIMEOUT_MS,

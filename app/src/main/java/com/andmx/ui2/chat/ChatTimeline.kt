@@ -65,7 +65,7 @@ sealed class TimelineItem {
         override val stableId: String = "turn-process-${fold.sortKey}"
     }
 
-    /** Goal 完成度验证行（ZCode goalVerifier 时间线对齐）。 */
+    /** Goal 完成度验证行。 */
     data class GoalVerify(
         val item: GoalVerifyItem,
     ) : TimelineItem() {
@@ -149,12 +149,12 @@ private fun enabledGroupKind(
     groupExplore: Boolean,
     groupTerminal: Boolean,
     groupChanges: Boolean,
-): ZCodeToolGroup.Class? {
-    val kind = ZCodeToolGroup.classify(tool) ?: return null
+): ToolGroupKind.Class? {
+    val kind = ToolGroupKind.classify(tool) ?: return null
     return when (kind) {
-        ZCodeToolGroup.Class.EXPLORE -> kind.takeIf { groupExplore }
-        ZCodeToolGroup.Class.EXECUTE -> kind.takeIf { groupTerminal }
-        ZCodeToolGroup.Class.CHANGES -> kind.takeIf { groupChanges }
+        ToolGroupKind.Class.EXPLORE -> kind.takeIf { groupExplore }
+        ToolGroupKind.Class.EXECUTE -> kind.takeIf { groupTerminal }
+        ToolGroupKind.Class.CHANGES -> kind.takeIf { groupChanges }
     }
 }
 
@@ -184,7 +184,6 @@ object ChatActionBus {
             val addContext: Boolean = true,
         ) : Action()
         data class ReviewFileChange(val path: String) : Action()
-        data object OpenTerminal : Action()
         data object OpenSessionImport : Action()
         data class OpenUrl(val url: String) : Action()
         data object OpenModelMenu : Action()
@@ -224,10 +223,6 @@ object ChatActionBus {
     fun openSessionImport() = _actions.tryEmit(Action.OpenSessionImport)
 
     fun openDrawer() = _actions.tryEmit(Action.OpenDrawer)
-
-    fun openTerminal() {
-        _actions.tryEmit(Action.OpenTerminal)
-    }
 
     fun openUrl(url: String) {
         if (url.isNotBlank()) _actions.tryEmit(Action.OpenUrl(url))

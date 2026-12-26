@@ -24,16 +24,10 @@ data class ProviderSettings(
     val activeProviderId: String = "",
     /** The model id the user has selected within the active provider. */
     val model: String = "",
-    /** "ask" | "auto" | "yolo" — gates tool execution. */
-    val approvalMode: String = "ask",
     /** Extra system-prompt instructions appended by the user. */
     val customInstructions: String = "",
     /** "system" | "light" | "dark" */
     val themeMode: String = "system",
-    val dynamicColor: Boolean = false,
-    val accent: String = "",
-    val customAccent: String = "",
-    val backgroundTint: BackgroundTint = BackgroundTint.Standard,
     val uiFont: String = "",
     val readingFont: String = "inherit",
     /** persona/tone, e.g. "务实" | "友好" | "简洁" | "幽默" */
@@ -43,11 +37,9 @@ data class ProviderSettings(
     /** newline list of MCP servers as "name|command". */
     val mcpServers: String = "",
 
-    // ── 常规设置（对标 ZCode General）──
+    // ── 常规设置──
     /** 界面语言: "system" | "zh" | "en" */
     val locale: String = "system",
-    /** 终端字体覆盖；留空时自动继承系统终端字体。 */
-    val terminalFontFamily: String = "",
     /** 任务完成/失败/需确认时发送通知。 */
     val notification: Boolean = true,
     /** 通知提示音（notification 开启时生效）。 */
@@ -60,9 +52,8 @@ data class ProviderSettings(
     val showTodos: Boolean = true,
     /** 连续读取/搜索聚成 Explore 分组。 */
     val toolGroupingExplore: Boolean = true,
-    /** 连续非只读 Shell 聚成 Terminal 分组。 */
     val toolGroupingTerminal: Boolean = true,
-    /** 连续 Write/Edit/ApplyPatch 聚成 Changes 分组。ZCode 默认关。 */
+    /** 连续 Write/Edit/ApplyPatch 聚成 Changes 分组。 */
     val toolGroupingChanges: Boolean = false,
     /** 把工作区长期记忆注入新会话。 */
     val memoryEnabled: Boolean = true,
@@ -72,18 +63,14 @@ data class ProviderSettings(
     val taskAutoArchive: Boolean = false,
     /** 归档保留时长（天）: 3 | 7 | 14 | 30 */
     val taskAutoArchiveDays: Int = 7,
-    /** 状态面板展开策略: "auto" | "expanded" | "collapsed"（ZCode summaryPanel.displayMode 对齐） */
+    /** 状态面板展开策略: "auto" | "expanded" | "collapsed" */
     val summaryPanelDisplayMode: String = "auto",
     /** AskUserQuestion 无作答时 5 分钟自动以空答案继续（上游 autoResolution 对齐）。 */
     val askAutoResolve: Boolean = true,
-    /**
-     * 动态工作流工具面（CreateWorkflow 等 11 个工具）的运行时开关。
-     * 对齐 ZCode `includeDynamicWorkflow`：默认关闭，由用户在设置里打开。
-     */
     val dynamicWorkflowToolsEnabled: Boolean = false,
     val toolSearchDeferred: Boolean = false,
 
-    // ── 代码预览（对标 ZCode Code Preview）──
+    // ── 代码预览──
     /** 浅色模式下代码块主题 id。 */
     val lightCodeTheme: String = "github-light",
     /** 深色模式下代码块主题 id。 */
@@ -127,7 +114,6 @@ data class ProviderSettings(
     val hasSelection: Boolean get() = activeProviderId.isNotBlank() && model.isNotBlank()
 }
 
-enum class BackgroundTint { Soft, Standard, Rich }
 
 internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "andmx_settings")
 
@@ -138,13 +124,8 @@ class SettingsStore(
     private val credentials = CredentialPersistence(cipher)
     private val activeProviderKey = stringPreferencesKey("active_provider_id")
     private val modelKey = stringPreferencesKey("model")
-    private val approvalKey = stringPreferencesKey("approval_mode")
     private val instructionsKey = stringPreferencesKey("custom_instructions")
     private val themeModeKey = stringPreferencesKey("theme_mode")
-    private val dynamicColorKey = androidx.datastore.preferences.core.booleanPreferencesKey("dynamic_color")
-    private val accentKey = stringPreferencesKey("accent")
-    private val customAccentKey = stringPreferencesKey("custom_accent")
-    private val backgroundTintKey = stringPreferencesKey("background_tint")
     private val uiFontKey = stringPreferencesKey("ui_font")
     private val readingFontKey = stringPreferencesKey("reading_font")
     private val personaKey = stringPreferencesKey("persona")
@@ -152,7 +133,6 @@ class SettingsStore(
     private val mcpKey = stringPreferencesKey("mcp_servers")
     private val localeKey = stringPreferencesKey("locale")
     private val replyLanguageKey = stringPreferencesKey("reply_language")
-    private val terminalFontKey = stringPreferencesKey("terminal_font_family")
     private val notificationKey = androidx.datastore.preferences.core.booleanPreferencesKey("notification")
     private val notificationSoundKey = androidx.datastore.preferences.core.booleanPreferencesKey("notification_sound")
     private val interactionKey = stringPreferencesKey("interaction_behavior")
@@ -202,13 +182,11 @@ class SettingsStore(
         return ProviderSettings(
             activeProviderId = p[activeProviderKey] ?: def.activeProviderId,
             model = p[modelKey] ?: def.model,
-            approvalMode = p[approvalKey] ?: def.approvalMode,
             customInstructions = p[instructionsKey] ?: def.customInstructions,
-            themeMode = p[themeModeKey] ?: def.themeMode,
-            dynamicColor = p[dynamicColorKey] ?: def.dynamicColor,
-            accent = p[accentKey]?.takeUnless { it == "#339CFF" } ?: def.accent,
-            customAccent = p[customAccentKey].orEmpty(),
-            backgroundTint = BackgroundTint.entries.find { it.name == p[backgroundTintKey] } ?: def.backgroundTint,
+            themeMode = when (val mode = p[themeModeKey]) {
+                "light", "dark" -> mode
+                else -> def.themeMode
+            },
             uiFont = p[uiFontKey].orEmpty(),
             readingFont = p[readingFontKey] ?: def.readingFont,
             persona = p[personaKey] ?: def.persona,
@@ -216,7 +194,6 @@ class SettingsStore(
             mcpServers = p[mcpKey] ?: def.mcpServers,
             locale = p[localeKey] ?: def.locale,
             replyLanguage = p[replyLanguageKey] ?: def.replyLanguage,
-            terminalFontFamily = p[terminalFontKey] ?: def.terminalFontFamily,
             notification = p[notificationKey] ?: def.notification,
             notificationSound = p[notificationSoundKey] ?: def.notificationSound,
             interactionBehavior = p[interactionKey] ?: def.interactionBehavior,
@@ -257,10 +234,6 @@ class SettingsStore(
 
     private fun androidx.datastore.preferences.core.MutablePreferences.writeAppearance(settings: ProviderSettings) {
         this[themeModeKey] = settings.themeMode
-        this[dynamicColorKey] = settings.dynamicColor
-        this[accentKey] = settings.accent
-        this[customAccentKey] = settings.customAccent
-        this[backgroundTintKey] = settings.backgroundTint.name
         this[uiFontKey] = settings.uiFont
         this[readingFontKey] = settings.readingFont
         this[uiFontSizePxKey] = settings.uiFontSizePx.coerceIn(12, 20)
@@ -281,7 +254,6 @@ class SettingsStore(
         context.dataStore.edit { p ->
             p[activeProviderKey] = settings.activeProviderId
             p[modelKey] = settings.model
-            p[approvalKey] = settings.approvalMode
             p[instructionsKey] = settings.customInstructions
             p.writeAppearance(settings)
             p[personaKey] = settings.persona
@@ -289,7 +261,6 @@ class SettingsStore(
             p[mcpKey] = settings.mcpServers
             p[localeKey] = settings.locale
             p[replyLanguageKey] = settings.replyLanguage
-            p[terminalFontKey] = settings.terminalFontFamily
             p[notificationKey] = settings.notification
             p[notificationSoundKey] = settings.notificationSound
             p[interactionKey] = settings.interactionBehavior
@@ -325,10 +296,6 @@ class SettingsStore(
             p[embeddedSearchKey] = settings.embeddedSearch
             p[bashShellRuntimeKey] = settings.bashShellRuntime
         }
-    }
-
-    suspend fun setApprovalMode(mode: String) {
-        context.dataStore.edit { it[approvalKey] = mode }
     }
 
     suspend fun legacyProvider(): LegacyProvider? {

@@ -1,7 +1,7 @@
 package com.andmx.agent
 
 /**
- * ZCode-style gh CLI rate-limit hint: when a Bash command's output shows a
+ * gh CLI rate-limit hint: when a Bash command's output shows a
  * GitHub API secondary rate limit, inject a one-per-minute system-reminder
  * telling the model to sleep until reset instead of retrying in a loop.
  */

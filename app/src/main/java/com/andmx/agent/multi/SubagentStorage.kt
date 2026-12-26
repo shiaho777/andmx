@@ -55,7 +55,7 @@ object SubagentStorage {
                 """
                 # AndMX 子智能体目录
 
-                将用户级子智能体 Markdown 放在此目录（与 ZCode `~/.zcode/agents` 对应）。
+                将用户级子智能体的 Markdown 文件放在此目录。
                 也可在 App 设置中创建；保存时会同步到这里。
 
                 路径：
@@ -211,11 +211,9 @@ object SubagentStorage {
     fun loadWorkspaceAgents(workspacePath: String?): List<CustomSubAgent> {
         val root = workspacePath?.trim().orEmpty()
         if (root.isBlank()) return emptyList()
-        val dir = File(root, ".zcode/agents")
+        val dir = File(root, ".andmx/agents")
         if (!dir.isDirectory) return emptyList()
-        return collectMarkdownAgents(dir, "workspace").map {
-            it.copy(projectPath = root)
-        }
+        return collectMarkdownAgents(dir, "workspace").map { it.copy(projectPath = root) }
     }
 
     fun loadPluginAgents(context: Context): List<CustomSubAgent> {
@@ -229,7 +227,7 @@ object SubagentStorage {
             root.walkTopDown().maxDepth(4).forEach { f ->
                 if (!f.isDirectory) return@forEach
                 val isPluginRoot = listOf(
-                    File(f, ".zcode-plugin/plugin.json"),
+                    File(f, ".andmx-plugin/plugin.json"),
                     File(f, ".claude-plugin/plugin.json"),
                     File(f, ".codex-plugin/plugin.json"),
                     File(f, "plugin.json"),

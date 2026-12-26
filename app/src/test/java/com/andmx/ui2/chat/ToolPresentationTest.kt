@@ -29,6 +29,17 @@ class ToolPresentationTest {
     ) = ToolCall(id = "t", name = name, args = args, output = output, isRunning = running, isError = error)
 
     @Test
+    fun agentCommandsOfferCopyOnly() {
+        for (name in listOf("Bash", "Git")) {
+            val action = ToolPresentation.actions(tc(name = name)).single()
+            assertTrue(action is ToolPresentation.Action.Copy)
+            assertEquals("ls", (action as ToolPresentation.Action.Copy).text)
+        }
+        assertTrue(ToolPresentation.actions(tc(args = "{}")).isEmpty())
+        assertFalse(SessionShortcuts.commands.any { it.id == "toggleTerminal" })
+    }
+
+    @Test
     fun statusMachine() {
         assertEquals(ToolPresentation.Status.PENDING, ToolPresentation.status(tc(args = "", output = null, running = true)))
         assertEquals(ToolPresentation.Status.RUNNING, ToolPresentation.status(tc(running = true)))
@@ -112,7 +123,7 @@ class ToolPresentationTest {
     fun collapsibleDefaults() {
         assertFalse(ToolPresentation.isCollapsible(tc(name = "Read")))
         assertTrue(ToolPresentation.isCollapsible(tc(name = "Read", error = true)))
-        // ZCode ask-question：等待中单行不展开，完成后可展开回看问答。
+        // ask-question：等待中单行不展开，完成后可展开回看问答。
         assertFalse(ToolPresentation.isCollapsible(tc(name = "AskUserQuestion", running = true)))
         assertTrue(ToolPresentation.isCollapsible(tc(name = "AskUserQuestion")))
         assertTrue(ToolPresentation.isCollapsible(tc(name = "Bash")))

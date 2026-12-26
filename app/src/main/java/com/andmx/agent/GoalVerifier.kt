@@ -13,7 +13,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * ZCode 3.11.x goal-completion verifier（`target_completion_verification` 对齐）。
+ * goal-completion verifier（`target_completion_verification` 对齐）。
  *
  * 回合产出最终答复后，runtime 用一次独立的模型调用判定会话目标是否真正
  * 完成；模型自己不被允许标记完成。判定返回严格 JSON：
@@ -79,7 +79,7 @@ class GoalVerifier(
         return Result(parseVerdict(text), tokensUsed = tokens)
     }
 
-    /** ZCode rK/lRn 同款解析链：原文 → 字符串解包 → ```json 围栏 → 首尾花括号切片。 */
+    /** 解析链：原文 → 字符串解包 → ```json 围栏 → 首尾花括号切片。 */
     fun parseVerdict(raw: String): Verdict {
         for (candidate in candidates(raw)) {
             val obj = parseJsonObject(candidate) ?: continue
@@ -129,7 +129,7 @@ class GoalVerifier(
         return if (start >= 0 && end > start) text.slice(start..end) else text
     }
 
-    /** ZCode `qze`：goal-continuation 注入消息（续跑下一轮）。 */
+    /** goal-continuation 注入消息（续跑下一轮）。 */
     fun continuationPrompt(goal: ConversationGoal, verdict: Verdict): String {
         val budget = if (goal.tokenBudget > 0) goal.tokenBudget.toString() else "none"
         val remaining = if (goal.tokenBudget > 0) {
@@ -164,7 +164,7 @@ class GoalVerifier(
         }
     }
 
-    /** ZCode `Vze`：goalVerifier 调用拼在会话历史末尾的验证请求。 */
+    /** goalVerifier 调用拼在会话历史末尾的验证请求。 */
     fun verificationPrompt(goal: ConversationGoal): String {
         val budget = if (goal.tokenBudget > 0) goal.tokenBudget.toString() else "none"
         return buildString {

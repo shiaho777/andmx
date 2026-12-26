@@ -57,7 +57,7 @@ class AddModelDialogLogicTest {
     }
 
     @Test
-    fun theModalityOrderMatchesZcodeCanonicalList() {
+    fun theModalityOrderMatchesCanonicalList() {
         assertEquals(listOf("text", "image", "video", "audio", "pdf"), MODALITY_ORDER)
     }
 
@@ -78,8 +78,6 @@ class AddModelDialogLogicTest {
 
     @Test
     fun normalizationDoesNotSecretlyAddText() {
-        // ZCode's o5 leaves the list alone; a missing text is a validation error,
-        // not something to paper over during normalization.
         assertEquals(listOf("image"), normalizeInputModalities(listOf("image")))
         assertEquals(listOf("audio"), normalizeInputModalities(listOf("audio")))
         assertEquals(emptyList<String>(), normalizeInputModalities(listOf("docx")))
@@ -152,7 +150,7 @@ class AddModelDialogLogicTest {
     }
 
     @Test
-    fun theCascadeReportsTheFirstProblemInZcodeOrder() {
+    fun theCascadeReportsTheFirstProblemInOrder() {
         assertEquals(
             ModelMetadataProblem.ID,
             validateModelMetadata(ModelMetadataDraft("", "0", "abc", listOf("image"))),
@@ -184,8 +182,6 @@ class AddModelDialogLogicTest {
 
     @Test
     fun anUnspecifiedTokenCountIsNotAnError() {
-        // AndMX uses blank / 0 for "unset"; ZCode always has a value, so this
-        // is the one deliberate divergence — a real number must still be valid.
         assertTrue(isValidTokenCount(""))
         assertTrue(isValidTokenCount("   "))
         assertTrue(isValidTokenCount("0"))
@@ -210,7 +206,7 @@ class AddModelDialogLogicTest {
     }
 
     @Test
-    fun everyProblemCarriesTheZcodeWording() {
+    fun everyProblemCarriesTheWording() {
         val expected = mapOf(
             ModelMetadataProblem.ID to "模型 ID 不能为空",
             ModelMetadataProblem.CONTEXT_WINDOW to "上下文窗口必须是正整数",

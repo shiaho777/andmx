@@ -29,6 +29,7 @@ import com.andmx.ui2.theme.LocalMotion
 import kotlinx.coroutines.delay
 
 internal const val REASONING_TAIL_LIMIT = 200
+private val reasoningIconInset = 10.5.dp
 
 internal fun reasoningTriggerLabel(
     isStreaming: Boolean,
@@ -67,7 +68,7 @@ fun ReasoningCard(item: ReasoningItem) {
         item.durationMs < 1000L -> tr("思考过程") + " · <1s"
         else -> reasoningTriggerLabel(false, expanded, (item.durationMs / 1000L).toInt())
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Chrome.gutter)) {
+    Column(Modifier.fillMaxWidth().padding(start = Chrome.gutter - reasoningIconInset, end = Chrome.gutter)) {
         ProcessHeader(
             icon = Icons.Outlined.Psychology,
             expanded = expanded,

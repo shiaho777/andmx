@@ -66,7 +66,7 @@ class ContextCompactor(
     )
 
     /**
-     * Estimate if compaction is needed based on token count, using ZCode's
+     * Estimate if compaction is needed based on token count, using the
      * current preflight budget math: effective window = context − min(output
      * reserve, 21K); threshold = effective − 13K buffer.
      */
@@ -85,7 +85,7 @@ class ContextCompactor(
         consecutiveAutoCompactFailures = if (success) 0 else consecutiveAutoCompactFailures + 1
     }
 
-    /** ZCode hasEnoughMessagesToCompact：≥2 个 assistant 起始回合 + ≥1 条 assistant。 */
+    /** hasEnoughMessagesToCompact：≥2 个 assistant 起始回合 + ≥1 条 assistant。 */
     fun hasEnoughMessagesToCompact(history: List<ApiMessage>): Boolean {
         val nonSystem = history.dropWhile { it.role == "system" }
         return nonSystem.count { it.role == "assistant" } >= 2
@@ -104,7 +104,7 @@ class ContextCompactor(
         providerUsageTokenOverride(history)?.first ?: estimateTokens(history)
 
     /**
-     * ZCode shouldAutoCompact 对齐：provider usage 覆盖 → 门槛判定前先做
+     * provider usage 覆盖 → 门槛判定前先做
      * 消息量门槛与连败熔断。reason: disabled|not_enough_messages|
      * circuit_breaker|below_threshold|above_threshold。
      */

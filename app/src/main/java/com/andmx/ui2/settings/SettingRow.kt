@@ -142,7 +142,7 @@ fun SettingsGroup(
             tr(title),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 2.dp, bottom = 7.dp)
+            modifier = Modifier.padding(bottom = 8.dp)
         )
         content()
     }

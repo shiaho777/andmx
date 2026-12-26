@@ -1,44 +1,38 @@
 package com.andmx.ui2.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.andmx.settings.ProviderSettings
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 
-val ZCodeSuccess = Color(0xFF46BF72)
-val ZCodeWarning = Color(0xFFFF8A30)
-val ZCodeDestructive = Color(0xFFFF5C5C)
+val StatusSuccess = Color(0xFF46BF72)
+val StatusWarning = Color(0xFFFF8A30)
+val StatusDestructive = Color(0xFFFF5C5C)
 
-private val WorkspaceInk = Color(0xFF0D0D0D)
-private val WorkspaceSelection = Color(0xFFEAEAEA)
-private val WorkspaceAccent = Color(0xFF0066DD)
-private val WorkspaceCanvasLight = Color(0xFFF8F8F8)
-private val WorkspaceCanvasDark = Color(0xFF161616)
-private val WorkspaceCardDark = Color(0xFF2B2B2B)
+private val WorkspaceInk = Color(0xFF30312E)
+private val WorkspaceSelection = Color(0xFFE7E9E0)
+private val WorkspaceAccent = Color(0xFF365E86)
+private val WorkspaceCanvasLight = Color(0xFFF4F5F1)
+private val WorkspaceCanvasDark = Color(0xFF151715)
+private val WorkspaceCardDark = Color(0xFF2B2E2A)
 
 internal val LightColors = lightColorScheme(
-    primary = WorkspaceInk,
+    primary = Color(0xFF444B40),
     onPrimary = Color.White,
     primaryContainer = WorkspaceSelection,
     onPrimaryContainer = WorkspaceInk,
@@ -54,19 +48,21 @@ internal val LightColors = lightColorScheme(
     onBackground = WorkspaceInk,
     surface = Color.White,
     onSurface = WorkspaceInk,
-    surfaceVariant = Color(0xFFF0F0F0),
-    onSurfaceVariant = Color(0xFF555555),
+    surfaceVariant = Color(0xFFECEEE8),
+    onSurfaceVariant = Color(0xFF5B6059),
+    surfaceBright = Color.White,
+    surfaceDim = Color(0xFFE1E3DD),
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = WorkspaceCanvasLight,
-    surfaceContainer = Color(0xFFF0F0F0),
-    surfaceContainerHigh = Color(0xFFECECEE),
-    surfaceContainerHighest = Color(0xFFE5E5E5),
-    outline = Color(0xFF767676),
-    outlineVariant = Color(0xFFDEDEDE),
-    surfaceTint = WorkspaceInk,
+    surfaceContainer = Color(0xFFECEEE8),
+    surfaceContainerHigh = Color(0xFFE6E8E2),
+    surfaceContainerHighest = Color(0xFFDEE1DA),
+    outline = Color(0xFF757971),
+    outlineVariant = Color(0xFFDFE2DA),
+    surfaceTint = Color.Transparent,
     inverseSurface = Color(0xFF262626),
-    inverseOnSurface = Color(0xFFF8F8F8),
-    inversePrimary = Color(0xFFF2F2F2),
+    inverseOnSurface = Color(0xFFF4F5F1),
+    inversePrimary = Color(0xFFEEF0EA),
     error = Color(0xFFAC2E35),
     onError = Color.White,
     errorContainer = Color(0xFFF8E5E6),
@@ -74,33 +70,35 @@ internal val LightColors = lightColorScheme(
 )
 
 internal val DarkColors = darkColorScheme(
-    primary = Color(0xFFF2F2F2),
+    primary = Color(0xFFE2E8D9),
     onPrimary = WorkspaceInk,
-    primaryContainer = Color(0xFF343434),
-    onPrimaryContainer = Color(0xFFF2F2F2),
+    primaryContainer = Color(0xFF3C4339),
+    onPrimaryContainer = Color(0xFFEEF0EA),
     secondary = Color(0xFF9AD0AC),
     onSecondary = Color(0xFF143621),
-    secondaryContainer = Color(0xFF343434),
-    onSecondaryContainer = Color(0xFFF2F2F2),
+    secondaryContainer = Color(0xFF3C4339),
+    onSecondaryContainer = Color(0xFFEEF0EA),
     tertiary = Color(0xFFDCBD8D),
     onTertiary = Color(0xFF493416),
     tertiaryContainer = Color(0xFF413429),
     onTertiaryContainer = Color(0xFFF4D9AE),
     background = WorkspaceCanvasDark,
-    onBackground = Color(0xFFF2F2F2),
-    surface = Color(0xFF202020),
-    onSurface = Color(0xFFF2F2F2),
+    onBackground = Color(0xFFEEF0EA),
+    surface = Color(0xFF202320),
+    onSurface = Color(0xFFEEF0EA),
     surfaceVariant = WorkspaceCardDark,
-    onSurfaceVariant = Color(0xFFB5B5B5),
-    surfaceContainerLowest = Color(0xFF121212),
+    onSurfaceVariant = Color(0xFFBCBFB7),
+    surfaceBright = Color(0xFF3D413A),
+    surfaceDim = WorkspaceCanvasDark,
+    surfaceContainerLowest = Color(0xFF111310),
     surfaceContainerLow = WorkspaceCanvasDark,
-    surfaceContainer = Color(0xFF202020),
+    surfaceContainer = Color(0xFF202320),
     surfaceContainerHigh = WorkspaceCardDark,
-    surfaceContainerHighest = Color(0xFF363636),
+    surfaceContainerHighest = Color(0xFF363A35),
     outline = Color(0xFF909090),
-    outlineVariant = Color(0xFF3C3C3C),
-    surfaceTint = Color(0xFFF2F2F2),
-    inverseSurface = Color(0xFFEAEAEA),
+    outlineVariant = Color(0xFF3E433C),
+    surfaceTint = Color.Transparent,
+    inverseSurface = Color(0xFFE7E9E0),
     inverseOnSurface = WorkspaceInk,
     inversePrimary = WorkspaceInk,
     error = Color(0xFFF4ADB0),
@@ -111,20 +109,21 @@ internal val DarkColors = darkColorScheme(
 
 @Composable
 internal fun workspaceLinkColor(): Color =
-    if (LocalAccentPalette.current == AccentPalette.Gray) {
-        if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF8BC1FF) else WorkspaceAccent
-    } else MaterialTheme.colorScheme.primary
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF9CC6F3) else WorkspaceAccent
+
+internal fun resolveDarkTheme(mode: String, systemDark: Boolean): Boolean = when (mode) {
+    "light" -> false
+    "dark" -> true
+    else -> systemDark
+}
 
 private val WorkspaceShapes = Shapes(
     extraSmall = Chrome.tile,
     small = Chrome.control,
     medium = Chrome.inset,
     large = Chrome.panel,
-    extraLarge = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(26.dp),
 )
-
-internal val LocalAccentPreview = compositionLocalOf<(Color?) -> Unit> { {} }
-internal val LocalAccentPalette = compositionLocalOf { AccentPalette.Default }
 
 @Composable
 internal fun SheetSystemBars() {
@@ -143,24 +142,8 @@ fun AndMX2Theme(
     settings: ProviderSettings = ProviderSettings(),
     content: @Composable () -> Unit,
 ) {
-    val darkTheme = when (settings.themeMode) {
-        "light" -> false
-        "dark" -> true
-        else -> isSystemInDarkTheme()
-    }
-    val context = LocalContext.current
-    val preview = remember { mutableStateOf<Color?>(null) }
-    val previewAccent = remember { { color: Color? -> preview.value = color } }
-    val wallpaper = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (darkTheme) dynamicDarkColorScheme(context).primary else dynamicLightColorScheme(context).primary
-    } else null
-    val seed = preview.value ?: wallpaper
-    val palette = remember(seed, settings.accent) {
-        seed?.let(AccentPalette::from) ?: AccentPalette.fromHex(settings.accent)
-    }
-    val colorScheme = remember(palette, darkTheme, settings.backgroundTint) {
-        palette.colorScheme(darkTheme, settings.backgroundTint)
-    }
+    val darkTheme = resolveDarkTheme(settings.themeMode, isSystemInDarkTheme())
+    val colorScheme = if (darkTheme) DarkColors else LightColors
     val family = rememberFont(settings.uiFont)
     val reading = if (settings.readingFont == "inherit") family else rememberFont(settings.readingFont)
     val typography = remember(family) { AndMXTypography.withFont(family) }
@@ -181,8 +164,6 @@ fun AndMX2Theme(
 
     CompositionLocalProvider(
         LocalMotion provides rememberMotion(),
-        LocalAccentPreview provides previewAccent,
-        LocalAccentPalette provides palette,
         LocalReadingFont provides reading,
     ) {
         MaterialTheme(

@@ -1,6 +1,6 @@
 package com.andmx.agent.workflow
 
-// ZCode workflow/lifecycle.ts 对齐：快照生命周期纯函数——
+// 快照生命周期纯函数——
 // resume 修复 / cancel / critic reopen / planner seed 应用 / node prompt 更新。
 
 private const val DEFAULT_RESUME_RESET_REASON =

@@ -1,11 +1,11 @@
 package com.andmx.agent.workflow
 
 import android.app.Application
-import com.andmx.agent.zcode.ARG_DECLARATION_ERROR
-import com.andmx.agent.zcode.SAVE_WORKFLOW_SOURCE_ERROR
-import com.andmx.agent.zcode.SAVE_WORKFLOW_TOOL_NAME
-import com.andmx.agent.zcode.LIST_SAVED_WORKFLOWS_TOOL_NAME
-import com.andmx.agent.zcode.WorkflowTools
+import com.andmx.agent.runtime.ARG_DECLARATION_ERROR
+import com.andmx.agent.runtime.SAVE_WORKFLOW_SOURCE_ERROR
+import com.andmx.agent.runtime.SAVE_WORKFLOW_TOOL_NAME
+import com.andmx.agent.runtime.LIST_SAVED_WORKFLOWS_TOOL_NAME
+import com.andmx.agent.runtime.WorkflowTools
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -52,7 +52,7 @@ class WorkflowToolsSavedTest {
     }
 
     private val cwd = "/root/project"
-    private val projectDir = "$cwd/.zcode/workflows"
+    private val projectDir = "$cwd/.andmx/workflows"
 
     private fun tools(fs: FakeFs, reader: suspend (String) -> String? = { null }): WorkflowTools =
         WorkflowTools(
@@ -175,7 +175,7 @@ class WorkflowToolsSavedTest {
                 },
             )
         assertFalse(result.isError)
-        val stored = fs.files.getValue("/root/.zcode/workflows/from-path.dwf.ts")
+        val stored = fs.files.getValue("/root/.andmx/workflows/from-path.dwf.ts")
         val parsed = WorkflowScriptFrontmatter.parse(stored) as WorkflowScriptFrontmatter.Result.Ok
         assertEquals("return 42\n", parsed.script)
     }

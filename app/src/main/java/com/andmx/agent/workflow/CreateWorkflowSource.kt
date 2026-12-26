@@ -1,7 +1,7 @@
 package com.andmx.agent.workflow
 
-import com.andmx.agent.zcode.CREATE_WORKFLOW_ARGS_WITHOUT_PATH_ERROR
-import com.andmx.agent.zcode.CREATE_WORKFLOW_SOURCE_ERROR
+import com.andmx.agent.runtime.CREATE_WORKFLOW_ARGS_WITHOUT_PATH_ERROR
+import com.andmx.agent.runtime.CREATE_WORKFLOW_SOURCE_ERROR
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -423,7 +423,7 @@ class CreateWorkflowSource(
     private fun startsWithSentinel(source: String): Boolean {
         for (line in source.split('\n')) {
             if (line.isBlank()) continue
-            return line.trim() == WorkflowScriptFrontmatter.SENTINEL
+            return WorkflowScriptFrontmatter.isSentinel(line.trim())
         }
         return false
     }

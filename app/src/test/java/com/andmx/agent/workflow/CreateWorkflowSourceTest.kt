@@ -24,7 +24,7 @@ class CreateWorkflowSourceTest {
     private val cwd = "/root/project"
 
     private val savedBlock = """
-        /* zcode-workflow
+        /* andmx-workflow
         description: 双人评审
         whenToUse: 需要交叉核对时
         args:
@@ -62,7 +62,7 @@ class CreateWorkflowSourceTest {
     fun `三个来源都不给是错`() {
         val source = source()
         assertEquals(
-            com.andmx.agent.zcode.CREATE_WORKFLOW_SOURCE_ERROR,
+            com.andmx.agent.runtime.CREATE_WORKFLOW_SOURCE_ERROR,
             source.validateSource(json()),
         )
     }
@@ -71,7 +71,7 @@ class CreateWorkflowSourceTest {
     fun `两个来源同时给是错`() {
         val source = source()
         assertEquals(
-            com.andmx.agent.zcode.CREATE_WORKFLOW_SOURCE_ERROR,
+            com.andmx.agent.runtime.CREATE_WORKFLOW_SOURCE_ERROR,
             source.validateSource(json("script" to JsonPrimitive("x"), "path" to JsonPrimitive("a.ts"))),
         )
     }
@@ -80,7 +80,7 @@ class CreateWorkflowSourceTest {
     fun `args 只跟 path 走`() {
         val source = source()
         assertEquals(
-            com.andmx.agent.zcode.CREATE_WORKFLOW_ARGS_WITHOUT_PATH_ERROR,
+            com.andmx.agent.runtime.CREATE_WORKFLOW_ARGS_WITHOUT_PATH_ERROR,
             source.validateSource(
                 json("script" to JsonPrimitive("x"), "args" to buildJsonObject { put("a", 1) }),
             ),
@@ -247,13 +247,13 @@ class CreateWorkflowSourceTest {
 
     @Test
     fun `saved 来源剥出脚本并补默认值`() = runTest {
-        val store = storeWith("/root/project/.zcode/workflows/review.dwf.ts" to savedBlock)
+        val store = storeWith("/root/project/.andmx/workflows/review.dwf.ts" to savedBlock)
         val input = (source(store).resolve(
             json("saved" to savedArgs("topic" to JsonPrimitive("象棋"))),
         ) as CreateWorkflowSource.Result.Ok).input
 
         assertTrue(input.script.contains("const reviewer = agent('评审甲');"))
-        assertFalse(input.script.contains("zcode-workflow"))
+        assertFalse(input.script.contains("andmx-workflow"))
         assertEquals("review", input.saved?.name)
         assertEquals(SavedWorkflowStore.Scope.PROJECT, input.saved?.scope)
         assertEquals(JsonPrimitive("象棋"), input.saved?.args?.get("topic"))
@@ -267,7 +267,7 @@ class CreateWorkflowSourceTest {
 
     @Test
     fun `saved 缺必填参数时把声明一起复述`() = runTest {
-        val store = storeWith("/root/project/.zcode/workflows/review.dwf.ts" to savedBlock)
+        val store = storeWith("/root/project/.andmx/workflows/review.dwf.ts" to savedBlock)
         val result = source(store).resolve(json("saved" to savedArgs()))
 
         val message = (result as CreateWorkflowSource.Result.Failure).message
@@ -281,8 +281,8 @@ class CreateWorkflowSourceTest {
     @Test
     fun `saved 找不到时列出实际可用的名字`() = runTest {
         val store = storeWith(
-            "/root/project/.zcode/workflows/review.dwf.ts" to savedBlock,
-            "/root/.zcode/workflows/global-one.dwf.ts" to savedBlock,
+            "/root/project/.andmx/workflows/review.dwf.ts" to savedBlock,
+            "/root/.andmx/workflows/global-one.dwf.ts" to savedBlock,
         )
         val result = source(store).resolve(json("saved" to savedArgs(name = "nope")))
 
@@ -295,7 +295,7 @@ class CreateWorkflowSourceTest {
 
     @Test
     fun `给了 scope 就说该作用域下没有`() = runTest {
-        val store = storeWith("/root/project/.zcode/workflows/review.dwf.ts" to savedBlock)
+        val store = storeWith("/root/project/.andmx/workflows/review.dwf.ts" to savedBlock)
         val result = source(store).resolve(
             json(
                 "saved" to buildJsonObject {
@@ -331,7 +331,7 @@ class CreateWorkflowSourceTest {
         ) as CreateWorkflowSource.Result.Ok).input
 
         assertEquals(absolute, input.path)
-        assertFalse(input.script.contains("zcode-workflow"))
+        assertFalse(input.script.contains("andmx-workflow"))
         assertEquals(JsonPrimitive("象棋"), input.args["topic"])
         assertEquals(JsonPrimitive(2), input.args["rounds"])
         assertTrue(input.scriptLineOffset > 0)
@@ -376,7 +376,7 @@ class CreateWorkflowSourceTest {
     @Test
     fun `元数据块坏掉时说清是块坏了`() = runTest {
         val absolute = "/root/project/broken.dwf.ts"
-        val broken = "/* zcode-workflow\ndescription: x\n" + "const a = 1;\n"
+        val broken = "/* andmx-workflow\ndescription: x\n" + "const a = 1;\n"
         val result = source(readable = mapOf(absolute to broken)).resolve(
             json("path" to JsonPrimitive("broken.dwf.ts")),
         )

@@ -2,7 +2,7 @@ package com.andmx.agent.permission
 
 import java.nio.file.Paths
 
-const val WORKFLOW_DRAFTS_DIR = ".zcode/workflow-drafts"
+const val WORKFLOW_DRAFTS_DIR = ".andmx/workflow-drafts"
 
 private val draftTools = setOf("Edit", "Write")
 

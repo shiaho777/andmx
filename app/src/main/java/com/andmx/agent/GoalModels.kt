@@ -39,7 +39,7 @@ data class ConversationGoal(
     val startedAt: Long = 0L,
     val updatedAt: Long = 0L,
     val note: String = "",
-    /** ZCode goalIteration：已跑完的验证轮数（每次 verifier 判定 +1）。 */
+    /** goalIteration：已跑完的验证轮数（每次 verifier 判定 +1）。 */
     val goalIteration: Int = 0,
     /** 最近一次 goalVerifier 判定给出的原因。 */
     val lastVerifyReason: String = "",

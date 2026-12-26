@@ -36,7 +36,7 @@ object SubagentModelCatalog {
         return value.substring(0, idx) to value.substring(idx + separator.length)
     }
 
-    /** Split a `provider::model$level` spec into (base spec, level?). Mirrors ZCode's `$level` suffix. */
+    /** Split a `provider::model$level` spec into (base spec, level?). Mirrors `$level` suffix. */
     fun splitLevel(value: String): Pair<String, String?> {
         val i = value.lastIndexOf('$')
         if (i <= 0) return value to null

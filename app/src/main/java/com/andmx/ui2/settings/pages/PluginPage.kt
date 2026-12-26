@@ -636,7 +636,7 @@ private fun InstallPluginDialog(
                     label = { Text(if (mode == 0) tr("仓库 URL") else tr("Guest 路径")) },
                 )
                 Text(
-                    if (mode == 0) tr("将 clone 到 /root/.andmx/plugins/<name>，并识别 .andmx-plugin / .zcode-plugin / .codex-plugin / SKILL.md。")
+                    if (mode == 0) tr("插件将克隆到 /root/.andmx/plugins/<name>。支持 .andmx-plugin、.codex-plugin 等插件清单和 SKILL.md。")
                     else tr("从 Alpine 内路径复制整个目录作为插件。"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

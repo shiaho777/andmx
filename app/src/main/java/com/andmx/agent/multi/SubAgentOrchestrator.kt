@@ -5,37 +5,37 @@ import com.andmx.agent.AgentEvent
 import com.andmx.agent.ApprovalOutcome
 import com.andmx.agent.Tool
 import com.andmx.agent.ToolResult
-import com.andmx.agent.zcode.AGENT_MODEL_BYTES
-import com.andmx.agent.zcode.AGENT_PARAMETERS
-import com.andmx.agent.zcode.agentProviderDescription
-import com.andmx.agent.zcode.taskProviderDescription
-import com.andmx.agent.zcode.SEND_MESSAGE_MAX_CONTENT_CHARS
-import com.andmx.agent.zcode.SEND_MESSAGE_MODEL_BYTES
-import com.andmx.agent.zcode.SEND_MESSAGE_PARAMETERS
-import com.andmx.agent.zcode.SEND_MESSAGE_PROVIDER_DESCRIPTION
-import com.andmx.agent.zcode.SEND_MESSAGE_TIMEOUT_MS
-import com.andmx.agent.zcode.TASK_OUTPUT_MODEL_BYTES
-import com.andmx.agent.zcode.TASK_OUTPUT_PARAMETERS
-import com.andmx.agent.zcode.TASK_OUTPUT_PROVIDER_DESCRIPTION
-import com.andmx.agent.zcode.TASK_PROVIDER_DESCRIPTION
-import com.andmx.agent.zcode.TASK_STOP_MODEL_BYTES
-import com.andmx.agent.zcode.TASK_STOP_PARAMETERS
-import com.andmx.agent.zcode.TASK_STOP_PROVIDER_DESCRIPTION
-import com.andmx.agent.zcode.TASK_STOP_TIMEOUT_MS
-import com.andmx.agent.zcode.ambiguousAgentType
-import com.andmx.agent.zcode.ModelValidationIssue
-import com.andmx.agent.zcode.formatAgentBackgroundModelContent
-import com.andmx.agent.zcode.formatAgentCompletedModelContent
-import com.andmx.agent.zcode.handlerFailureContent
-import com.andmx.agent.zcode.validationIssueContent
-import com.andmx.agent.zcode.formatTaskOutputModelContent
-import com.andmx.agent.zcode.formatTaskStopModelContent
-import com.andmx.agent.zcode.invalidTaskId
-import com.andmx.agent.zcode.missingLocalAgent
-import com.andmx.agent.zcode.queuedSendMessage
-import com.andmx.agent.zcode.strictIssues
-import com.andmx.agent.zcode.toolUseError
-import com.andmx.agent.zcode.unknownAgentType
+import com.andmx.agent.runtime.AGENT_MODEL_BYTES
+import com.andmx.agent.runtime.AGENT_PARAMETERS
+import com.andmx.agent.runtime.agentProviderDescription
+import com.andmx.agent.runtime.taskProviderDescription
+import com.andmx.agent.runtime.SEND_MESSAGE_MAX_CONTENT_CHARS
+import com.andmx.agent.runtime.SEND_MESSAGE_MODEL_BYTES
+import com.andmx.agent.runtime.SEND_MESSAGE_PARAMETERS
+import com.andmx.agent.runtime.SEND_MESSAGE_PROVIDER_DESCRIPTION
+import com.andmx.agent.runtime.SEND_MESSAGE_TIMEOUT_MS
+import com.andmx.agent.runtime.TASK_OUTPUT_MODEL_BYTES
+import com.andmx.agent.runtime.TASK_OUTPUT_PARAMETERS
+import com.andmx.agent.runtime.TASK_OUTPUT_PROVIDER_DESCRIPTION
+import com.andmx.agent.runtime.TASK_PROVIDER_DESCRIPTION
+import com.andmx.agent.runtime.TASK_STOP_MODEL_BYTES
+import com.andmx.agent.runtime.TASK_STOP_PARAMETERS
+import com.andmx.agent.runtime.TASK_STOP_PROVIDER_DESCRIPTION
+import com.andmx.agent.runtime.TASK_STOP_TIMEOUT_MS
+import com.andmx.agent.runtime.ambiguousAgentType
+import com.andmx.agent.runtime.ModelValidationIssue
+import com.andmx.agent.runtime.formatAgentBackgroundModelContent
+import com.andmx.agent.runtime.formatAgentCompletedModelContent
+import com.andmx.agent.runtime.handlerFailureContent
+import com.andmx.agent.runtime.validationIssueContent
+import com.andmx.agent.runtime.formatTaskOutputModelContent
+import com.andmx.agent.runtime.formatTaskStopModelContent
+import com.andmx.agent.runtime.invalidTaskId
+import com.andmx.agent.runtime.missingLocalAgent
+import com.andmx.agent.runtime.queuedSendMessage
+import com.andmx.agent.runtime.strictIssues
+import com.andmx.agent.runtime.toolUseError
+import com.andmx.agent.runtime.unknownAgentType
 import com.andmx.exec.files.GuestFs
 import com.andmx.llm.ApiMessage
 import com.andmx.settings.CustomSubAgent
@@ -131,7 +131,7 @@ class SubAgentOrchestrator(
             val running: Boolean,
         ) : SubAgentEvent
         data class Failed(val agentId: String, val error: String) : SubAgentEvent
-        /** Terminal state reached — emitted once per run (ZCode queued_system_notification 的触发点). */
+        /** Terminal state reached — emitted once per run (queued_system_notification 的触发点). */
         data class Terminated(
             val agentId: String,
             val status: String,
@@ -478,7 +478,7 @@ class SubAgentOrchestrator(
     }
 
     /**
-     * Resume a terminal-state sub-agent in the background (ZCode SendMessage 对齐):
+     * Resume a terminal-state sub-agent in the background (SendMessage):
      * the resumed run counts as background so its terminal notification reaches
      * the parent via queued_system_notification. Returns false for missing,
      * running, or closed agents.
@@ -616,13 +616,13 @@ class SubAgentOrchestrator(
         listTypes: suspend () -> List<String> = { listOf("Explore", "general-purpose") },
         backgroundTasks: com.andmx.agent.BackgroundTasks? = null,
     ): List<Tool> {
-        val agent = ZCodeAgentTool(
+        val agent = DelegateAgentTool(
             this, resolveAgent, listTypes,
             dynamicWorkflowEnabled = dynamicWorkflowEnabled,
         )
         return listOf(
             agent,
-            ZCodeTaskTool(
+            DelegateTaskTool(
                 this, resolveAgent, listTypes,
                 dynamicWorkflowEnabled = dynamicWorkflowEnabled,
             ),
@@ -825,7 +825,7 @@ class MultiAgentControlTool(private val orchestrator: SubAgentOrchestrator) : To
 }
 
 
-class ZCodeAgentTool(
+class DelegateAgentTool(
     private val orchestrator: SubAgentOrchestrator,
     private val resolveAgent: suspend (String?) -> CustomSubAgent? = { null },
     private val listTypes: suspend () -> List<String> = { listOf("Explore", "general-purpose") },
@@ -925,14 +925,14 @@ class ZCodeAgentTool(
     }
 }
 
-class ZCodeTaskTool(
+class DelegateTaskTool(
     private val orchestrator: SubAgentOrchestrator,
     private val resolveAgent: suspend (String?) -> CustomSubAgent? = { null },
     private val listTypes: suspend () -> List<String> = { listOf("Explore", "general-purpose") },
     private val callerToolNames: () -> Collection<String> = { listOf("Read", "Bash") },
     private val dynamicWorkflowEnabled: Boolean = false,
 ) : Tool {
-    private val agentTool = ZCodeAgentTool(
+    private val agentTool = DelegateAgentTool(
         orchestrator, resolveAgent, listTypes, callerToolNames,
         reportedName = "Task",
         dynamicWorkflowEnabled = dynamicWorkflowEnabled,
@@ -1185,7 +1185,7 @@ private fun agentStatus(state: SubAgentOrchestrator.AgentState): String = when (
 }
 
 private fun agentOutputFile(agentId: String): String {
-    val dir = java.io.File(System.getProperty("java.io.tmpdir"), "zcode-agents/local/$agentId")
+    val dir = java.io.File(System.getProperty("java.io.tmpdir"), "andmx-agents/local/$agentId")
     dir.mkdirs()
     val file = java.io.File(dir, "output.txt")
     if (!file.exists()) file.writeText("")
@@ -1226,7 +1226,7 @@ private fun JsonElement.asDouble(): Double? {
 private const val TASK_NOTIFICATION_MAX_CHARS = 120_000
 
 /**
- * ZCode `formatLocalAgentTaskNotification` 对齐：后台任务终态推送的
+ * 后台任务终态推送的
  * `<task-notification>` XML 体（queued_system_notification 的 body）。
  */
 internal fun formatAgentTaskNotification(

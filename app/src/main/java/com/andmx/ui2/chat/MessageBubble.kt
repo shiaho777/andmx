@@ -278,7 +278,7 @@ private fun AssistantProcessBlock(
             AssistantCodeComments.project(fileProjection.text)
         }
     }
-    // 长回复渐进预览（ZCode bodyPreview 对齐）：非流式超阈值先渲染预览 + 展开按钮
+    // 长回复渐进预览：非流式超阈值先渲染预览 + 展开按钮
     val previewPlan = remember(commentProjection.text, message.isStreaming) {
         if (message.isStreaming) {
             MessagePreview.Plan(commentProjection.text, commentProjection.text.length, false)
@@ -297,11 +297,11 @@ private fun AssistantProcessBlock(
         ChatFind.rebase(message.content, visibleText, highlightRanges)
             .map { com.andmx.ui2.markdown.MarkdownHighlight(it.start, it.endExclusive, it.isCurrent) }
     }
+    val contentInset = Modifier.padding(start = Chrome.gutter)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = Chrome.gutter,
                 end = Chrome.gutter,
                 top = if (process) 4.dp else 10.dp,
                 bottom = if (process) 4.dp else 8.dp,
@@ -310,13 +310,14 @@ private fun AssistantProcessBlock(
         StreamingText(
             text = visibleText,
             isStreaming = message.isStreaming,
+            modifier = contentInset,
             muted = process,
             highlightRanges = markdownHighlights,
             selectionActions = selectionActions,
         )
         if (showPreview) {
             Row(
-                Modifier
+                contentInset
                     .padding(top = 8.dp)
                     .clip(Chrome.inset)
                     .background(MaterialTheme.colorScheme.surface)
@@ -341,13 +342,13 @@ private fun AssistantProcessBlock(
             AssistantFilePreviewCards(
                 cards = fileProjection.cards,
                 fileExists = fileExists,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = contentInset.padding(top = 8.dp),
             )
         }
         if (!process && !message.isStreaming && !mergedCodeComments.isNullOrEmpty()) {
             AssistantCodeCommentCards(
                 comments = mergedCodeComments,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = contentInset.padding(top = 8.dp),
             )
         }
         val showActions = !process && !message.isStreaming && message.content.isNotBlank()
@@ -371,6 +372,8 @@ private fun AssistantProcessBlock(
     }
 }
 
+private val assistantActionIconInset = 12.5.dp
+
 @Composable
 private fun AssistantActionBar(
     createdAt: Long,
@@ -387,7 +390,7 @@ private fun AssistantActionBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp),
+            .padding(start = Chrome.gutter - assistantActionIconInset, top = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {

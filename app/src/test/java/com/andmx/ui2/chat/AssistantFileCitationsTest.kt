@@ -10,7 +10,7 @@ class AssistantFileCitationsTest {
     @Test
     fun citationBecomesLinkAndCard() {
         val projection = AssistantFileCitations.project(
-            """See ::zcode-file-citation{path="docs/report.pdf"} for details.""",
+            """See ::andmx-file-citation{path="docs/report.pdf"} for details.""",
         )
 
         assertEquals("See [report.pdf](docs/report.pdf) for details.", projection.text)
@@ -23,7 +23,7 @@ class AssistantFileCitationsTest {
     @Test
     fun singleColonCompatibilityFormIsAccepted() {
         val projection = AssistantFileCitations.project(
-            """:zcode-file-citation{path='docs/slides.pptx' artifact_kind="presentation"}""",
+            """:andmx-file-citation{path='docs/slides.pptx' artifact_kind="presentation"}""",
         )
 
         assertEquals("[slides.pptx](docs/slides.pptx)", projection.text)
@@ -34,9 +34,9 @@ class AssistantFileCitationsTest {
     fun fencedCodeAndInlineCodeAreLeftAlone() {
         val raw = """
             ```
-            ::zcode-file-citation{path="code.pdf"}
+            ::andmx-file-citation{path="code.pdf"}
             ```
-            Inline `::zcode-file-citation{path="inline.pdf"}` example.
+            Inline `::andmx-file-citation{path="inline.pdf"}` example.
         """.trimIndent()
 
         val projection = AssistantFileCitations.project(raw)
@@ -48,7 +48,7 @@ class AssistantFileCitationsTest {
     @Test
     fun incompatibleArtifactKindKeepsLinkButDropsCard() {
         val projection = AssistantFileCitations.project(
-            """::zcode-file-citation{path="docs/report.pdf" artifact_kind="document"}""",
+            """::andmx-file-citation{path="docs/report.pdf" artifact_kind="document"}""",
         )
 
         assertEquals("[report.pdf](docs/report.pdf)", projection.text)
@@ -69,8 +69,8 @@ class AssistantFileCitationsTest {
     @Test
     fun cardsAreDeduplicatedAndCappedAtTen() {
         val raw = (1..12).joinToString("\n") {
-            """::zcode-file-citation{path="docs/$it.pdf"}"""
-        } + "\n" + """::zcode-file-citation{path="docs/1.pdf"}"""
+            """::andmx-file-citation{path="docs/$it.pdf"}"""
+        } + "\n" + """::andmx-file-citation{path="docs/1.pdf"}"""
 
         val projection = AssistantFileCitations.project(raw)
 
@@ -107,7 +107,7 @@ class AssistantFileCitationsTest {
     @Test
     fun pathsWithSpacesAreEncodedForTheBodyLink() {
         val projection = AssistantFileCitations.project(
-            """::zcode-file-citation{path="docs/my report.pdf"}""",
+            """::andmx-file-citation{path="docs/my report.pdf"}""",
         )
 
         assertEquals("[my report.pdf](docs/my%20report.pdf)", projection.text)
@@ -161,7 +161,7 @@ class AssistantFileCitationsTest {
     @Test
     fun nonPreviewableCitationStillLinksWithoutCard() {
         val projection = AssistantFileCitations.project(
-            """::zcode-file-citation{path="src/Main.kt"}""",
+            """::andmx-file-citation{path="src/Main.kt"}""",
         )
 
         assertEquals("[Main.kt](src/Main.kt)", projection.text)

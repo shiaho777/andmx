@@ -6,6 +6,21 @@ import org.junit.Test
 
 class WorkspaceIgnoreTest {
     @Test
+    fun workspaceAndSearchPreferTheCurrentIgnoreFile() {
+        val root = java.nio.file.Files.createTempDirectory("andmx-ignore").toFile()
+        try {
+            assertTrue(WorkspaceIgnore.rgIgnoreFileArg(root.path).isEmpty())
+            root.resolve(WorkspaceIgnore.FILE_NAME).writeText("local.txt")
+            val rules = WorkspaceIgnore.load(root)
+            assertTrue(rules.ignores("local.txt", false))
+            assertFalse(rules.ignores("old.txt", false))
+            assertTrue(WorkspaceIgnore.rgIgnoreFileArg(root.path).contains("/root/project/.andmxignore"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun unanchoredNameMatchesAnywhere() {
         val ignore = WorkspaceIgnore.fromLines(listOf("secret.txt", "*.log"))
         assertTrue(ignore.ignores("secret.txt", false))

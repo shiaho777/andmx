@@ -1,4 +1,4 @@
-/* zcode-workflow
+/* andmx-workflow
 description: 三个不同模型的子代理协作
 */
 const fast = model('claude-haiku-4');

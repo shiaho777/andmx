@@ -1,6 +1,11 @@
 package com.andmx.ui2.settings
 
 import com.andmx.ui2.theme.choice
+import com.andmx.ui2.theme.LocalMotion
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import com.andmx.ui2.theme.LightColors
+import com.andmx.ui2.theme.DarkColors
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,33 +29,38 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.andmx.settings.BackgroundTint
-import com.andmx.ui2.theme.AccentPalette
 import com.andmx.ui2.theme.Chrome
-import com.andmx.ui2.theme.colorScheme
 
 private val miniatureShape = RoundedCornerShape(12.dp)
 
 @Composable
 internal fun ThemeModeSelector(
     selected: String,
-    palette: AccentPalette,
-    tint: BackgroundTint,
     onSelect: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val motion = LocalMotion.current
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((mode, label) in listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色")) {
             val active = selected == mode
             val background by animateColorAsState(if (active) colors.primaryContainer else Color.Transparent, label = "mode")
+            val zoom = animateFloatAsState(
+                if (active || motion.baseMs == 0) 1f else .96f,
+                motion.defaultSpatial,
+                label = "themePreview",
+            )
             Column(
-                Modifier.weight(1f).clip(Chrome.panel).background(background)
+                Modifier.weight(1f).clip(Chrome.inset).background(background)
                     .choice(active) { onSelect(mode) }.padding(7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val edge = if (active) colors.onPrimaryContainer else colors.outlineVariant
-                ThemeMiniature(mode, palette, tint, Modifier.fillMaxWidth().heightIn(max = 96.dp).aspectRatio(1.48f)
+                ThemeMiniature(mode, Modifier.fillMaxWidth().heightIn(max = 96.dp).aspectRatio(1.48f)
+                    .graphicsLayer {
+                        scaleX = zoom.value
+                        scaleY = zoom.value
+                    }
                     .border(if (active) 2.dp else 1.dp, edge, miniatureShape))
                 BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     val compact = maxWidth < 76.dp * LocalDensity.current.fontScale
@@ -66,13 +76,11 @@ internal fun ThemeModeSelector(
 }
 
 @Composable
-internal fun ThemeMiniature(mode: String, palette: AccentPalette, tint: BackgroundTint, modifier: Modifier) {
-    val light = remember(palette, tint) { palette.colorScheme(false, tint) }
-    val dark = remember(palette, tint) { palette.colorScheme(true, tint) }
+internal fun ThemeMiniature(mode: String, modifier: Modifier) {
     Canvas(modifier.clip(miniatureShape)) {
-        if (mode != "dark") miniature(light)
-        if (mode == "dark") miniature(dark)
-        if (mode == "system") clipRect(left = size.width / 2) { miniature(dark) }
+        if (mode != "dark") miniature(LightColors)
+        if (mode == "dark") miniature(DarkColors)
+        if (mode == "system") clipRect(left = size.width / 2) { miniature(DarkColors) }
     }
 }
 

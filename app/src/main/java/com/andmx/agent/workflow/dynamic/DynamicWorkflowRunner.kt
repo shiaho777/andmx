@@ -820,7 +820,7 @@ class DynamicWorkflowRunner(
             seedJson: String,
         ) {
             if (!DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
-            actorPersonas["$runId|$siteId|$ordinal"] = personaJson
+            actorPersonas["session:$runId:$siteId@$ordinal"] = personaJson
             scope.launch {
                 runCatching { host.createActor(runId, siteId, ordinal, personaJson, seedJson) }
             }
@@ -1100,18 +1100,19 @@ class DynamicWorkflowRunner(
             val obj = json.parseToJsonElement(requestJson).jsonObject
             val siteId = obj["siteId"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val ordinal = obj["ordinal"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 1
+            val sessionId = obj["sessionId"]?.jsonPrimitive?.contentOrNull.orEmpty()
             DynamicAskRequest(
                 subagentModel = runStore.readSnapshot(runId)?.subagentModel,
                 runId = runId,
                 requestId = requestId,
-                sessionId = obj["sessionId"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                sessionId = sessionId,
                 siteId = siteId,
                 ordinal = ordinal,
                 instructions = obj["instructions"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 typed = obj["typed"]?.jsonPrimitive?.contentOrNull == "true",
                 schemaJson = obj["schema"]?.toString(),
                 conversationId = obj["conversationId"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
-                personaJson = actorPersonas["$runId|$siteId|$ordinal"],
+                personaJson = actorPersonas[sessionId],
                 seedJson = obj["seedJson"]?.jsonPrimitive?.contentOrNull,
             )
         }.getOrNull()

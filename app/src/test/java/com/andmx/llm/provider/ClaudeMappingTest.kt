@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ZCode's `providerMappings.claude` is a fixed four-slot record:
+ * `providerMappings.claude` is a fixed four-slot record:
  * `Xxn = f.object({haiku, sonnet, opus, reasoning})` in the engine, with the
  * enclosing `claude` block optional. Every slot is a plain string, and blank
  * means "not set" (`mappingNotSet` = 未设置).
@@ -19,12 +19,12 @@ import org.junit.Test
 class ClaudeMappingTest {
 
     @Test
-    fun theSlotOrderMatchesTheZcodeEngineSchema() {
+    fun theSlotOrderMatchesTheEngineSchema() {
         assertEquals(listOf("haiku", "sonnet", "opus", "reasoning"), ClaudeModelMapping.SLOT_ORDER)
     }
 
     @Test
-    fun everySlotCarriesTheZcodeWording() {
+    fun everySlotCarriesTheWording() {
         val expected = mapOf(
             "haiku" to "Haiku（轻量任务）",
             "sonnet" to "Sonnet（常规任务）",
@@ -102,7 +102,7 @@ class ClaudeMappingTest {
     }
 
     @Test
-    fun anAllBlankMappingIsNormalizedAwayToMatchZcodeOptionalBlock() {
+    fun anAllBlankMappingIsNormalizedAwayToMatchOptionalBlock() {
         assertNull(normalizeClaudeMapping(null))
         assertNull(normalizeClaudeMapping(ClaudeModelMapping()))
         assertNull(normalizeClaudeMapping(ClaudeModelMapping(haiku = "", opus = "  ")))

@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.security.MessageDigest
 
 /**
- * Trust store for workspace-provided hooks (`.zcode/hooks.json`).
+ * Trust store for workspace-provided hooks (`.andmx/hooks.json`).
  *
  * A workspace can be cloned from anywhere, so its hooks must never run just
  * because the file exists. Trust is pinned to the SHA-256 of the exact file

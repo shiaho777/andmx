@@ -13,7 +13,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -23,7 +26,20 @@ import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal val MiSans = FontFamily(Font(R.font.misans_regular))
+@OptIn(ExperimentalTextApi::class)
+private fun miSansFace(weight: FontWeight, axis: Int) = Font(
+    R.font.misans_variable,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(axis)),
+)
+
+internal val MiSans = FontFamily(
+    miSansFace(FontWeight.Normal, 315),
+    miSansFace(FontWeight.Medium, 380),
+    miSansFace(FontWeight.SemiBold, 450),
+    miSansFace(FontWeight.Bold, 520),
+)
+
 internal val LocalReadingFont = compositionLocalOf<FontFamily> { FontFamily.Default }
 internal val LocalCodeDensity = compositionLocalOf<Density?> { null }
 

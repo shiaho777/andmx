@@ -3,9 +3,9 @@ package com.andmx.agent
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.andmx.agent.zcode.PlanModeState
-import com.andmx.agent.zcode.TodoState
-import com.andmx.agent.zcode.buildZCodeToolSurface
+import com.andmx.agent.runtime.PlanModeState
+import com.andmx.agent.runtime.TodoState
+import com.andmx.agent.runtime.buildRuntimeTools
 import com.andmx.exec.policy.NetworkPolicy
 import com.andmx.workspace.WorkspaceAccess
 import java.nio.file.Files
@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 class GrepGlobToolTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun surface(legacy: Boolean = true): List<Tool> = buildZCodeToolSurface(
+    private fun surface(legacy: Boolean = true): List<Tool> = buildRuntimeTools(
         context = context,
         networkPolicy = NetworkPolicy(),
         planTool = UpdatePlanTool(),

@@ -209,6 +209,10 @@ class SmokeTest {
     @Test
     fun builtInBrowserRejectsFileSchemes() {
         openNewTask()
+        listOf("任务建议", "文件", "浏览器", "工作流").forEach {
+            compose.onNodeWithText(it).assertDoesNotExist()
+        }
+        compose.onNodeWithContentDescription("更多操作").performClick()
         compose.onNodeWithText("浏览器").assertIsDisplayed().performClick()
         compose.onNode(hasSetTextAction() and hasText("网址"))
             .assertIsDisplayed()

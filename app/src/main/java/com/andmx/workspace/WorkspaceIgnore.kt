@@ -36,8 +36,10 @@ class WorkspaceIgnore private constructor(
     )
 
     companion object {
+        const val FILE_NAME = ".andmxignore"
+
         fun load(root: File): WorkspaceIgnore {
-            val file = File(root, ".zcodeignore")
+            val file = File(root, FILE_NAME)
             if (!file.isFile) return WorkspaceIgnore(emptyList())
             return fromLines(runCatching { file.readLines() }.getOrDefault(emptyList()))
         }
@@ -48,9 +50,9 @@ class WorkspaceIgnore private constructor(
 
         fun rgIgnoreFileArg(hostRoot: String?): String {
             if (hostRoot.isNullOrBlank()) return ""
-            val file = File(hostRoot, ".zcodeignore")
+            val file = File(hostRoot, FILE_NAME)
             if (!file.isFile) return ""
-            return " --ignore-file '/root/project/.zcodeignore'"
+            return " --ignore-file '/root/project/${file.name}'"
         }
 
         private fun parse(raw: String): Rule? {
