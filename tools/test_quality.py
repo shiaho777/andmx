@@ -56,6 +56,22 @@ class QualityChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lint_counts(report, {"Legacy": 3})
 
+    def test_agp_update_limit_only_covers_one_pinned_catalog_declaration(self):
+        report = self.root / "lint.xml"
+        rule = "AndroidGradlePluginVersion:com.android.application:8.5.2"
+        limits = {rule: 1}
+        warning = ('<issue severity="Warning" id="AndroidGradlePluginVersion" '
+                   'message="A newer version of com.android.application than 8.5.2 is available: 9.5.3">'
+                   '<location file="/ci/gradle/libs.versions.toml" line="2" column="7"/></issue>')
+        report.write_text(f"<issues>{warning * 3}</issues>")
+        self.assertEqual(lint_counts(report, limits), {rule: 1})
+        for before, after in [('line="2"', 'line="3"'), ("gradle/libs.versions.toml", "build.gradle.kts"),
+                              ("8.5.2", "8.5.1"), ("com.android.application", "com.android.library"),
+                              ("Warning", "Error"), ("Warning", "Fatal")]:
+            report.write_text(f"<issues>{warning}{warning.replace(before, after)}</issues>")
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                lint_counts(report, limits)
+
     def test_signed_metadata_must_match_apk_and_commit(self):
         name, code = versions(self.root)[-1]
         apk = self.root / f"andmx.{name}.APK"

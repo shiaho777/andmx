@@ -29,6 +29,8 @@ git status --short -- app/schemas
 
 Lint 错误必须清零。`config/lint-limits.json` 按规则记录已有警告上限，未列出的规则上限为零。AppStrings 通过反射加载的 `str_*` 资源单独统计，要求默认与英文资源键完全一致，其他新增未使用资源会失败。清理后同步降低相应数字。该门禁按数量比较，同一规则下新旧警告相互抵消时需要结合 HTML 报告审查。
 
+Lint 可能对版本目录中同一处 Android Gradle 插件声明重复提示有新版本。质量报告按文件、行、列和提示内容去重，仅为 `gradle/libs.versions.toml` 中的 `com.android.application` 8.5.2 保留一条更新提示。新增声明、其他插件或不同的当前版本仍需单独审查。升级插件时同步核对并删除旧版本的限额。
+
 ## 设备分组
 
 仅使用空白专用设备，先用 `adb devices` 确认序列号。脚本检测到已安装的 AndMX 或测试包会停止，不清除数据。每次运行可组合多个组。首次运行前准备 README 中列出的构建依赖和上版 Git 标签。
@@ -44,7 +46,7 @@ python3 -B tools/device_tests.py "$SERIAL" --page-size 4096 upgrade arm64 smoke 
 
 | 分组 | 覆盖范围和附加条件 |
 | --- | --- |
-| upgrade | 用同一调试密钥构建上个标签和当前源码。旧版创建随机会话、消息和偏好，新版覆盖安装后从实际数据库读回并核对版本。构建旧版时只补入测试文件 |
+| upgrade | 用同一调试密钥构建上个标签和当前源码。旧版只补入 `tools/upgrade-base/UpgradeSeedTest.kt`，创建随机会话、消息和偏好。覆盖安装后由新版 `UpgradeInstallTest` 核对版本、原始数据、搜索和分页。新版 API 的断言只放在新版测试中 |
 | smoke | 核心 UI、工作流、生命周期、队列、工作区和真实 WebView JavaScript 引擎 |
 | ui | 外观、聊天、手势、存储、协作看板、工作台和控制自检 |
 | ssh | 使用 Paramiko、临时 Git 仓库、回环地址和 adb reverse，不连接业务主机 |

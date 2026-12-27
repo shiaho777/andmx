@@ -110,10 +110,10 @@ def main():
             raise RuntimeError("Rebuild upgrade base")
         token = uuid.uuid4().hex
         install(base / "app-debug.apk", base / "app-debug-androidTest.apk", False)
-        run(PROFILES["upgrade"], 1, upgradeToken=token, upgradePhase="seed", expectedName=old[0], expectedCode=old[1])
+        run(["UpgradeSeedTest"], 1, upgradeToken=token, expectedName=old[0], expectedCode=old[1])
     install(APK / "debug/app-debug.apk", APK / "androidTest/debug/app-debug-androidTest.apk", upgrade)
     if upgrade:
-        run(PROFILES["upgrade"], 1, upgradeToken=token, upgradePhase="verify", expectedName=new[0], expectedCode=new[1])
+        run(PROFILES["upgrade"], counts["upgrade"], upgradeToken=token, expectedName=new[0], expectedCode=new[1])
         print(f"Upgrade {old[0]} → {new[0]} preserved preferences and conversation", flush=True)
     for profile in args.profiles:
         if profile == "upgrade":

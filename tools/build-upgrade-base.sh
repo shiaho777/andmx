@@ -6,8 +6,9 @@ version=$(tail -n 2 release/versions.properties | head -n 1 | cut -d= -f1)
 source_dir=$(mktemp -d)
 trap 'rm -rf "$source_dir"' EXIT
 git archive "refs/tags/v$version" | tar -x -C "$source_dir"
-fixture=app/src/androidTest/java/com/andmx/UpgradeInstallTest.kt
-cp "$fixture" "$source_dir/$fixture"
+fixture_dir="$source_dir/app/src/androidTest/java/com/andmx"
+mkdir -p "$fixture_dir"
+cp tools/upgrade-base/UpgradeSeedTest.kt "$fixture_dir/"
 if [[ $abi == arm64-v8a && -d app/build/linux-runtime/downloads ]]; then
     mkdir -p "$source_dir/app/build/linux-runtime"
     cp -R app/build/linux-runtime/downloads "$source_dir/app/build/linux-runtime/"
