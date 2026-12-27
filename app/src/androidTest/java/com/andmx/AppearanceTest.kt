@@ -1,5 +1,6 @@
 package com.andmx
 
+import android.content.res.Configuration
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.MainActivity2
@@ -33,6 +35,17 @@ class AppearanceTest {
         fun current() = runBlocking { store.settings.first() }
         val initial = current()
         fun tap(label: String) = compose.onNodeWithText(label).performScrollTo().performClick()
+        fun checkBars(label: String, light: Boolean) {
+            compose.onNodeWithText(label).assertIsSelected()
+            compose.runOnIdle {
+                val window = compose.activity.window
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                check(bars.isAppearanceLightStatusBars == light) { "Status bar theme mismatch" }
+                check(bars.isAppearanceLightNavigationBars == light) { "Navigation bar theme mismatch" }
+            }
+        }
+        val systemLight = (compose.activity.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES
         try {
             runBlocking {
                 store.update(initial.copy(locale = "zh", themeMode = "system",
@@ -46,18 +59,21 @@ class AppearanceTest {
             compose.onNodeWithText("设置").performClick()
             tap("外观")
             compose.waitUntil(5000) { compose.onAllNodesWithText("跟随系统").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("跟随系统").assertIsSelected()
+            checkBars("跟随系统", systemLight)
             compose.onNodeWithText("主题色").assertDoesNotExist()
             compose.onNodeWithText("系统取色").assertDoesNotExist()
             compose.onNodeWithText("底色浓度").assertDoesNotExist()
             tap("深色")
             compose.waitUntil(5000) { current().themeMode == "dark" }
+            checkBars("深色", false)
             tap("系统默认")
             compose.waitUntil(5000) { current().uiFont == "system" }
             tap("浅色")
             compose.waitUntil(5000) { current().themeMode == "light" }
+            checkBars("浅色", true)
             tap("跟随系统")
             compose.waitUntil(5000) { current().themeMode == "system" }
+            checkBars("跟随系统", systemLight)
             check(current().uiFont == "system")
             tap("跟随界面")
             compose.onNode(hasText("MiSans") and hasAnyAncestor(isDialog())).performClick()

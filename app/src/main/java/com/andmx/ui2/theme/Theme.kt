@@ -1,24 +1,38 @@
 package com.andmx.ui2.theme
 
-import android.app.Activity
+import android.os.Build
+import android.view.SurfaceControl
+import android.view.Window
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import com.andmx.settings.ProviderSettings
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.andmx.settings.ProviderSettings
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 val StatusSuccess = Color(0xFF46BF72)
 val StatusWarning = Color(0xFFFF8A30)
@@ -30,6 +44,9 @@ private val WorkspaceAccent = Color(0xFF365E86)
 private val WorkspaceCanvasLight = Color(0xFFF4F5F1)
 private val WorkspaceCanvasDark = Color(0xFF151715)
 private val WorkspaceCardDark = Color(0xFF2B2E2A)
+internal val SystemBarTransitionColor = Color(0xFF858783)
+private const val SystemBarFrameTimeoutMs = 2500L
+private const val SystemBarTintDurationMs = 300L
 
 internal val LightColors = lightColorScheme(
     primary = Color(0xFF444B40),
@@ -129,11 +146,65 @@ private val WorkspaceShapes = Shapes(
 internal fun SheetSystemBars() {
     val view = LocalView.current
     val window = (view as? DialogWindowProvider ?: view.parent as? DialogWindowProvider)?.window ?: return
-    val light = MaterialTheme.colorScheme.background.luminance() > .5f
+    SystemBarIcons(window, MaterialTheme.colorScheme.background.luminance() > .5f)
+}
+
+@Composable
+private fun SystemBarIcons(window: Window, light: Boolean) {
     SideEffect {
-        val controller = WindowCompat.getInsetsController(window, view)
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = light
         controller.isAppearanceLightNavigationBars = light
+    }
+}
+
+private suspend fun Window.awaitSystemBarFrame() {
+    val view = decorView
+    if (Build.VERSION.SDK_INT >= 33 && view.isHardwareAccelerated) {
+        val surface = view.rootSurfaceControl
+        if (surface != null) {
+            val committed = CompletableDeferred<Unit>()
+            SurfaceControl.Transaction().use { transaction ->
+                transaction.addTransactionCommittedListener(view.context.mainExecutor) { committed.complete(Unit) }
+                if (surface.applyTransactionOnDraw(transaction)) {
+                    view.invalidate()
+                    withTimeoutOrNull(SystemBarFrameTimeoutMs) { committed.await() }
+                    return
+                }
+            }
+        }
+    }
+    withFrameNanos { }
+}
+
+@Composable
+internal fun Modifier.workspaceSystemBars(window: Window): Modifier {
+    val light = MaterialTheme.colorScheme.background.luminance() > .5f
+    val bars = WindowInsets.systemBars
+    val switching = remember(window, light) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        mutableStateOf(controller.isAppearanceLightStatusBars != light ||
+            controller.isAppearanceLightNavigationBars != light)
+    }
+    SystemBarIcons(window, light)
+    if (!switching.value) return this
+    val opacity = remember(window, light) { Animatable(1f) }
+    val fade = LocalMotion.current.fastEffects
+    LaunchedEffect(window, light) {
+        window.awaitSystemBarFrame()
+        delay(SystemBarTintDurationMs)
+        opacity.animateTo(0f, fade)
+        switching.value = false
+    }
+    return drawWithContent {
+        drawContent()
+        val color = SystemBarTransitionColor.copy(alpha = opacity.value)
+        val bottom = bars.getBottom(this).toFloat()
+        val right = bars.getRight(this, layoutDirection).toFloat()
+        drawRect(color, size = Size(size.width, bars.getTop(this).toFloat()))
+        drawRect(color, Offset(0f, size.height - bottom), Size(size.width, bottom))
+        drawRect(color, size = Size(bars.getLeft(this, layoutDirection).toFloat(), size.height))
+        drawRect(color, Offset(size.width - right, 0f), Size(right, size.height))
     }
 }
 
@@ -147,20 +218,6 @@ fun AndMX2Theme(
     val family = rememberFont(settings.uiFont)
     val reading = if (settings.readingFont == "inherit") family else rememberFont(settings.readingFont)
     val typography = remember(family) { AndMXTypography.withFont(family) }
-
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val activity = view.context as? Activity ?: return@SideEffect
-            val window = activity.window
-            window.statusBarColor = Color.Transparent.toArgb()
-            window.navigationBarColor = Color.Transparent.toArgb()
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = !darkTheme
-            controller.isAppearanceLightNavigationBars = !darkTheme
-        }
-    }
 
     CompositionLocalProvider(
         LocalMotion provides rememberMotion(),

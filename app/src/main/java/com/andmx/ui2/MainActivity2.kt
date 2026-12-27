@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +29,7 @@ import com.andmx.settings.SettingsStore
 import com.andmx.ui2.chat.ChatScreen
 import com.andmx.ui2.chat.InboundShares
 import com.andmx.ui2.theme.AndMX2Theme
+import com.andmx.ui2.theme.workspaceSystemBars
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
@@ -78,7 +80,8 @@ class MainActivity2 : ComponentActivity() {
         super.onCreate(savedInstanceState)
         projectionDialogOpen = savedInstanceState?.getBoolean("projectionDialogOpen") == true
         projectionRequested = savedInstanceState?.getBoolean("projectionRequested") == true
-        enableEdgeToEdge()
+        val transparentBars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = transparentBars, navigationBarStyle = transparentBars)
         maybeRequestProjection(intent)
         handleInboundIntent(intent)
 
@@ -110,7 +113,7 @@ class MainActivity2 : ComponentActivity() {
                     LocalDensity provides Density(density.density, fontScale),
                 ) {
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().workspaceSystemBars(window),
                     color = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                 ) {
