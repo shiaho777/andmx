@@ -258,10 +258,12 @@ class SmokeTest {
             compose.onNodeWithText(it).assertDoesNotExist()
         }
         compose.onNodeWithContentDescription("更多操作").performClick()
-        compose.onNodeWithText("浏览器").assertIsDisplayed().performClick()
-        compose.onNode(hasSetTextAction() and hasText("网址"))
-            .assertIsDisplayed()
-            .performTextInput("file:///data/local/tmp/index.html")
+        val browser = compose.onNodeWithText("浏览器")
+        compose.waitUntil(5_000) { browser.isDisplayed() }
+        browser.assertIsDisplayed().performClick()
+        val address = compose.onNode(hasSetTextAction() and hasText("网址"))
+        compose.waitUntil(5_000) { address.isDisplayed() }
+        address.assertIsDisplayed().performTextInput("file:///data/local/tmp/index.html")
         compose.onNodeWithText("打开").performClick()
         compose.onNodeWithText("无法打开网址或保存页面。").assertIsDisplayed()
         compose.onNodeWithText("关闭").performClick()
