@@ -22,7 +22,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.core.content.FileProvider
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.andmx.data.AndmxDatabase
@@ -284,6 +283,14 @@ class SmokeTest {
     fun videoPickerAppearsOnlyForTheSelectedCompatibleModel() {
         val settings = SettingsStore(compose.activity)
         val providers = ProviderStore(compose.activity)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun interceptPicker(type: String, result: Instrumentation.ActivityResult): Instrumentation.ActivityMonitor {
+            val filter = IntentFilter(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                addDataType(type)
+            }
+            return instrumentation.addMonitor(filter, result, true)
+        }
         val id = "video-picker-smoke"
         val initial = runBlocking { settings.settings.first() }
         try {
@@ -307,7 +314,15 @@ class SmokeTest {
             compose.onNodeWithText("添加文档给模型").assertIsDisplayed()
             compose.onNodeWithText("放入项目").assertIsDisplayed()
             compose.onNodeWithText("添加视频").assertDoesNotExist()
-            Espresso.pressBack()
+            val documentPicker = interceptPicker("*/*", Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null))
+            try {
+                compose.onNodeWithText("添加文档给模型").performClick()
+                compose.waitUntil(5_000) {
+                    documentPicker.hits == 1 && compose.onAllNodesWithText("添加文档给模型").fetchSemanticsNodes().isEmpty()
+                }
+            } finally {
+                instrumentation.removeMonitor(documentPicker)
+            }
 
             compose.onNodeWithContentDescription("选择模型").performClick()
             compose.onNodeWithText("picker-video").performClick()
@@ -316,15 +331,9 @@ class SmokeTest {
             compose.onNodeWithText("添加视频").assertIsDisplayed()
             val oversized = compose.activity.cacheDir.resolve("oversized-picker-fixture.mp4")
             RandomAccessFile(oversized, "rw").use { it.setLength(VideoAttachments.MAX_FILE_BYTES + 1) }
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val picker = IntentFilter(Intent.ACTION_GET_CONTENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                addDataType("video/*")
-            }
-            val monitor = instrumentation.addMonitor(
-                picker,
+            val monitor = interceptPicker(
+                "video/*",
                 Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(oversized))),
-                true,
             )
             try {
                 compose.onNodeWithText("添加视频").performClick()
