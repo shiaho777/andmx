@@ -113,7 +113,8 @@ class MainActivity2 : ComponentActivity() {
                     LocalDensity provides Density(density.density, fontScale),
                 ) {
                 Surface(
-                    modifier = Modifier.fillMaxSize().workspaceSystemBars(window),
+                    modifier = Modifier.fillMaxSize()
+                        .workspaceSystemBars(window, followsSystem = settings.themeMode == "system"),
                     color = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                 ) {

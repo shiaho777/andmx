@@ -46,7 +46,6 @@ private val WorkspaceCanvasDark = Color(0xFF151715)
 private val WorkspaceCardDark = Color(0xFF2B2E2A)
 internal val SystemBarTransitionColor = Color(0xFF858783)
 private const val SystemBarFrameTimeoutMs = 2500L
-private const val SystemBarTintDurationMs = 300L
 
 internal val LightColors = lightColorScheme(
     primary = Color(0xFF444B40),
@@ -169,7 +168,6 @@ private suspend fun Window.awaitSystemBarFrame() {
                 if (surface.applyTransactionOnDraw(transaction)) {
                     view.invalidate()
                     withTimeoutOrNull(SystemBarFrameTimeoutMs) { committed.await() }
-                    return
                 }
             }
         }
@@ -178,7 +176,7 @@ private suspend fun Window.awaitSystemBarFrame() {
 }
 
 @Composable
-internal fun Modifier.workspaceSystemBars(window: Window): Modifier {
+internal fun Modifier.workspaceSystemBars(window: Window, followsSystem: Boolean): Modifier {
     val light = MaterialTheme.colorScheme.background.luminance() > .5f
     val bars = WindowInsets.systemBars
     val switching = remember(window, light) {
@@ -192,7 +190,8 @@ internal fun Modifier.workspaceSystemBars(window: Window): Modifier {
     val fade = LocalMotion.current.fastEffects
     LaunchedEffect(window, light) {
         window.awaitSystemBarFrame()
-        delay(SystemBarTintDurationMs)
+        val duration = if (followsSystem) android.R.integer.config_mediumAnimTime else android.R.integer.config_shortAnimTime
+        delay(window.context.resources.getInteger(duration).toLong())
         opacity.animateTo(0f, fade)
         switching.value = false
     }
