@@ -1,20 +1,17 @@
 package com.andmx.agent.workflow.script
 
 import android.content.Context
-import android.webkit.WebView
+import com.andmx.agent.workflow.WorkflowWebView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.json.JSONObject
 import org.json.JSONTokener
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 interface WorkflowScriptAnalyzer {
     suspend fun analyze(script: String): WorkflowAnalysis
@@ -76,8 +73,7 @@ class WebViewWorkflowScriptAnalyzer(
 ) : WorkflowScriptAnalyzer {
 
     private val lock = Mutex()
-    private var webView: WebView? = null
-    private var ready = false
+    private var webView: WorkflowWebView? = null
 
     override suspend fun analyze(script: String): WorkflowAnalysis = lock.withLock {
         val root = call("prepare", script)
@@ -94,9 +90,8 @@ class WebViewWorkflowScriptAnalyzer(
 
     /** 释放 WebView。长期持有会白占一个渲染进程，界面销毁时应当调用。 */
     suspend fun close() = withContext(Dispatchers.Main.immediate) {
-        webView?.destroy()
+        webView?.close()
         webView = null
-        ready = false
     }
 
     private suspend fun call(method: String, script: String): JsonObject {
@@ -124,10 +119,8 @@ class WebViewWorkflowScriptAnalyzer(
 
     private suspend fun evaluate(script: String, method: String): String? =
         withTimeoutOrNull(analyzeTimeoutMs) {
-            ensureReady()
             withContext(Dispatchers.Main.immediate) {
-                val view = webView
-                    ?: throw WorkflowAnalyzerUnavailableException("分析器 WebView 已释放")
+                val view = ensureReady()
                 val quoted = JSONObject.quote(script)
                 val js = """
                     (function(){
@@ -141,39 +134,24 @@ class WebViewWorkflowScriptAnalyzer(
                       }
                     })()
                 """.trimIndent()
-                view.evaluateJavascriptSuspend(js)
+                view.evaluate(js)
             }
         }
 
-    private suspend fun ensureReady() {
-        if (ready) return
-        withContext(Dispatchers.Main.immediate) {
-            if (ready) return@withContext
-            val view = webView ?: createWebView().also { webView = it }
-            if (ready) return@withContext
-
-            // 首选：以 file:// 页面加载 assets 里的 analyzer.js——子资源由 WebView 自己取，
-            // 不必把 4 MiB 源码经 JNI 灌一遍。
-            view.loadUrl(ASSET_URL)
-            if (awaitReady(view)) {
-                ready = true
-                return@withContext
+    private suspend fun ensureReady(): WorkflowWebView {
+        val page = webView?.takeUnless { it.closed } ?: createWebView().also { webView = it }
+        if (page.ready) return page
+        page.view.loadUrl(ASSET_URL)
+        if (!awaitReady(page)) {
+            if (page.closed) throw WorkflowAnalyzerUnavailableException("分析器 WebView 已释放")
+            page.view.loadUrl(BLANK_URL)
+            page.evaluate(readAnalyzerSource())
+            if (!awaitReady(page)) {
+                throw WorkflowAnalyzerUnavailableException("分析器未能在 ${readyTimeoutMs * 2}ms 内就绪")
             }
-
-            // 兜底：个别 WebView 实现对 file:// 子资源很保守。直接把 bundle 注进 about:blank。
-            // 慢一点，但把「某个厂商的 WebView 不认这条路」从致命故障降级成一次多余的重试。
-            view.loadUrl(BLANK_URL)
-            view.evaluateJavascriptSuspend(readAnalyzerSource())
-            if (awaitReady(view)) {
-                ready = true
-                return@withContext
-            }
-
-            throw WorkflowAnalyzerUnavailableException(
-                "分析器未能在 ${readyTimeoutMs * 2}ms 内就绪：$HTML_ASSET 与 ${JS_ASSET} 都在 assets 里，"
-                    + "但 WebView 无法执行（是否停用了 Android System WebView？）",
-            )
         }
+        page.ready = true
+        return page
     }
 
     /**
@@ -182,10 +160,11 @@ class WebViewWorkflowScriptAnalyzer(
      * 不靠 `onPageFinished` 排序：4 MiB 脚本解析完才算真就绪，而 `onPageFinished` 会在那之前
      * 就触发。直接问 `typeof __DWF` 最快也最准。
      */
-    private suspend fun awaitReady(view: WebView): Boolean {
+    private suspend fun awaitReady(view: WorkflowWebView): Boolean {
         val deadline = System.currentTimeMillis() + readyTimeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val probe = view.evaluateJavascriptSuspend("typeof __DWF")
+            val probe = view.evaluate("typeof __DWF")
+            if (view.closed) throw WorkflowAnalyzerUnavailableException("分析器 WebView 已释放")
             if (probe != null && probe.contains("object")) return true
             delay(POLL_INTERVAL_MS)
         }
@@ -195,22 +174,10 @@ class WebViewWorkflowScriptAnalyzer(
     private fun readAnalyzerSource(): String =
         context.assets.open(JS_ASSET).bufferedReader().use { it.readText() }
 
-    private fun createWebView(): WebView {
+    private fun createWebView(): WorkflowWebView {
         requireAsset()
         return try {
-            WebView(context.applicationContext).apply {
-                settings.javaScriptEnabled = true
-                // 页面与被加载的 analyzer.js 都在 assets 里，file:// 必须允许；
-                // 跨源读、ContentProvider、网络三样都关掉，用户脚本没有出口。
-                settings.allowFileAccess = true
-                settings.allowContentAccess = false
-                settings.allowFileAccessFromFileURLs = false
-                settings.allowUniversalAccessFromFileURLs = false
-                settings.blockNetworkLoads = true
-                settings.domStorageEnabled = false
-                settings.databaseEnabled = false
-                settings.loadsImagesAutomatically = false
-            }
+            WorkflowWebView(context) { if (webView === it) webView = null }
         } catch (e: Throwable) {
             throw WorkflowAnalyzerUnavailableException("无法创建 WebView：${e.message}", e)
         }
@@ -237,15 +204,3 @@ class WebViewWorkflowScriptAnalyzer(
         const val POLL_INTERVAL_MS = 20L
     }
 }
-
-/** `evaluateJavascript` 的回调收成挂起函数，好让超时能真正打断等待。 */
-private suspend fun WebView.evaluateJavascriptSuspend(js: String): String? =
-    suspendCancellableCoroutine { cont ->
-        try {
-            evaluateJavascript(js) { value ->
-                if (cont.isActive) cont.resume(value)
-            }
-        } catch (e: Throwable) {
-            if (cont.isActive) cont.resumeWithException(e)
-        }
-    }

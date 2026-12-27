@@ -231,6 +231,11 @@ async function main(): Promise<void> {
       ["frameElement", {}],
     ];
     for (const [name, value] of wakeSources) realm.global[name] = value;
+    let navigations = 0;
+    Object.defineProperty(realm.global, "location", {
+      configurable: false,
+      set() { navigations++; },
+    });
 
     const present = wakeSources
       .map(([name]) => name)
@@ -238,6 +243,7 @@ async function main(): Promise<void> {
     check("[sanitized] 注入的唤醒源都在", present.length === wakeSources.length, present);
 
     applyRealmSanitizer(realm);
+    check("[sanitized] 净化不触发 iframe 导航", navigations === 0, navigations);
 
     const remaining = wakeSources
       .map(([name]) => name)

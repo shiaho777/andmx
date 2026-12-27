@@ -98,7 +98,7 @@ internal class WorkflowCoordinator(
             return try {
                 runDynamicAsk(request, continuation = null)
             } finally {
-                dynamicAskJobs.remove(request.requestId)
+                if (job != null) dynamicAskJobs.remove(request.requestId, job)
             }
         }
 
@@ -111,7 +111,7 @@ internal class WorkflowCoordinator(
             return try {
                 runDynamicAsk(request, continuation = verdictJson)
             } finally {
-                dynamicAskJobs.remove(request.requestId)
+                if (job != null) dynamicAskJobs.remove(request.requestId, job)
             }
         }
 

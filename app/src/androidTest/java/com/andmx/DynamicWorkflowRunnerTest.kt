@@ -156,6 +156,50 @@ class DynamicWorkflowRunnerTest {
     }
 
     @Test
+    fun rendererExitPausesRunAndResumesOnlyTheUnfinishedAsk() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val analyzer = WebViewWorkflowScriptAnalyzer(context)
+        val host = Host().apply { blockSecondAsk = true }
+        val store = WorkflowStore(context, GuestFs(context))
+        val journals = WorkflowJournalStore(context)
+        val runner = DynamicWorkflowRunner(context, analyzer, host, store, journals, scope)
+        try {
+            val script = """
+                const worker = agent('worker');
+                const first = await worker.ask('first');
+                const second = await worker.ask('second');
+                return first + '|' + second;
+            """.trimIndent()
+            val (id, error) = runner.start(script, cwd = "/root/project", conversationId = 0L)
+            val runId = checkNotNull(id) { error.orEmpty() }
+            kotlinx.coroutines.withTimeout(30_000) { host.secondAskStarted.await() }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                val view = checkNotNull(runner.rendererView)
+                if (android.os.Build.VERSION.SDK_INT >= 29 && view.webViewRenderProcess != null) {
+                    assertTrue(view.webViewRenderProcess!!.terminate())
+                } else {
+                    view.loadUrl("chrome://crash")
+                }
+            }
+            suspend fun awaitStatus(status: WorkflowRunStatus) = kotlinx.coroutines.withTimeout(20_000) {
+                while (store.readSnapshot(runId)?.status != status) delay(50)
+            }
+            awaitStatus(WorkflowRunStatus.paused)
+            assertTrue(store.readSnapshot(runId)?.failure?.recoverable == true)
+            assertNotNull(journals.load(runId))
+            val (resumed, failure) = runner.resume(runId)
+            assertTrue(failure.orEmpty(), resumed)
+            awaitStatus(WorkflowRunStatus.completed)
+            assertEquals(listOf("first", "second", "second"), host.instructions.toList())
+        } finally {
+            runner.close()
+            analyzer.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun runsScriptThroughRealWebViewAndPersistsJournal() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

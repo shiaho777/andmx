@@ -5,6 +5,7 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import com.andmx.agent.workflow.WorkflowWebView
 import com.andmx.agent.workflow.WorkflowArtifact
 import com.andmx.agent.workflow.WorkflowFailure
 import com.andmx.agent.workflow.WorkflowGraph
@@ -20,7 +21,11 @@ import com.andmx.agent.workflow.script.WorkflowAnalysis
 import com.andmx.agent.workflow.script.WorkflowScriptAnalyzer
 import com.andmx.data.WorkflowJournalStore
 import com.andmx.data.WorkflowStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -41,7 +46,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
-import kotlin.coroutines.resume
+import java.util.concurrent.ConcurrentHashMap
 
 data class DynamicAskRequest(
     val runId: String,
@@ -199,13 +204,9 @@ class DynamicWorkflowRunner(
     private val scope: CoroutineScope,
 ) {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
-    private val pendingAsks = java.util.concurrent.ConcurrentHashMap<String, DynamicAskRequest>()
-    private val pendingSnippets =
-        java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<String>>()
-    private val actorPersonas = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val runCwds = java.util.concurrent.ConcurrentHashMap<String, String>()
-    @Volatile private var webView: WebView? = null
-    @Volatile private var ready = false
+    @Volatile private var bridge: Bridge? = null
+    @get:androidx.annotation.VisibleForTesting
+    internal val rendererView: WebView? get() = bridge?.page?.view
     private val lock = kotlinx.coroutines.sync.Mutex()
     private val snapshotLock = Mutex()
 
@@ -260,7 +261,6 @@ class DynamicWorkflowRunner(
             definitionId = KIND,
         )
         runStore.writeRunRow(snapshot, conversationId)
-        runCwds[runId] = cwd
         val importedJournals = importJournalFrom?.let { loadJournalChain(it) }
         val config = configJson(
             runId = runId,
@@ -274,7 +274,7 @@ class DynamicWorkflowRunner(
             importedJournals = importedJournals,
             maxConcurrency = maxConcurrency,
         )
-        val error = launch(config)
+        val error = launch(runId, cwd, config)
         return if (error == null) runId to null else {
             updateSnapshot(runId) { it.copy(status = WorkflowRunStatus.failed, updatedAt = Instant.now().toString()) }
             null to error
@@ -299,8 +299,6 @@ class DynamicWorkflowRunner(
         }
         if (!analysis.ok) return false to "Workflow script no longer compiles."
         val lowered = loweredOf(analysis) ?: return false to "workflow analysis did not produce a lowered body"
-        updateSnapshot(runId) { it.copy(status = WorkflowRunStatus.running, updatedAt = Instant.now().toString()) }
-        runCwds[runId] = cwd
         val config = configJson(
             runId = runId,
             analysis = analysis,
@@ -311,7 +309,16 @@ class DynamicWorkflowRunner(
             conversationId = runStore.conversationId(runId),
             maxConcurrency = existing?.maxConcurrency,
         )
-        val error = launch(config)
+        snapshotLock.withLock {
+            val current = runStore.readSnapshot(runId) ?: return false to "Workflow run $runId is missing."
+            if (current.pauseReason == "superseded") return false to "Workflow run $runId was superseded."
+            runStore.writeSnapshot(current.copy(
+                status = WorkflowRunStatus.running, updatedAt = Instant.now().toString(),
+                completedAt = null, failure = null, pauseReason = null,
+            ))
+        }
+        val error = launch(runId, cwd, config)
+        if (error != null) pauseAfterExit(runId)
         return if (error == null) true to null else false to error
     }
 
@@ -320,12 +327,10 @@ class DynamicWorkflowRunner(
         if (!prepared.ok) return SnippetEvalOutcome.Diagnostics(prepared.diagnostics)
         val lowered = prepared.lowered
             ?: return SnippetEvalOutcome.Failed("DriverError", "snippet compilation did not produce a lowered body", emptyList(), false)
-        val view = ensureWebView()
+        val renderer = ensureRenderer()
             ?: return SnippetEvalOutcome.Failed("DriverError", "dynamic workflow WebView is unavailable", emptyList(), false)
         val runId = "dwfeval-${UUID.randomUUID()}"
-        val settled = kotlinx.coroutines.CompletableDeferred<String>()
-        pendingSnippets[runId] = settled
-        runCwds[runId] = cwd
+        val settled = CompletableDeferred<String>()
         try {
             val config = buildJsonObject {
                 put("runId", runId)
@@ -334,10 +339,14 @@ class DynamicWorkflowRunner(
                 put("timeoutMs", timeoutMs)
             }.toString()
             withContext(Dispatchers.Main.immediate) {
-                view.evaluateJavascript(
+                renderer.pendingSnippets[runId] = settled
+                if (renderer.page.closed) {
+                    return@withContext renderer.snippetFailed(runId, RENDERER_LOST)
+                }
+                renderer.runCwds[runId] = cwd
+                renderer.page.send(
                     "window.__DWF_RUNNER.evalSnippet(${JSONObject.quote(config)})" +
                         ".catch(function(e){ __andmx.snippetFailed(${JSONObject.quote(runId)}, String((e&&e.message)||e)); })",
-                    null,
                 )
             }
             val raw = kotlinx.coroutines.withTimeoutOrNull(timeoutMs + SNIPPET_SETTLE_GRACE_MS) { settled.await() }
@@ -349,29 +358,24 @@ class DynamicWorkflowRunner(
                 )
             return decodeSnippetResult(raw)
         } finally {
-            pendingSnippets.remove(runId)
-            runCwds.remove(runId)
-            if (!settled.isCompleted) scope.launch { cancel(runId) }
+            renderer.pendingSnippets.remove(runId)
+            renderer.runCwds.remove(runId)
+            if (!settled.isCompleted) renderer.postJs("cancel", runId)
         }
     }
 
     suspend fun cancel(runId: String) {
-        runCwds.remove(runId)
         withContext(Dispatchers.Main.immediate) {
-            webView?.evaluateJavascript(
-                "window.__DWF_RUNNER && window.__DWF_RUNNER.cancel(${JSONObject.quote(runId)})",
-                null,
-            )
+            bridge?.page?.send("window.__DWF_RUNNER && window.__DWF_RUNNER.cancel(${JSONObject.quote(runId)})")
         }
     }
 
     suspend fun supersede(runId: String, byRunId: String): Boolean {
-        val view = ensureWebView()
-        val stopped = if (view == null) {
+        val renderer = ensureRenderer()
+        val stopped = if (renderer == null) {
             false
         } else {
-            val raw = evaluate(
-                view,
+            val raw = renderer.page.evaluate(
                 "String(window.__DWF_RUNNER.stop(" +
                     "${JSONObject.quote(runId)},${JSONObject.quote("superseded")},${JSONObject.quote(byRunId)}))",
             )
@@ -400,9 +404,8 @@ class DynamicWorkflowRunner(
     }
 
     suspend fun markMutating(runId: String, siteId: String, ordinal: Int): Boolean {
-        val view = ensureWebView() ?: return false
-        val raw = evaluate(
-            view,
+        val renderer = ensureRenderer() ?: return false
+        val raw = renderer.page.evaluate(
             "String(window.__DWF_RUNNER.markMutating(" +
                 "${JSONObject.quote(runId)},${JSONObject.quote(siteId)},$ordinal))",
         )
@@ -410,9 +413,8 @@ class DynamicWorkflowRunner(
     }
 
     suspend fun fillHole(runId: String, fillJson: String): Pair<Boolean, String?> {
-        val view = ensureWebView() ?: return false to "dynamic workflow WebView is unavailable"
-        val raw = evaluate(
-            view,
+        val renderer = ensureRenderer() ?: return false to "dynamic workflow WebView is unavailable"
+        val raw = renderer.page.evaluate(
             "JSON.stringify(window.__DWF_RUNNER.fillHole(" +
                 "${JSONObject.quote(runId)},${JSONObject.quote(fillJson)}))",
         ) ?: return false to "fill hole returned no result"
@@ -425,9 +427,8 @@ class DynamicWorkflowRunner(
     }
 
     suspend fun openHoles(runId: String): String {
-        val view = ensureWebView() ?: return "[]"
-        val raw = evaluate(
-            view,
+        val renderer = ensureRenderer() ?: return "[]"
+        val raw = renderer.page.evaluate(
             "JSON.stringify(window.__DWF_RUNNER.openHoles(${JSONObject.quote(runId)}))",
         ) ?: return "[]"
         return runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull() ?: raw
@@ -435,75 +436,64 @@ class DynamicWorkflowRunner(
 
     suspend fun close() {
         withContext(Dispatchers.Main.immediate) {
-            webView?.destroy()
-            webView = null
-            ready = false
+            bridge?.disconnect()
         }
     }
 
-    private suspend fun launch(config: String): String? {
-        val view = ensureWebView() ?: return "dynamic workflow WebView is unavailable"
+    private suspend fun launch(runId: String, cwd: String, config: String): String? {
+        val renderer = ensureRenderer() ?: return "dynamic workflow WebView is unavailable"
         return withContext(Dispatchers.Main.immediate) {
-            view.evaluateJavascript(
+            if (renderer.page.closed) return@withContext RENDERER_LOST
+            renderer.runCwds[runId] = cwd
+            renderer.page.send(
                 "window.__DWF_RUNNER.start(${JSONObject.quote(config)})" +
                     ".catch(function(e){ __andmx.log(String((e&&e.stack)||e)); })",
-                null,
             )
             null
         }
     }
 
-    private suspend fun ensureWebView(): WebView? = lock.withLock {
-        if (ready) return@withLock webView
-        val view = withContext(Dispatchers.Main.immediate) {
-            webView ?: createWebView().also { webView = it }
-        }
-        if (view == null) return@withLock null
+    private suspend fun ensureRenderer(): Bridge? = lock.withLock {
         withContext(Dispatchers.Main.immediate) {
-            view.loadUrl(ASSET_URL)
-        }
-        val deadline = System.currentTimeMillis() + READY_TIMEOUT_MS
-        while (System.currentTimeMillis() < deadline) {
-            val probe = evaluate(view, "typeof window.__DWF_RUNNER")
-            if (probe != null && probe.contains("object")) {
-                ready = true
-                return@withLock view
+            val renderer = bridge ?: runCatching { Bridge() }.getOrElse {
+                Log.e("DynamicWorkflowRunner", "Cannot create workflow WebView", it)
+                return@withContext null
+            }.also { bridge = it }
+            val page = renderer.page
+            if (page.ready) return@withContext renderer
+            page.view.loadUrl(ASSET_URL)
+            val deadline = android.os.SystemClock.elapsedRealtime() + READY_TIMEOUT_MS
+            while (!page.closed && android.os.SystemClock.elapsedRealtime() < deadline) {
+                val probe = page.evaluate("typeof window.__DWF_RUNNER")
+                if (probe != null && probe.contains("object") && !page.closed) {
+                    page.ready = true
+                    return@withContext renderer
+                }
+                if (!page.closed) delay(50)
             }
-            delay(50)
+            renderer.disconnect()
+            null
         }
-        null
     }
 
-    private suspend fun evaluate(view: WebView, script: String): String? =
-        withContext(Dispatchers.Main.immediate) {
-            kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-                view.evaluateJavascript(script) { value -> cont.resume(value) }
-            }
+    private suspend fun pauseAfterExit(runId: String) {
+        snapshotLock.withLock {
+            val current = runStore.readSnapshot(runId) ?: return
+            if (current.status != WorkflowRunStatus.running) return
+            val saved = journalStore.load(runId) != null
+            val now = Instant.now().toString()
+            runStore.writeSnapshot(current.copy(
+                status = if (saved) WorkflowRunStatus.paused else WorkflowRunStatus.failed,
+                pauseReason = if (saved) "renderer_gone" else null,
+                updatedAt = now,
+                completedAt = if (saved) null else now,
+                failure = WorkflowFailure(
+                    kind = if (saved) "interrupted" else "workflow",
+                    code = "renderer_gone", message = RENDERER_LOST, recoverable = saved, retryable = saved,
+                ),
+            ))
         }
-
-    private fun createWebView(): WebView? = runCatching {
-        WebView(context.applicationContext).apply {
-            settings.javaScriptEnabled = true
-            settings.allowFileAccess = true
-            settings.allowContentAccess = false
-            settings.allowFileAccessFromFileURLs = false
-            settings.allowUniversalAccessFromFileURLs = false
-            settings.blockNetworkLoads = true
-            settings.domStorageEnabled = false
-            settings.databaseEnabled = false
-            settings.loadsImagesAutomatically = false
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
-                    Log.d(
-                        "DynamicWorkflowRunner",
-                        "${message.message()} @${message.sourceId()}:${message.lineNumber()}",
-                    )
-                    return true
-                }
-            }
-            addJavascriptInterface(Bridge(), "__andmx")
-        }
-    }.getOrNull()
+    }
 
     private fun configJson(
         runId: String,
@@ -546,27 +536,6 @@ class DynamicWorkflowRunner(
     private fun sha256(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
             .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-
-    private fun postJs(method: String, vararg args: String) {
-        val view = webView ?: return
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            val quoted = args.joinToString(",") { JSONObject.quote(it) }
-            view.evaluateJavascript(
-                "window.__DWF_RUNNER && window.__DWF_RUNNER.$method($quoted)",
-                null,
-            )
-        }
-    }
-
-    private fun postJsRaw(method: String, vararg args: String) {
-        val view = webView ?: return
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            view.evaluateJavascript(
-                "window.__DWF_RUNNER && window.__DWF_RUNNER.$method(${args.joinToString(",")})",
-                null,
-            )
-        }
-    }
 
     private fun updateSnapshot(runId: String, transform: (WorkflowRunSnapshot) -> WorkflowRunSnapshot) {
         scope.launch {
@@ -791,16 +760,58 @@ class DynamicWorkflowRunner(
         )
     }
 
-    inner class Bridge {
+    private inner class Bridge {
+        val runCwds = ConcurrentHashMap<String, String>()
+        val pendingSnippets = ConcurrentHashMap<String, CompletableDeferred<String>>()
+        val pendingAsks = ConcurrentHashMap<String, DynamicAskRequest>()
+        val actorPersonas = ConcurrentHashMap<String, String>()
+        val page = WorkflowWebView(context) { disconnect() }
+        private val requests = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+
+        init {
+            page.view.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                    Log.d("DynamicWorkflowRunner", "${message.message()} @${message.sourceId()}:${message.lineNumber()}")
+                    return true
+                }
+            }
+            page.view.addJavascriptInterface(this, "__andmx")
+        }
+
+        fun disconnect() {
+            if (bridge !== this) return
+            bridge = null
+            page.close()
+            requests.cancel()
+            pendingAsks.keys.forEach { host.cancelAsk(it) }
+            pendingAsks.clear()
+            pendingSnippets.keys.forEach { snippetFailed(it, RENDERER_LOST) }
+            runCwds.keys.forEach { runId ->
+                if (runId !in pendingSnippets.keys) scope.launch { pauseAfterExit(runId) }
+            }
+            runCwds.clear()
+            actorPersonas.clear()
+        }
+
+        fun postJs(method: String, vararg args: String) {
+            postJsRaw(method, *args.map { JSONObject.quote(it) }.toTypedArray())
+        }
+
+        private fun postJsRaw(method: String, vararg args: String) {
+            requests.launch(Dispatchers.Main) {
+                page.send("window.__DWF_RUNNER && window.__DWF_RUNNER.$method(${args.joinToString(",")})")
+            }
+        }
+
         @JavascriptInterface
         fun saveJournal(runId: String, journal: String) {
-            if (!DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
+            if (page.closed || !DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
             runCatching { journalStore.saveBlocking(runId, journal) }
         }
 
         @JavascriptInterface
         fun emit(runId: String, eventJson: String) {
-            if (!DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
+            if (page.closed || !DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
             val event = runCatching { json.parseToJsonElement(eventJson).jsonObject }.getOrNull()
             val type = event?.get("type")?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "event" }
             val message = event?.get("message")?.jsonPrimitive?.contentOrNull
@@ -819,9 +830,9 @@ class DynamicWorkflowRunner(
             personaJson: String,
             seedJson: String,
         ) {
-            if (!DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
+            if (page.closed || !DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
             actorPersonas["session:$runId:$siteId@$ordinal"] = personaJson
-            scope.launch {
+            requests.launch {
                 runCatching { host.createActor(runId, siteId, ordinal, personaJson, seedJson) }
             }
         }
@@ -831,8 +842,8 @@ class DynamicWorkflowRunner(
 
         @JavascriptInterface
         fun startAsk(runId: String, requestId: String, requestJson: String) {
-            if (!DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
-            scope.launch {
+            if (page.closed || !DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
+            requests.launch {
                 val request = parseAsk(runId, requestId, requestJson) ?: return@launch
                 pendingAsks[requestId] = request
                 val result = runCatching { host.ask(request) }
@@ -844,7 +855,7 @@ class DynamicWorkflowRunner(
         @JavascriptInterface
         fun continueAsk(requestId: String, verdictJson: String) {
             val request = pendingAsks[requestId] ?: return
-            scope.launch {
+            requests.launch {
                 val result = runCatching { host.continueAsk(request, verdictJson) }
                     .getOrElse { DynamicAskResult.Fail(it.message ?: "agent failed") }
                 postJs("askResult", requestId, askResultJson(result))
@@ -853,8 +864,7 @@ class DynamicWorkflowRunner(
 
         @JavascriptInterface
         fun cancelAsk(requestId: String) {
-            pendingAsks.remove(requestId)
-            host.cancelAsk(requestId)
+            if (!page.closed && pendingAsks.remove(requestId) != null) host.cancelAsk(requestId)
         }
 
         @JavascriptInterface
@@ -871,7 +881,7 @@ class DynamicWorkflowRunner(
                 )
                 return
             }
-            scope.launch {
+            requests.launch {
                 val result = runCatching { host.worldRead(op, normalizedArgs) }
                 result.onSuccess {
                     postJsRaw(
@@ -895,7 +905,7 @@ class DynamicWorkflowRunner(
 
         @JavascriptInterface
         fun publishArtifact(requestId: String, requestJson: String) {
-            scope.launch {
+            requests.launch {
                 val parsed = runCatching { json.parseToJsonElement(requestJson).jsonObject }.getOrNull()
                 val runId = parsed?.get("runId")?.jsonPrimitive?.contentOrNull.orEmpty()
                 if (!DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) {
@@ -933,7 +943,10 @@ class DynamicWorkflowRunner(
 
         @JavascriptInterface
         fun settled(runId: String, settlementJson: String) {
-            if (!DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
+            if (page.closed || !DynamicWorkflowBridgeSecurity.isSafeRunId(runId)) return
+            if (runCwds.remove(runId) == null) return
+            pendingAsks.entries.removeAll { it.value.runId == runId }
+            actorPersonas.keys.removeAll { it.startsWith("session:$runId:") }
             val settlement = runCatching { json.parseToJsonElement(settlementJson).jsonObject }.getOrNull()
             val statusText = settlement?.get("status")?.jsonPrimitive?.contentOrNull.orEmpty()
             val stopReason = settlement?.get("reason")?.jsonPrimitive?.contentOrNull
@@ -1095,7 +1108,7 @@ class DynamicWorkflowRunner(
         )
     }
 
-    private suspend fun parseAsk(runId: String, requestId: String, requestJson: String): DynamicAskRequest? =
+    private suspend fun Bridge.parseAsk(runId: String, requestId: String, requestJson: String): DynamicAskRequest? =
         runCatching {
             val obj = json.parseToJsonElement(requestJson).jsonObject
             val siteId = obj["siteId"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -1118,6 +1131,7 @@ class DynamicWorkflowRunner(
         }.getOrNull()
 
     companion object {
+        private const val RENDERER_LOST = "Workflow WebView renderer exited"
         const val DEFAULT_MAX_CONCURRENCY = 4
         const val SNIPPET_SETTLE_GRACE_MS = 30_000L
         const val KIND = "dynamic"

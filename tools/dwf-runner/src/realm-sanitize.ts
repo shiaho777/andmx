@@ -17,7 +17,7 @@ export const CELL_REALM_SANITIZER = String.raw`(function () {
   for (var i = 0; i < names.length; i++) {
     var name = names[i];
     try { delete globalThis[name]; } catch (e) { /* 浏览器里有些是 non-configurable */ }
-    try { globalThis[name] = undefined; } catch (e) { /* 只读属性，放弃 */ }
+    try { Object.defineProperty(globalThis, name, { value: undefined }); } catch (e) {}
   }
   // 与父窗口的联系必须断开：脚本能对宿主说话的唯一通道是 __send。
   var severed = ["parent", "top", "opener", "frames", "self"];

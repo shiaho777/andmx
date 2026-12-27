@@ -56,6 +56,12 @@ python3 -B tools/device_tests.py "$SERIAL" --page-size 4096 upgrade arm64 smoke 
 
 新增设备用例时维护 `tools/device_tests.py` 中的分组。清单检查拒绝重复或遗漏。脚本校验 AndroidJUnitRunner 的原始状态码、开始与完成数和最终结果，假设跳过也会失败。
 
+### 排查 WebView 进程退出
+
+GitHub Actions 的模拟器自动采集失败诊断。测试失败时，下载 `quality-device` 中的 `device.log`，找到最后一个开始但未完成的测试。按时间和进程号核对 Android 的 `exit-info`、崩溃堆栈、Chromium 日志和 WebView 版本。单独出现 `Renderer process ... crash detected` 也可能是最后一个 WebView 被释放。若同一进程紧接着记录 `killing application`，再核对应用退出信号和关联 WebView 的退出回调。诊断不会重试或改写失败结果。本地仅在专用测试设备上加 `--diagnostics`，日志可能包含其他进程信息。
+
+`rendererExitPausesRunAndResumesOnlyTheUnfinishedAsk` 在第二次请求挂起时主动终止渲染进程，要求应用继续存活、工作流暂停、运行记录保留。显式恢复后，已完成的第一步只能执行一次。
+
 ## ARM64 发布验收
 
 手动工作流 `ARM64 qualification` 仅允许 main，使用 `andmx-device-lab` 专用 runner 组和 `arm64-lab` 环境。为该组限制可运行的工作流，为环境限制 main 并设置审批。使用临时 Linux runner 和可重置的专用设备，分别配置环境变量 `ANDMX_PHYSICAL_SERIAL`、`ANDMX_4K_SERIAL`、`ANDMX_16K_SERIAL`，选择对应目标运行。每轮开始前由设备池提供空白设备。没有设备池时在本地按上节执行，并保存验收日志。

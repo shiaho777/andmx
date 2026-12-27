@@ -2,11 +2,11 @@ import json
 import struct
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 from agent_evals import evaluate
-from device_tests import check_result, test_inventory
+from device_tests import check_result, run_instrumentation, test_inventory
 from quality import history_metrics, lint_counts
 from verify_release import NOTES, ROOT, verify_library, verify_manifest, versions
 
@@ -120,6 +120,18 @@ class QualityChecks(unittest.TestCase):
                 check_result(bad, 1)
         with self.assertRaises(RuntimeError):
             check_result(output, 2)
+
+    def test_crash_preserves_evidence_and_fails_without_retry(self):
+        crash = "INSTRUMENTATION_RESULT: shortMsg=Process crashed.\nINSTRUMENTATION_CODE: 0"
+        adb = Mock(side_effect=[crash, "native stack", "renderer exit", "exit reason", "WebView version"])
+        with patch("builtins.print") as log, self.assertRaisesRegex(RuntimeError, "Expected 1"):
+            run_instrumentation(adb, "com.andmx.DynamicWorkflowRunnerTest", 1, [], True)
+        self.assertEqual(1, sum("instrument" in call.args for call in adb.call_args_list))
+        for message in [crash, "native stack", "renderer exit", "exit reason", "WebView version"]:
+            log.assert_any_call(message, flush=True)
+        adb = Mock(side_effect=[crash, OSError(), OSError(), OSError(), OSError()])
+        with patch("builtins.print"), self.assertRaisesRegex(RuntimeError, "Expected 1"):
+            run_instrumentation(adb, "com.andmx.DynamicWorkflowRunnerTest", 1, [], True)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -64,17 +65,42 @@ def check_result(output, count):
         raise RuntimeError(f"Expected {count} completed tests with zero failures and zero skips")
 
 
+def run_instrumentation(adb, names, count, flags, diagnostics):
+    try:
+        result = adb("shell", "am", "instrument", "-w", "-r", *flags, "-e", "class", names,
+                     "com.andmx.test/androidx.test.runner.AndroidJUnitRunner", timeout=900)
+        print(result, flush=True)
+        check_result(result, count)
+    except (RuntimeError, subprocess.SubprocessError):
+        if diagnostics:
+            for command in [
+                ("logcat", "-d", "-b", "crash", "-t", "200"),
+                ("logcat", "-d", "-b", "main", "-b", "system", "-t", "3000", "AndroidRuntime:E",
+                 "ActivityManager:I", "chromium:W", "AndMXWorkflow:E", "libc:F", "lmkd:I", "TestRunner:I", "*:S"),
+                ("shell", "dumpsys", "activity", "exit-info", "com.andmx"),
+                ("shell", "dumpsys", "webviewupdate"),
+            ]:
+                print("Device diagnostics", *command, flush=True)
+                try:
+                    print(adb(*command, timeout=15), flush=True)
+                except (OSError, subprocess.SubprocessError) as error:
+                    print("Diagnostic unavailable", error, flush=True)
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("serial")
     parser.add_argument("profiles", nargs="+", choices=PROFILES)
     parser.add_argument("--physical", action="store_true")
+    parser.add_argument("--diagnostics", action="store_true")
     parser.add_argument("--page-size", type=int, choices=(4096, 16384))
     args = parser.parse_args()
+    diagnostics = args.diagnostics or (os.getenv("GITHUB_ACTIONS") == "true" and args.serial.startswith("emulator-"))
     counts = test_inventory()
 
     def adb(*command, timeout=120):
-        return subprocess.check_output(["adb", "-s", args.serial, *command], text=True, timeout=timeout).strip()
+        return subprocess.check_output(["adb", "-s", args.serial, *command], text=True, errors="replace", timeout=timeout).strip()
 
     def install(app, tests, replace):
         for path in (app, tests):
@@ -85,10 +111,7 @@ def main():
     def run(selectors, count, **extras):
         names = ",".join("com.andmx." + name for name in selectors)
         flags = [part for key, value in extras.items() for part in ("-e", key, value)]
-        result = adb("shell", "am", "instrument", "-w", "-r", *flags, "-e", "class", names,
-                     "com.andmx.test/androidx.test.runner.AndroidJUnitRunner", timeout=900)
-        print(result, flush=True)
-        check_result(result, count)
+        run_instrumentation(adb, names, count, flags, diagnostics)
 
     abi = adb("shell", "getprop", "ro.product.cpu.abi")
     page = int(adb("shell", "getconf", "PAGE_SIZE"))
