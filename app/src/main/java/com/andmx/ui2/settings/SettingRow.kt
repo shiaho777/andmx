@@ -1,28 +1,32 @@
 package com.andmx.ui2.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.remember
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.material3.SwitchDefaults
-import com.andmx.ui2.theme.Chrome
-import com.andmx.ui2.theme.SlidingChoices
-import com.andmx.ui2.theme.controlFeedback
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.SlidingChoices
+import com.andmx.ui2.theme.controlFeedback
+import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.m3.M3Switch
+import ui.feice.mochi.m3.M3SwitchDefaults
+import ui.feice.mochi.utils.MochiHapticProfile
 
 @Composable
 fun SettingRow(
@@ -68,13 +72,17 @@ fun SwitchRow(
             .toggleable(checked, interaction, indication = null, enabled = enabled,
                 role = Role.Switch, onValueChange = onCheckedChange),
     ) {
-        Switch(
-            checked = checked, onCheckedChange = null, enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = colors.primaryContainer,
-                checkedThumbColor = colors.onPrimaryContainer,
-                checkedBorderColor = colors.onPrimaryContainer.copy(alpha = .45f),
+        M3Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {},
+            enabled = enabled,
+            colors = M3SwitchDefaults.colors(
+                checkedTrack = colors.primaryContainer,
+                checkedThumb = colors.onPrimaryContainer,
+                checkedBorder = colors.onPrimaryContainer.copy(alpha = .45f),
             ),
+            hapticProfile = MochiHapticProfile.Rich,
         )
     }
 }
@@ -122,13 +130,12 @@ fun SegmentedRow(
 
 @Composable
 internal fun SettingsPanel(title: String, content: @Composable () -> Unit) {
-    SettingsGroup(title) {
-        Column(
-            Modifier.fillMaxWidth().clip(Chrome.panel).background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-        ) {
-            content()
-        }
+    MochiListSection(
+        header = tr(title),
+        modifier = Modifier.padding(top = 18.dp),
+        colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { content() }
     }
 }
 
@@ -141,8 +148,8 @@ fun SettingsGroup(
         Text(
             tr(title),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp)
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
         )
         content()
     }

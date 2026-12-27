@@ -1,16 +1,14 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.windowWidthDp
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.Chrome
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.border
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.sp
 import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.layout.Arrangement
@@ -50,11 +48,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.Calendar
+import ui.feice.mochi.basic.MochiMessageBubble
+import androidx.compose.ui.graphics.lerp
+import ui.feice.mochi.basic.MochiMessageBubbleColors
 
 @Composable
 fun MessageBubble(
@@ -114,7 +114,7 @@ private fun UserProcessBubble(
     highlightRanges: List<FindHighlight> = emptyList(),
     selectionActions: SelectionActions? = null,
 ) {
-    val maxBubble = (LocalConfiguration.current.screenWidthDp * .84f).dp.coerceAtMost(560.dp)
+    val maxBubble = (windowWidthDp() * .84f).coerceAtMost(560.dp)
     val colors = MaterialTheme.colorScheme
     val currentHighlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     val otherHighlight = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
@@ -146,44 +146,42 @@ private fun UserProcessBubble(
             .padding(horizontal = Chrome.gutter).padding(top = 14.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.End,
     ) {
-        Column(
+        MochiMessageBubble(
+            outgoing = true,
+            colors = if (isEditing) MochiMessageBubbleColors(colors.tertiaryContainer, colors.onTertiaryContainer)
+                else MochiMessageBubbleColors(lerp(colors.primaryContainer, colors.primary, .07f), colors.onPrimaryContainer),
             modifier = Modifier
                 .widthIn(max = maxBubble)
-                .clip(Chrome.bubble)
                 .then(
                     if (onCopy != null && selectionActions == null) {
                         Modifier.pointerInput(message.id) {
                             detectTapGestures(onLongPress = { onCopy() })
                         }
                     } else Modifier,
-                )
-                .background(
-                    if (isEditing) colors.tertiaryContainer
-                    else lerp(colors.primaryContainer, colors.primary, .07f),
-                )
-                .then(if (isEditing) Modifier.border(1.dp, colors.tertiary, Chrome.bubble) else Modifier)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                ),
         ) {
-            if (message.imageUrls.isNotEmpty()) {
-                ScreenshotStrip(message.imageUrls)
-                if (message.content.isNotBlank()) Spacer(Modifier.height(6.dp))
-            }
-            if (message.content.isNotBlank()) {
-                val body = @Composable {
-                    Text(
-                        text = userText,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.andmx.ui2.theme.LocalReadingFont.current, lineHeight = 24.sp),
-                        color = if (isEditing) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        },
-                    )
+            Column {
+                if (message.imageUrls.isNotEmpty()) {
+                    ScreenshotStrip(message.imageUrls)
+                    if (message.content.isNotBlank()) Spacer(Modifier.height(6.dp))
                 }
-                if (selectionActions != null) {
-                    SelectableWithToolbar(actions = selectionActions) { body() }
-                } else {
-                    body()
+                if (message.content.isNotBlank()) {
+                    val body = @Composable {
+                        Text(
+                            text = userText,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.andmx.ui2.theme.LocalReadingFont.current, lineHeight = 24.sp),
+                            color = if (isEditing) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
+                        )
+                    }
+                    if (selectionActions != null) {
+                        SelectableWithToolbar(actions = selectionActions) { body() }
+                    } else {
+                        body()
+                    }
                 }
             }
         }
@@ -461,7 +459,7 @@ private fun ActionChip(
             .size(40.dp)
             .clip(Chrome.inset)
             .then(if (active == true) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier)
-            .pressAction(.91f, onClick)
+            .pressAction(.91f, onClick = onClick)
             .then(if (active == null) Modifier else Modifier.semantics { selected = active }),
         contentAlignment = Alignment.Center,
     ) {

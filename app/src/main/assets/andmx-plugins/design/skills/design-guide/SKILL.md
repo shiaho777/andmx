@@ -44,7 +44,7 @@ description: AndMX 设计资源指引：配色、字阶、间距与动效原则�
 
 ## 间距与圆角原则
 
-- 页面左右留白（gutter）16dp；面板与聊天气泡使用 20dp 圆角，底部弹层顶部使用 26dp。
+- 页面左右留白（gutter）16dp。面板使用 24dp 圆角，聊天气泡使用 20dp，底部弹层顶部使用 28dp。
 - 间距用 4dp 网格（xs 4 / sm 8 / md 12 / lg 16 / xl 24）；同级元素间距一致，组间距大于组内距。
 - 圆角四档：xs 2dp（行内标记）、sm 8dp（代码块/列表项）、md 12dp（控件），配合面板、气泡与弹层的对称圆角。
 - 阴影三档：rest 1dp（静置卡片）、raised 6dp（悬浮工具栏）、drag 8dp（拖拽态）；阴影表达层级不做装饰。
@@ -52,7 +52,7 @@ description: AndMX 设计资源指引：配色、字阶、间距与动效原则�
 ## 动效原则（与 Motion 一致）
 
 - 时长四档：fast 120ms（微反馈）、base 160ms（常规过渡）、enter 200ms（进场）、ink 320ms（强调/涟漪）。
-- 缓动 cubic-bezier(0.4, 0, 0.2, 1)；弹簧 damping 0.78、stiffness 420。
+- 缓动 cubic-bezier(0.4, 0, 0.2, 1)；弹簧 damping 0.8、stiffness 380。
 - 系统动画缩放为 0 时全部动效退化为瞬时（Motion.Reduced），产出 CSS 时尊重 `prefers-reduced-motion`。
 
 ## 工作流程

@@ -1,10 +1,5 @@
 package com.andmx.ui2.settings.pages
 
-import com.andmx.ui2.theme.pressAction
-import com.andmx.ui2.settings.tr
-
-import com.andmx.ui2.theme.PageTransition
-import com.andmx.ui2.theme.LocalMotion
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -19,22 +14,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DragHandle
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -54,9 +45,18 @@ import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.settings.CredentialStorageException
 import com.andmx.settings.ProviderStore
 import com.andmx.ui2.settings.EmptyState
+import com.andmx.ui2.settings.ResourceBadge
 import com.andmx.ui2.settings.backAppBar
-import kotlinx.coroutines.launch
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.FloatingAction
+import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.PageTransition
+import com.andmx.ui2.theme.TextAction
+import com.andmx.ui2.theme.pressAction
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import ui.feice.mochi.m3.M3Switch
+import ui.feice.mochi.utils.MochiHapticProfile
 
 private sealed class ModelView {
     data object List : ModelView()
@@ -154,7 +154,7 @@ private fun ModelListView(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDismissSaveError,
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = onDismissSaveError) { Text(tr("知道了")) }
+                TextAction(onClick = onDismissSaveError) { Text(tr("知道了")) }
             },
             title = { Text(tr("凭据保存失败")) },
             text = { Text(error) },
@@ -165,7 +165,7 @@ private fun ModelListView(
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = { backAppBar(tr("模型设置"), onBack) },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
+            FloatingAction(onClick = onAdd) {
                 Icon(Icons.Outlined.Add, tr("添加供应商"))
             }
         }
@@ -246,7 +246,7 @@ private fun ProviderCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .pressAction(.99f, onEdit),
+            .pressAction(.99f, onClick = onEdit),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = elevation),
     ) {
@@ -289,9 +289,10 @@ private fun ProviderCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                M3Switch(
                     checked = provider.enabled,
-                    onCheckedChange = onToggleEnabled
+                    onCheckedChange = onToggleEnabled,
+                    hapticProfile = MochiHapticProfile.Rich,
                 )
             }
             Row(
@@ -299,13 +300,10 @@ private fun ProviderCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AssistChip(
-                    onClick = {}, enabled = false,
-                    label = { Text(kindShort(provider)) }
-                )
-                AssistChip(onClick = {}, enabled = false, label = { Text(tr("${provider.models.size} 个模型")) })
+                ResourceBadge(kindShort(provider))
+                ResourceBadge(tr("${provider.models.size} 个模型"))
                 if (!isPrimary && provider.enabled) {
-                    androidx.compose.material3.TextButton(onClick = onSetPrimary) {
+                    TextAction(onClick = onSetPrimary) {
                         Text(tr("设为主要"))
                     }
                 }

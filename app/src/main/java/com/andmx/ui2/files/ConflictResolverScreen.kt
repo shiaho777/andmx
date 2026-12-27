@@ -1,9 +1,8 @@
 package com.andmx.ui2.files
 
-import com.andmx.ui2.settings.tr
-
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,23 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,8 +39,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.StatusSuccess
 import com.andmx.ui2.theme.StatusWarning
+import com.andmx.ui2.theme.TextAction
 import com.andmx.workspace.ConflictDocument
 import com.andmx.workspace.ConflictFile
 import com.andmx.workspace.ConflictLine
@@ -57,6 +52,10 @@ import com.andmx.workspace.ConflictResolution
 import com.andmx.workspace.ConflictSegment
 import com.andmx.workspace.GitBaseline
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 data class ConflictOps(
     val listFiles: suspend () -> List<ConflictFile>,
@@ -118,12 +117,12 @@ fun ConflictResolverDialog(
                         }
                     },
                     navigationIcon = {
-                        IconButton(enabled = !busy, onClick = onDismiss) {
+                        ActionIcon(enabled = !busy, onClick = onDismiss) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("关闭"))
                         }
                     },
                     actions = {
-                        IconButton(enabled = !busy && !loading, onClick = { scope.launch { reload() } }) {
+                        ActionIcon(enabled = !busy && !loading, onClick = { scope.launch { reload() } }) {
                             Icon(Icons.Outlined.Refresh, tr("刷新"))
                         }
                     },
@@ -142,8 +141,8 @@ fun ConflictResolverDialog(
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
                 )
-                LinearProgressIndicator(
-                    progress = { if (total == 0) 1f else resolvedCount.toFloat() / total },
+                MochiWavyProgressBar(
+                    progress = if (total == 0) 1f else resolvedCount.toFloat() / total,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 notice?.let {
@@ -159,7 +158,7 @@ fun ConflictResolverDialog(
                     loading -> Row(
                         Modifier.fillMaxWidth().padding(vertical = 24.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { CircularProgressIndicator(Modifier.size(28.dp)) }
+                    ) { MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp) }
 
                     files.isEmpty() -> {
                         Text(
@@ -182,7 +181,7 @@ fun ConflictResolverDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
-                            TextButton(
+                            TextAction(
                                 enabled = !busy,
                                 onClick = {
                                     busy = true
@@ -202,7 +201,7 @@ fun ConflictResolverDialog(
                                 modifier = Modifier.padding(top = 8.dp),
                             ) { Text(tr("继续$opLabel")) }
                         }
-                        TextButton(
+                        TextAction(
                             enabled = !busy,
                             onClick = {
                                 onAllResolved()
@@ -218,7 +217,7 @@ fun ConflictResolverDialog(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clickable(enabled = !busy) { openTarget = file }
+                                        .pressAction(enabled = !busy) { openTarget = file }
                                         .padding(vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -230,7 +229,7 @@ fun ConflictResolverDialog(
                                         modifier = Modifier
                                             .background(
                                                 MaterialTheme.colorScheme.errorContainer,
-                                                RoundedCornerShape(4.dp),
+                                                MochiRoundedRectangle(4.dp),
                                             )
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
@@ -257,7 +256,7 @@ fun ConflictResolverDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         }
@@ -385,7 +384,7 @@ private fun ConflictFileEditorDialog(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${file.status} · ${file.statusLabel}",
+                    "${file.statusLabel} (${file.status})",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -397,7 +396,7 @@ private fun ConflictFileEditorDialog(
                     loading -> Row(
                         Modifier.fillMaxWidth().padding(vertical = 16.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { CircularProgressIndicator(Modifier.size(24.dp)) }
+                    ) { MochiMorphIndicator(Modifier.size(24.dp), size = 24.dp) }
 
                     showManual -> {
                         if (doc?.malformed == true) {
@@ -408,7 +407,7 @@ private fun ConflictFileEditorDialog(
                                 modifier = Modifier.padding(bottom = 6.dp),
                             )
                         }
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = manualText,
                             onValueChange = { manualText = it },
                             enabled = !busy,
@@ -474,18 +473,18 @@ private fun ConflictFileEditorDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 if (file.deletedByUs || file.deletedByThem) {
-                    TextButton(enabled = !busy, onClick = { removeAsResolved() }) {
+                    TextAction(enabled = !busy, onClick = { removeAsResolved() }) {
                         Text(tr("按删除解决"))
                     }
                 }
-                TextButton(
+                TextAction(
                     enabled = !busy && !loading && (showManual || allChosen),
                     onClick = { markManual() },
                 ) { Text(tr("标记已解决")) }
@@ -494,19 +493,19 @@ private fun ConflictFileEditorDialog(
         dismissButton = {
             Row {
                 if (!showManual) {
-                    TextButton(enabled = !busy, onClick = { applyStrategy(ConflictResolution.OURS) }) {
+                    TextAction(enabled = !busy, onClick = { applyStrategy(ConflictResolution.OURS) }) {
                         Text(tr("全部保留当前"))
                     }
-                    TextButton(enabled = !busy, onClick = { applyStrategy(ConflictResolution.THEIRS) }) {
+                    TextAction(enabled = !busy, onClick = { applyStrategy(ConflictResolution.THEIRS) }) {
                         Text(tr("全部保留传入"))
                     }
                 }
                 if (!showManual) {
-                    TextButton(enabled = !busy, onClick = { manual = true; manualText = text.orEmpty() }) {
+                    TextAction(enabled = !busy, onClick = { manual = true; manualText = text.orEmpty() }) {
                         Text(tr("手动编辑"))
                     }
                 }
-                TextButton(enabled = !busy, onClick = onDismiss) { Text(tr("取消")) }
+                TextAction(enabled = !busy, onClick = onDismiss) { Text(tr("取消")) }
             }
         },
     )
@@ -523,7 +522,7 @@ private fun ConflictBlockCard(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant, MochiRoundedRectangle(8.dp))
             .padding(8.dp),
     ) {
         Text(
@@ -557,23 +556,23 @@ private fun ConflictBlockCard(
             Modifier.fillMaxWidth().padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            FilterChip(
+            MochiChip(
                 selected = choice == ConflictResolution.OURS,
                 enabled = enabled,
                 onClick = { onChoose(ConflictResolution.OURS) },
-                label = { Text(tr("保留当前")) },
+                label = tr("保留当前"),
             )
-            FilterChip(
+            MochiChip(
                 selected = choice == ConflictResolution.THEIRS,
                 enabled = enabled,
                 onClick = { onChoose(ConflictResolution.THEIRS) },
-                label = { Text(tr("保留传入")) },
+                label = tr("保留传入"),
             )
-            FilterChip(
+            MochiChip(
                 selected = choice == ConflictResolution.BOTH,
                 enabled = enabled,
                 onClick = { onChoose(ConflictResolution.BOTH) },
-                label = { Text(tr("都保留")) },
+                label = tr("都保留"),
             )
         }
     }
@@ -584,7 +583,7 @@ private fun ConflictSideLines(lines: List<ConflictLine>, color: androidx.compose
     Column(
         Modifier
             .fillMaxWidth()
-            .background(color.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
+            .background(color.copy(alpha = 0.08f), MochiRoundedRectangle(4.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
         if (lines.isEmpty()) {

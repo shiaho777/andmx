@@ -1,8 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
-
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,13 +17,10 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.workspace.GitBaseline
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 private enum class BranchDialogStep {
     LIST,
@@ -266,7 +265,7 @@ private fun ListBranchesDialog(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
                     placeholder = { Text(tr("搜索分支")) },
@@ -282,7 +281,7 @@ private fun ListBranchesDialog(
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 16.dp),
                             horizontalArrangement = Arrangement.Center,
-                        ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
+                        ) { MochiMorphIndicator(modifier = Modifier.size(24.dp), size = 24.dp) }
                     }
                     else -> {
                         val filtered = branches.filter {
@@ -305,7 +304,7 @@ private fun ListBranchesDialog(
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clickable(enabled = !busy && !info.isCurrent) {
+                                            .pressAction(enabled = !busy && !info.isCurrent) {
                                                 onSelect(info.name)
                                             }
                                             .padding(vertical = 10.dp, horizontal = 4.dp),
@@ -336,7 +335,7 @@ private fun ListBranchesDialog(
                 }
 
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                TextButton(
+                TextAction(
                     enabled = !busy,
                     onClick = onCreate,
                     modifier = Modifier.fillMaxWidth(),
@@ -364,13 +363,13 @@ private fun ListBranchesDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(enabled = !busy, onClick = onDismiss) { Text(tr("关闭")) }
+            TextAction(enabled = !busy, onClick = onDismiss) { Text(tr("关闭")) }
         },
     )
 }
@@ -394,7 +393,7 @@ private fun CreateBranchDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = name,
                     onValueChange = onNameChange,
                     label = { Text(tr("分支名")) },
@@ -417,18 +416,18 @@ private fun CreateBranchDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            TextAction(
                 enabled = !busy && name.isNotBlank(),
                 onClick = onConfirm,
             ) { Text(tr("创建并切换")) }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = onBack) { Text(tr("返回")) }
+            TextAction(enabled = !busy, onClick = onBack) { Text(tr("返回")) }
         },
     )
 }
@@ -503,12 +502,12 @@ private fun BlockedDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy, onClick = onCommitAndSwitch) {
+            TextAction(enabled = !busy, onClick = onCommitAndSwitch) {
                 Text(tr("提交并切换分支..."))
             }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = onCancel) { Text(tr("取消")) }
+            TextAction(enabled = !busy, onClick = onCancel) { Text(tr("取消")) }
         },
     )
 }
@@ -569,12 +568,12 @@ private fun ConflictsBlockedDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy, onClick = onResolveConflicts) {
+            TextAction(enabled = !busy, onClick = onResolveConflicts) {
                 Text(tr("解决冲突"))
             }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = onCancel) { Text(tr("取消")) }
+            TextAction(enabled = !busy, onClick = onCancel) { Text(tr("取消")) }
         },
     )
 }
@@ -634,7 +633,7 @@ private fun CommitAndSwitchDialog(
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                     )
                 }
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = commitMessage,
                     onValueChange = onMessageChange,
                     label = { Text(tr("提交消息")) },
@@ -647,7 +646,7 @@ private fun CommitAndSwitchDialog(
                         Text(tr("这次会默认提交当前 workspace 内的全部未提交更改。"))
                     },
                 )
-                TextButton(
+                TextAction(
                     enabled = !busy && hasIdentity,
                     onClick = onGenerate,
                     modifier = Modifier.fillMaxWidth(),
@@ -666,17 +665,17 @@ private fun CommitAndSwitchDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && hasIdentity, onClick = onConfirm) {
+            TextAction(enabled = !busy && hasIdentity, onClick = onConfirm) {
                 Text(tr("提交并切换分支"))
             }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = onCancel) { Text(tr("返回")) }
+            TextAction(enabled = !busy, onClick = onCancel) { Text(tr("返回")) }
         },
     )
 }

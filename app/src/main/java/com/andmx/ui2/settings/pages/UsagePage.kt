@@ -1,11 +1,11 @@
 package com.andmx.ui2.settings.pages
 
-import com.andmx.ui2.settings.tr
-
-import androidx.compose.foundation.Canvas
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,27 +14,19 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Token
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,29 +42,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.AndMXType
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.SlidingChoices
 import com.andmx.ui2.usage.DayBucket
-import com.andmx.ui2.usage.ModelUsage
 import com.andmx.ui2.usage.UsageCalculator
 import com.andmx.ui2.usage.UsageChartLogic
 import com.andmx.ui2.usage.UsageRange
 import com.andmx.ui2.usage.UsageStats
-import java.util.Calendar
 import kotlin.math.max
+import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.chart.MochiChartDefaults
+import ui.feice.mochi.chart.MochiChartPoint
+import ui.feice.mochi.chart.MochiChartSeries
+import ui.feice.mochi.chart.MochiLineChart
+import ui.feice.mochi.chart.MochiSectorChart
+import ui.feice.mochi.utils.MochiHapticProfile
 
 /**
  * Palette order mirrors `--color-usage-chart-1..6`
@@ -103,13 +98,11 @@ fun UsagePage(onBack: () -> Unit) {
     }
     val loading = !stats.loaded
     val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
-    val cardBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val cardBg = MaterialTheme.colorScheme.surface
     val cardBgAlt = MaterialTheme.colorScheme.surfaceContainer
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val subtle = MaterialTheme.colorScheme.outline
     val onSurface = MaterialTheme.colorScheme.onSurface
-    val chipBg = MaterialTheme.colorScheme.surfaceVariant
-    val chipSelected = MaterialTheme.colorScheme.secondaryContainer
 
     Scaffold(
         containerColor = pageBg,
@@ -124,30 +117,16 @@ fun UsagePage(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
         ) {
-            Text(tr("使用统计"),
-                style = MaterialTheme.typography.titleMedium,
-                color = onSurface,
-                fontWeight = FontWeight.SemiBold,
+            Text(
+                tr("应用用量"),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(vertical = 8.dp),
             )
-            Spacer(Modifier.height(4.dp))
             Text(
                 tr("优先使用会话 rollout 中的真实 token 用量；没有记录的旧会话按消息长度估算。"),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = muted,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("应用用量"), color = onSurface, style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(chipBg)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(tr("应用用量"), color = muted, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-
             Spacer(Modifier.height(14.dp))
 
             SummaryRow(
@@ -175,21 +154,11 @@ fun UsagePage(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tr("时间范围"), color = onSurface, style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    UsageRange.entries.forEach { r ->
-                        val selected = range == r
-                        Text(
-                            r.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) onSurface else muted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (selected) chipSelected else chipBg)
-                                .clickable { range = r }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
-                }
+                SlidingChoices(
+                    labels = UsageRange.entries.map { it.label },
+                    selected = range.ordinal,
+                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+                ) { range = UsageRange.entries[it] }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -201,7 +170,7 @@ fun UsagePage(onBack: () -> Unit) {
                         .padding(vertical = 64.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
                     Spacer(Modifier.height(12.dp))
                     Text(tr("正在统计中"), color = onSurface, style = MaterialTheme.typography.titleSmall)
                     Text(tr("正在读取本地应用会话历史，可能需要一点时间。"),
@@ -218,7 +187,7 @@ fun UsagePage(onBack: () -> Unit) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(MochiRoundedRectangle(16.dp))
                         .background(cardBg)
                         .padding(vertical = 48.dp, horizontal = 20.dp),
                     contentAlignment = Alignment.Center,
@@ -234,15 +203,21 @@ fun UsagePage(onBack: () -> Unit) {
                     }
                 }
             } else {
-                Text("供应商上报 ${stats.reportedTokens} · 旧记录估算 ${stats.totalTokens - stats.reportedTokens}",
-                    color = onSurface, style = MaterialTheme.typography.titleSmall)
-                Text("输入 ${stats.inputTokens}（含缓存读 ${stats.cacheReads}、写 ${stats.cacheWrites}） · 输出 ${stats.outputTokens}",
-                    color = muted, style = MaterialTheme.typography.bodySmall)
+                MochiListSection(header = "Tokens") {
+                    MochiListRow("供应商上报", value = "${stats.reportedTokens}")
+                    MochiListRow("旧记录估算", value = "${stats.totalTokens - stats.reportedTokens}")
+                    MochiListRow(
+                        title = tr("输入"),
+                        subtitle = "缓存读取 ${stats.cacheReads}，写入 ${stats.cacheWrites}",
+                        value = "${stats.inputTokens}",
+                    )
+                    MochiListRow(tr("输出"), value = "${stats.outputTokens}")
+                }
+                Spacer(Modifier.height(14.dp))
                 DailyTrendCard(
                     daily = stats.daily,
                     cardBg = cardBg,
                     muted = muted,
-                    subtle = subtle,
                     onSurface = onSurface,
                 )
 
@@ -281,9 +256,9 @@ private fun RefreshRow(onRefresh: () -> Unit, muted: Color, onSurface: Color) {
     ) {
         Row(
             Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .border(1.dp, muted.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                .clickable(onClick = onRefresh)
+                .clip(MochiRoundedRectangle(20.dp))
+                .border(1.dp, muted.copy(alpha = 0.35f), MochiRoundedRectangle(20.dp))
+                .pressAction(onClick = onRefresh)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -314,7 +289,7 @@ private fun SummaryRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MochiRoundedRectangle(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +355,7 @@ private fun HeatmapCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Chrome.panel)
             .background(cardBg)
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
@@ -390,39 +365,14 @@ private fun HeatmapCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(tr("Token 活动"), color = onSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(
-                    MaterialTheme.colorScheme.surfaceVariant,
-                ).padding(horizontal = 4.dp, vertical = 2.dp),
-            ) {
-                val modes = listOf(
-                    tr("每日") to UsageChartLogic.HeatMode.DAILY,
-                    tr("每周") to UsageChartLogic.HeatMode.WEEKLY,
-                    tr("累计") to UsageChartLogic.HeatMode.CUMULATIVE,
-                )
-                modes.forEach { (label, m) ->
-                    val selected = mode == m
-                    Text(
-                        label,
-                        color = if (selected) onSurface else muted,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme.surface
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            .clickable { mode = m }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-            }
         }
+        Spacer(Modifier.height(8.dp))
+        val modes = listOf(
+            tr("每日") to UsageChartLogic.HeatMode.DAILY,
+            tr("每周") to UsageChartLogic.HeatMode.WEEKLY,
+            tr("累计") to UsageChartLogic.HeatMode.CUMULATIVE,
+        )
+        SlidingChoices(modes.map { it.first }, modes.indexOfFirst { it.second == mode }) { mode = modes[it].second }
         Spacer(Modifier.height(12.dp))
 
         val heatBase = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -439,7 +389,7 @@ private fun HeatmapCard(
                             Box(
                                 Modifier
                                     .size(9.dp)
-                                    .clip(RoundedCornerShape(2.dp))
+                                    .clip(MochiRoundedRectangle(2.dp))
                                     .background(
                                         if (level == 0) {
                                             heatBase
@@ -479,7 +429,7 @@ private fun HeatmapCard(
                 Box(
                     Modifier
                         .size(9.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(MochiRoundedRectangle(2.dp))
                         .background(if (i == 0) heatBase else mixHeat(accent, heatBase, ratio)),
                 )
                 Spacer(Modifier.width(3.dp))
@@ -498,18 +448,12 @@ private fun mixHeat(accent: Color, base: Color, ratio: Float): Color {
     return Color(r, g, b, 1f)
 }
 
-/**
- * Per-model smooth (monotone) daily token trend, one polyline per top model,
- * dashed horizontal guides and first/last-style ticks —
- * `AppUsageDailyModelTrendChart` semantics on a phone-sized canvas.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun DailyTrendCard(
     daily: List<DayBucket>,
     cardBg: Color,
     muted: Color,
-    subtle: Color,
     onSurface: Color,
 ) {
     val topModels = remember(daily) {
@@ -521,29 +465,33 @@ private fun DailyTrendCard(
             .map { it.key }
     }
     val series = remember(daily, topModels) {
-        topModels.map { model -> model to daily.map { it.byModel[model] ?: 0L } }
+        topModels.mapIndexed { index, model ->
+            MochiChartSeries(
+                name = model,
+                points = daily.map { day ->
+                    MochiChartPoint(UsageCalculator.formatDayLabel(day.dayStart), (day.byModel[model] ?: 0L).toFloat())
+                }.toImmutableList(),
+                color = ModelPalette[index % ModelPalette.size],
+            )
+        }.toImmutableList()
     }
-    val maxTokens = remember(series) {
-        series.flatMap { it.second }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-    }
-    val legend = series.mapIndexed { i, (model, _) -> model to ModelPalette[i % ModelPalette.size] }
 
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Chrome.panel)
             .background(cardBg)
             .padding(14.dp),
     ) {
         Text(tr("每日 Token 趋势图"), color = onSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(10.dp))
 
-        if (legend.isNotEmpty()) {
+        if (series.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                legend.forEach { (model, color) ->
+                series.forEach { (model, _, color) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
@@ -559,61 +507,20 @@ private fun DailyTrendCard(
             Spacer(Modifier.height(10.dp))
         }
 
-        val guide = MaterialTheme.colorScheme.outlineVariant
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(200.dp),
-        ) {
-            val w = size.width
-            val h = size.height
-            listOf(0.25f, 0.5f, 0.75f).forEach { g ->
-                val y = h * (1f - g)
-                drawLine(
-                    color = guide.copy(alpha = 0.4f),
-                    start = Offset(0f, y),
-                    end = Offset(w, y),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                )
-            }
-            series.forEachIndexed { si, (_, values) ->
-                val pts = UsageChartLogic.seriesPoints(
-                    values = values,
-                    maxTokens = maxTokens.toFloat(),
-                    width = w,
-                    height = h,
-                )
-                if (pts.size >= 2) {
-                    val path = Path().apply {
-                        moveTo(pts.first().x, h - pts.first().y)
-                        pts.drop(1).forEach { lineTo(it.x, (h - it.y).coerceIn(0f, h)) }
-                    }
-                    drawPath(
-                        path,
-                        color = ModelPalette[si % ModelPalette.size],
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                }
-            }
-        }
-
-        if (daily.isNotEmpty()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val dates = daily.map { UsageCalculator.formatDayLabel(it.dayStart) }
-                val shown = linkedMapOf<Int, String>()
-                daily.indices.forEach { i ->
-                    if (UsageChartLogic.showTick(i, daily.size)) shown[i] = dates[i]
-                }
-                shown.entries.forEach { (_, label) ->
-                    Text(label, color = subtle, style = MaterialTheme.typography.labelSmall)
-                }
-            }
+        if (series.isNotEmpty()) {
+            MochiLineChart(
+                series = series,
+                modifier = Modifier.fillMaxWidth().height(210.dp),
+                showPoints = daily.size <= 7,
+                includeZero = true,
+                valueFormatter = { UsageCalculator.formatCount(it.toLong()) },
+                behavior = MochiChartDefaults.behavior(
+                    animate = LocalMotion.current.baseMs > 0,
+                    hapticProfile = MochiHapticProfile.Rich,
+                ),
+            )
+        } else {
+            Text(tr("当前区间暂无可展示的用量数据。"), color = muted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -629,7 +536,7 @@ private fun ToolCallCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Chrome.panel)
             .background(cardBg)
             .padding(14.dp),
     ) {
@@ -663,7 +570,7 @@ private fun ModelUsageCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Chrome.panel)
             .background(cardBg)
             .padding(14.dp),
     ) {
@@ -672,7 +579,7 @@ private fun ModelUsageCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MochiRoundedRectangle(12.dp))
                 .background(cardInner)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -683,15 +590,33 @@ private fun ModelUsageCard(
                     .padding(4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                DonutChart(models = stats.models, total = stats.totalTokens)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        UsageCalculator.formatCount(stats.totalTokens),
-                        color = onSurface,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = AndMXType.statLarge.fontSize,
-                    )
-                    Text(tr("Token"), color = muted, style = MaterialTheme.typography.labelSmall)
+                val points = remember(stats.models) {
+                    stats.models.mapIndexed { index, model ->
+                        MochiChartPoint(model.model, model.tokens.toFloat(), ModelPalette[index % ModelPalette.size])
+                    }.toImmutableList()
+                }
+                MochiSectorChart(
+                    points = points,
+                    modifier = Modifier.fillMaxSize(),
+                    innerRadiusRatio = .7f,
+                    valueFormatter = { UsageCalculator.formatCount(it.toLong()) },
+                    behavior = MochiChartDefaults.behavior(
+                        keepSelection = true,
+                        animate = LocalMotion.current.baseMs > 0,
+                        hapticProfile = MochiHapticProfile.Rich,
+                    ),
+                ) { index ->
+                    val selected = index?.let { stats.models.getOrNull(it) }
+                    Column(Modifier.widthIn(max = 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            UsageCalculator.formatCount(selected?.tokens ?: stats.totalTokens),
+                            color = onSurface,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                        )
+                        Text(selected?.model ?: tr("Token"), color = muted, style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -743,44 +668,6 @@ private fun ModelUsageCard(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DonutChart(models: List<ModelUsage>, total: Long) {
-    val safeTotal = max(total, 1L)
-    val emptyRing = MaterialTheme.colorScheme.surfaceContainerHighest
-    Canvas(Modifier.fillMaxSize()) {
-        val stroke = size.minDimension * 0.18f
-        val diameter = size.minDimension - stroke
-        val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
-        val arcSize = Size(diameter, diameter)
-        if (models.isEmpty() || total <= 0L) {
-            drawArc(
-                color = emptyRing,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Butt),
-            )
-            return@Canvas
-        }
-        var start = -90f
-        models.forEachIndexed { i, m ->
-            val sweep = (m.tokens.toFloat() / safeTotal.toFloat()) * 360f
-            drawArc(
-                color = ModelPalette[i % ModelPalette.size],
-                startAngle = start,
-                sweepAngle = sweep.coerceAtLeast(0.8f),
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Butt),
-            )
-            start += sweep
         }
     }
 }

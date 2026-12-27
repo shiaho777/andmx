@@ -2,6 +2,9 @@ package com.andmx.agent.plugins
 
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Motion
+import com.andmx.ui2.theme.DarkColors
+import com.andmx.ui2.theme.LightColors
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -58,8 +61,8 @@ class DesignTokensAssetTest {
         assertEquals(motion.inkMs, obj["inkMs"]!!.jsonPrimitive.content.toInt())
         val ease = obj["easingCubicBezier"]!!.jsonArray.map { it.jsonPrimitive.double }
         assertEquals(listOf(0.4, 0.0, 0.2, 1.0), ease)
-        assertEquals(0.78, obj["springDampingRatio"]!!.jsonPrimitive.double, 0.001)
-        assertEquals(420.0, obj["springStiffness"]!!.jsonPrimitive.double, 0.001)
+        assertEquals(0.8, obj["springDampingRatio"]!!.jsonPrimitive.double, 0.001)
+        assertEquals(380.0, obj["springStiffness"]!!.jsonPrimitive.double, 0.001)
     }
 
     @Test
@@ -68,8 +71,8 @@ class DesignTokensAssetTest {
         val spacing = tokens["spacing"]!!.jsonObject
         val radius = tokens["radius"]!!.jsonObject
         val gutter = Regex("""gutter\s*=\s*(\d+)\.dp""").find(chrome)!!.groupValues[1].toInt()
-        val bubble = Regex("""bubble\s*=\s*RoundedCornerShape\((\d+)\.dp\)""").find(chrome)!!.groupValues[1].toInt()
-        val sheet = Regex("""sheet\s*=\s*RoundedCornerShape\(topStart\s*=\s*(\d+)\.dp""").find(chrome)!!.groupValues[1].toInt()
+        val bubble = Regex("""bubble\s*=\s*MochiRoundedRectangle\((\d+)\.dp\)""").find(chrome)!!.groupValues[1].toInt()
+        val sheet = Regex("""sheet\s*=\s*MochiRoundedRectangle\((\d+)\.dp""").find(chrome)!!.groupValues[1].toInt()
         assertEquals(gutter, spacing["gutterDp"]!!.jsonPrimitive.content.toInt())
         assertEquals(bubble, radius["bubbleDp"]!!.jsonPrimitive.content.toInt())
         assertEquals(sheet, radius["sheetDp"]!!.jsonPrimitive.content.toInt())
@@ -90,9 +93,9 @@ class DesignTokensAssetTest {
         assertEquals(listOf(2, 8, 12), listOf("xsDp", "smDp", "mdDp").map { radius[it]!!.jsonPrimitive.content.toInt() })
         val markdown = assetFile("src/main/java/com/andmx/ui2/markdown/MarkdownView.kt").readText()
         val themeCard = assetFile("src/main/java/com/andmx/ui2/settings/ThemeCard.kt").readText()
-        assertTrue(markdown.contains("RoundedCornerShape(${radius["xsDp"]!!.jsonPrimitive.content}.dp)"))
-        assertTrue(markdown.contains("RoundedCornerShape(${radius["smDp"]!!.jsonPrimitive.content}.dp)"))
-        assertTrue(themeCard.contains("RoundedCornerShape(${radius["mdDp"]!!.jsonPrimitive.content}.dp)"))
+        assertTrue(markdown.contains("MochiRoundedRectangle(${radius["xsDp"]!!.jsonPrimitive.content}.dp)"))
+        assertTrue(markdown.contains("MochiRoundedRectangle(${radius["smDp"]!!.jsonPrimitive.content}.dp)"))
+        assertTrue(themeCard.contains("MochiRoundedRectangle(${radius["mdDp"]!!.jsonPrimitive.content}.dp)"))
     }
 
     @Test
@@ -105,6 +108,25 @@ class DesignTokensAssetTest {
         assertEquals(drag.groupValues[1].toInt(), shadow["dragDp"]!!.jsonPrimitive.content.toInt())
         val raised = Regex("""shadowElevation\s*=\s*(\d+)\.dp""").find(toolbar)!!
         assertEquals(raised.groupValues[1].toInt(), shadow["raisedDp"]!!.jsonPrimitive.content.toInt())
+    }
+
+    @Test
+    fun bothMaterialPalettesMatchTheDesignPlugin() {
+        val palette = tokens["colors"]!!.jsonObject
+        for ((name, scheme) in listOf("light" to LightColors, "dark" to DarkColors)) {
+            val nested = palette[name]!!.jsonObject
+            val colors = mapOf(
+                "background" to scheme.background,
+                "foreground" to scheme.onBackground,
+                "outline" to scheme.outlineVariant,
+                "error" to scheme.error,
+                (if (name == "light") "surface" else "header") to scheme.surface,
+            )
+            for ((token, color) in colors) {
+                val expected = nested[token]!!.jsonPrimitive.content.removePrefix("#").toInt(16)
+                assertEquals("$name.$token", expected, color.toArgb() and 0xFFFFFF)
+            }
+        }
     }
 
     @Test

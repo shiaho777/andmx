@@ -19,24 +19,26 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import ui.feice.mochi.anim.MochiMotions
+import ui.feice.mochi.theme.MochiMotionScheme
 
 private val Ease = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
@@ -53,26 +55,27 @@ data class Motion(
     val enterMs: Int = 200,
     val inkMs: Int = 320,
 ) {
-    val fastSpatial: FiniteAnimationSpec<Float> = response(fastMs, .9f, 1200f)
-    val defaultSpatial: FiniteAnimationSpec<Float> = response(baseMs, .78f, 420f)
-    val slowSpatial: FiniteAnimationSpec<Float> = response(enterMs, 1f, 220f)
-    val release: FiniteAnimationSpec<Float> = response(baseMs, .6f, 520f)
+    val fastSpatial: FiniteAnimationSpec<Float> = response(fastMs, .6f, 800f)
+    val defaultSpatial: FiniteAnimationSpec<Float> = response(baseMs, .8f, 380f)
+    val slowSpatial: FiniteAnimationSpec<Float> = response(enterMs, .8f, 200f)
+    val release: FiniteAnimationSpec<Float> = response(baseMs, .6f, 800f)
     val fastEffects: FiniteAnimationSpec<Float> = paced(fastMs)
     val defaultEffects: FiniteAnimationSpec<Float> = paced(baseMs)
     val slowEffects: FiniteAnimationSpec<Float> = paced(inkMs)
-    val enter: FiniteAnimationSpec<Float> = response(enterMs, 1f, 320f)
-    val defaultExpand: FiniteAnimationSpec<IntSize> = response(enterMs, .9f, 420f)
-    val enterOffset: FiniteAnimationSpec<IntOffset> = response(enterMs, .78f, 420f)
-    val baseDp: FiniteAnimationSpec<Dp> = response(baseMs, .9f, 520f)
+    val enter: FiniteAnimationSpec<Float> = response(enterMs, .8f, 380f)
+    val defaultExpand: FiniteAnimationSpec<IntSize> = response(enterMs, .8f, 380f)
+    val enterOffset: FiniteAnimationSpec<IntOffset> = response(enterMs, .8f, 380f)
+    val baseDp: FiniteAnimationSpec<Dp> = response(baseMs, .8f, 380f)
+    val scheme = MochiMotionScheme(
+        fastSpatial, defaultSpatial, slowSpatial,
+        fastEffects, defaultEffects, slowEffects,
+        menu = MochiMotions.ExpressiveDefault,
+    )
     val springFloat = defaultSpatial
-    val springDp: FiniteAnimationSpec<Dp> = response(baseMs, .78f, 420f)
+    val springDp: FiniteAnimationSpec<Dp> = response(baseMs, .8f, 380f)
     val cursorPulse: InfiniteRepeatableSpec<Float> = infiniteRepeatable(
         animation = tween(durationMillis = if (inkMs <= 0) 1 else 480, easing = LinearEasing),
         repeatMode = RepeatMode.Reverse,
-    )
-    val shimmerSweep: InfiniteRepeatableSpec<Float> = infiniteRepeatable(
-        animation = tween(durationMillis = if (inkMs <= 0) 1 else 1300, easing = LinearEasing),
-        repeatMode = RepeatMode.Restart,
     )
 
     fun contentSize(): FiniteAnimationSpec<IntSize> = defaultExpand

@@ -1,10 +1,13 @@
 package com.andmx.ui2.drawer
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.andmx.ui2.theme.windowWidthDp
+import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.FilterChipDefaults
 import com.andmx.ui2.theme.settleContent
 import com.andmx.ui2.settings.tr
-
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,12 +33,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,15 +51,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalDensity
 import com.andmx.ui2.theme.modalDepth
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
-import kotlin.math.min
 import com.andmx.data.AndmxDatabase
 import com.andmx.data.ConversationEntity
 import com.andmx.data.ConversationMessageMatch
@@ -66,19 +65,20 @@ import com.andmx.data.TaskGroupEntity
 import com.andmx.ui2.ext.ExtensionSlotHost
 import com.andmx.ui2.ext.ExtensionSlotIds
 import com.andmx.ui2.files.WorkspaceFileTree
-import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.chat.ChatActionBus
 import com.andmx.workspace.ChangeTracker
 import com.andmx.workspace.ProjectManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
 
 private const val VISIBLE_LIMIT = 20
 
 @Composable
 private fun drawerWidth(): androidx.compose.ui.unit.Dp {
-    val screen = LocalConfiguration.current.screenWidthDp
-    return min(screen * 0.88f, 360f).dp
+    return (windowWidthDp() * .88f).coerceAtMost(360.dp)
 }
 private const val DRAWER_PREFS = "andmx_drawer"
 private const val KEY_VIEW_MODE = "view_mode"
@@ -278,12 +278,26 @@ fun ConversationDrawer(
         drawerState = drawerState,
         gesturesEnabled = open || drawerState.isOpen,
         drawerContent = {
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val left = if (rtl) 22.dp else 0.dp
+            val right = if (rtl) 0.dp else 22.dp
             ModalDrawerSheet(
-                drawerContainerColor = MaterialTheme.colorScheme.surface,
-                drawerShape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
+                drawerState = drawerState,
+                drawerContainerColor = MaterialTheme.colorScheme.background,
+                drawerShape = rememberMochiAnimatedCornerShape(left, right, right, left),
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = Modifier.width(width),
             ) {
+                BackHandler(drawerState.isOpen && (fileTreeOpen || searchOpen || showArchived)) {
+                    when {
+                        fileTreeOpen -> closeFileTree()
+                        searchOpen -> clearSearch()
+                        showArchived -> {
+                            clearSearch()
+                            showArchived = false
+                        }
+                    }
+                }
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -315,22 +329,24 @@ fun ConversationDrawer(
                                 .padding(top = 12.dp, bottom = 6.dp),
                         ) {
                             NewTaskButton(onClick = ::newTask)
-                            Spacer(Modifier.height(2.dp))
-                            DrawerQuickAction(
-                                icon = Icons.Outlined.Search,
-                                label = tr("搜索任务"),
-                                onClick = { searchOpen = true },
-                            )
-                            DrawerQuickAction(
-                                icon = Icons.Outlined.Terminal,
-                                label = tr("搜索命令"),
-                                onClick = { closeAnd(onOpenSearch) },
-                            )
-                            if (!com.andmx.android.Workbench.read().slim) DrawerQuickAction(
-                                icon = Icons.Outlined.AutoAwesome,
-                                label = tr("技能"),
-                                onClick = { closeAnd(onOpenSkills) },
-                            )
+                            Spacer(Modifier.height(10.dp))
+                            MochiListCard(colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface)) {
+                                DrawerQuickAction(
+                                    icon = Icons.Outlined.Search,
+                                    label = tr("搜索任务"),
+                                    onClick = { searchOpen = true },
+                                )
+                                DrawerQuickAction(
+                                    icon = Icons.Outlined.Terminal,
+                                    label = tr("搜索命令"),
+                                    onClick = { closeAnd(onOpenSearch) },
+                                )
+                                if (!com.andmx.android.Workbench.read().slim) DrawerQuickAction(
+                                    icon = Icons.Outlined.AutoAwesome,
+                                    label = tr("技能"),
+                                    onClick = { closeAnd(onOpenSkills) },
+                                )
+                            }
                             ExtensionSlotHost(ExtensionSlotIds.SIDE_PANE_LAUNCHER, Modifier.fillMaxWidth())
                         }
                     }
@@ -386,25 +402,15 @@ fun ConversationDrawer(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val chipColors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            FilterChip(
-                                colors = chipColors,
-                                border = null,
+                            MochiChip(
                                 selected = !showRunningOnly,
                                 onClick = { showRunningOnly = false },
-                                label = { Text(tr("全部")) },
-                                shape = Chrome.control,
+                                label = tr("全部"),
                             )
-                            FilterChip(
-                                colors = chipColors,
-                                border = null,
+                            MochiChip(
                                 selected = showRunningOnly,
                                 onClick = { showRunningOnly = true },
-                                label = { Text(tr("进行中") + " · " + runningCount) },
-                                shape = Chrome.control,
+                                label = "${tr("进行中")} ($runningCount)",
                             )
                         }
                     }
@@ -926,7 +932,7 @@ private fun TaskList(
                 }
 
                 item(key = "create_group") {
-                    TextButton(
+                    TextAction(
                         onClick = onCreateGroup,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     ) {

@@ -1,12 +1,11 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.Chrome
-
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
@@ -24,7 +22,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -52,12 +49,9 @@ fun RewindBar(
             modifier
                 .fillMaxWidth()
                 .padding(horizontal = Chrome.gutter, vertical = 2.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MochiRoundedRectangle(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { onOpen() }
+                .pressAction { onOpen() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -68,11 +62,15 @@ fun RewindBar(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(8.dp))
-            Text(tr("文件改动") + " · " + tr("${changes.size} 个文件 · +${totals.added}/-${totals.removed}"),
+            Text(tr("改动 ${changes.size} 个文件"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
+            Text("+${totals.added}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(6.dp))
+            Text("−${totals.removed}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(12.dp))
             Text(tr("查看"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -96,7 +94,7 @@ fun RewindBar(
                         )
                         res.unsafePaths.forEach {
                             Text(
-                                "· $it",
+                                it,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
                                 maxLines = 1,
@@ -107,7 +105,7 @@ fun RewindBar(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismissResult) { Text(tr("知道了")) }
+                TextAction(onClick = onDismissResult) { Text(tr("知道了")) }
             },
         )
     }

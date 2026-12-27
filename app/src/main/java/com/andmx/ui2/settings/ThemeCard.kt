@@ -1,5 +1,8 @@
 package com.andmx.ui2.settings
 
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.theme.choice
 import com.andmx.ui2.theme.LocalMotion
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,7 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
@@ -20,7 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -31,7 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.andmx.ui2.theme.Chrome
 
-private val miniatureShape = RoundedCornerShape(12.dp)
+private val miniatureShape = MochiRoundedRectangle(12.dp)
 
 @Composable
 internal fun ThemeModeSelector(
@@ -87,8 +88,11 @@ internal fun ThemeMiniature(mode: String, modifier: Modifier) {
 private fun DrawScope.miniature(c: ColorScheme) {
     val w = size.width
     val h = size.height
+    val shape = MochiRoundedRectangle((h * .05f).toDp())
     fun block(x: Float, y: Float, width: Float, height: Float, color: Color) {
-        drawRoundRect(color, Offset(x * w, y * h), Size(width * w, height * h), CornerRadius(h * .05f))
+        translate(x * w, y * h) {
+            drawOutline(shape.createOutline(Size(width * w, height * h), layoutDirection, this), color)
+        }
     }
     drawRect(c.background)
     block(.09f, .105f, .09f, .034f, c.primary)

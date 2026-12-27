@@ -20,6 +20,9 @@ import java.nio.file.LinkOption
 import java.nio.file.StandardOpenOption
 import java.util.UUID
 import kotlinx.coroutines.*
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 internal class ProjectImport private constructor(
     private val owner: Long,
@@ -183,18 +186,18 @@ internal fun ProjectImportDialog(owner: Long, dismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("写入当前任务的项目根目录或独立工作树，最多 128 MiB。不会覆盖已有文件，也不会发送给模型。")
-                if (!done) TextButton(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("选择文件") }
-                if (uri != null && !done) OutlinedTextField(name, {
+                if (!done) TextAction(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("选择文件") }
+                if (uri != null && !done) M3OutlinedTextField(name, {
                     name = it
                     preview = null
                     status = ""
                 }, enabled = !busy, singleLine = true, label = { Text("目标文件名") })
-                if (busy) LinearProgressIndicator()
+                if (busy) MochiWavyProgressBar(progress = null)
                 Text(status)
             }
         },
         confirmButton = {
-            if (!done) TextButton(enabled = uri != null && !busy, onClick = {
+            if (!done) TextAction(enabled = uri != null && !busy, onClick = {
                 val plan = preview
                 if (plan == null) checkFile(requireNotNull(uri), name)
                 else scope.launch {
@@ -211,6 +214,6 @@ internal fun ProjectImportDialog(owner: Long, dismiss: () -> Unit) {
                 }
             }) { Text(if (preview == null) "预检" else "确认写入") }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(if (done) "完成" else "取消") } },
+        dismissButton = { TextAction(onClick = dismiss) { Text(if (done) "完成" else "取消") } },
     )
 }

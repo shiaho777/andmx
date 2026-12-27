@@ -1,8 +1,11 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.list.MochiListStatusChip
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,12 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -34,6 +34,7 @@ import com.andmx.data.WorkflowStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.andmx.ui2.theme.TextAction
 
 @Composable
 fun WorkflowsDialog(
@@ -52,25 +53,22 @@ fun WorkflowsDialog(
         title = { Text(tr("工作流")) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                TextButton(onClick = onProjectImport) { Text("放入项目") }
-                TextButton(onClick = onArchive) { Text("任务树归档") }
-                TextButton(onClick = onDeliveries) { Text("交付文件") }
-                TextButton(onClick = onCollaborate) { Text("跨设备协作 · Agent 看板") }
-                Text(tr("定义"), style = MaterialTheme.typography.titleSmall)
-                defs.forEach { def ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Text(
-                            "${def.title}  ·  ${def.definitionId}@${def.definitionVersion}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "${def.kind} · ${def.phaseOrder.size} ${tr("个阶段")} · ${def.description.orEmpty()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                MochiListSection {
+                    MochiListRow("放入项目", onClick = onProjectImport, chevron = true)
+                    MochiListRow("任务树归档", onClick = onArchive, chevron = true)
+                    MochiListRow("交付文件", onClick = onDeliveries, chevron = true)
+                    MochiListRow("跨设备协作", subtitle = "Agent 看板", onClick = onCollaborate, chevron = true)
+                }
+                MochiListSection(header = tr("定义")) {
+                    defs.forEach { def ->
+                        MochiListRow(
+                            title = def.title,
+                            subtitle = listOfNotNull(
+                                "${def.definitionId}@${def.definitionVersion}",
+                                def.description?.takeIf { it.isNotBlank() },
+                            ).joinToString("\n"),
+                            value = "${def.phaseOrder.size} ${tr("个阶段")}",
+                            status = { MochiListStatusChip(def.kind) },
                         )
                     }
                 }
@@ -80,30 +78,16 @@ fun WorkflowsDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.padding(6.dp))
-                HorizontalDivider()
-                Spacer(Modifier.padding(6.dp))
-                Text(tr("运行"), style = MaterialTheme.typography.titleSmall)
-                runs.forEach { run ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onPickRun(run.runId) }
-                            .padding(vertical = 8.dp),
-                    ) {
-                        Text(
-                            run.task.take(48),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "${run.status.name} · ${run.definitionId} · ${fmt.format(Date(run.updatedAtMs))}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                MochiListSection(header = tr("运行")) {
+                    runs.forEach { run ->
+                        MochiListRow(
+                            title = run.task.take(48),
+                            subtitle = "${run.definitionId}\n${fmt.format(Date(run.updatedAtMs))}",
+                            status = { MochiListStatusChip(run.status.name) },
+                            onClick = { onPickRun(run.runId) },
+                            chevron = true,
                         )
                     }
-                    HorizontalDivider()
                 }
                 if (runs.isEmpty()) {
                     Text(tr("还没有工作流运行。让 agent 用 CreateWorkflow 起一个，或用 expert 定义。"),
@@ -115,7 +99,7 @@ fun WorkflowsDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("关闭")) }
+            TextAction(onClick = onDismiss) { Text(tr("关闭")) }
         },
     )
 }
@@ -138,7 +122,7 @@ fun WorkflowRunDetailDialog(
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Text(
                     "runId: ${snapshot.runId}\n" +
-                        "status: ${snapshot.status}  ·  kind: ${snapshot.kind}\n" +
+                        "status: ${snapshot.status}\nkind: ${snapshot.kind}\n" +
                         snapshot.currentPhase?.let { "current: $it\n" }.orEmpty() +
                         snapshot.reportPath?.let { "report: $it\n" }.orEmpty() +
                         snapshot.resumedFrom?.let { "resumedFrom: $it\n" }.orEmpty() +
@@ -164,7 +148,7 @@ fun WorkflowRunDetailDialog(
                     openHoles.forEach { hole ->
                         Surface(
                             color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MochiRoundedRectangle(10.dp),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         ) {
                             Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -229,11 +213,11 @@ fun WorkflowRunDetailDialog(
                     snapshot.artifacts.forEach { a ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MochiRoundedRectangle(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 3.dp)
-                                .clickable(enabled = a.path.isNotBlank()) {
+                                .pressAction(enabled = a.path.isNotBlank()) {
                                     onOpenArtifact(a.label, a.path)
                                 },
                         ) {
@@ -270,7 +254,7 @@ fun WorkflowRunDetailDialog(
                         )
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MochiRoundedRectangle(10.dp),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         ) {
                             Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -305,7 +289,7 @@ fun WorkflowRunDetailDialog(
                     Text(tr("返回值"), style = MaterialTheme.typography.titleSmall)
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MochiRoundedRectangle(10.dp),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                     ) {
                         Text(
@@ -338,14 +322,14 @@ fun WorkflowRunDetailDialog(
                         snapshot.status == WorkflowRunStatus.failed ||
                         snapshot.status == WorkflowRunStatus.cancelled)
                 ) {
-                    TextButton(onClick = { onResume(snapshot.runId) }) {
+                    TextAction(onClick = { onResume(snapshot.runId) }) {
                         Text(tr("恢复运行"))
                     }
                 }
                 if (snapshot.status == WorkflowRunStatus.running ||
                     snapshot.status == WorkflowRunStatus.paused
                 ) {
-                    TextButton(onClick = { onCancel(snapshot.runId) }) {
+                    TextAction(onClick = { onCancel(snapshot.runId) }) {
                         Text(tr("取消运行"), color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -353,8 +337,8 @@ fun WorkflowRunDetailDialog(
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onRefresh) { Text(tr("刷新")) }
-                TextButton(onClick = onDismiss) { Text(tr("返回")) }
+                TextAction(onClick = onRefresh) { Text(tr("刷新")) }
+                TextAction(onClick = onDismiss) { Text(tr("返回")) }
             }
         },
     )
@@ -384,7 +368,7 @@ fun WorkflowArtifactDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr("关闭")) }
+            TextAction(onClick = onDismiss) { Text(tr("关闭")) }
         },
     )
 }

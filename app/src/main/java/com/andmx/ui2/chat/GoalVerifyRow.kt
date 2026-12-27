@@ -1,9 +1,8 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +28,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
@@ -68,10 +66,7 @@ fun GoalVerifyRow(item: GoalVerifyItem) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { expanded = !expanded }
+                .pressAction { expanded = !expanded }
                 .padding(vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -83,7 +78,7 @@ fun GoalVerifyRow(item: GoalVerifyItem) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "目标验证 #${item.iteration} · $statusText",
+                text = "目标验证 #${item.iteration}（$statusText）",
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.Medium,
                 ),

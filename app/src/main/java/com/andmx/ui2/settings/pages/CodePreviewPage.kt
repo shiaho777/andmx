@@ -1,13 +1,12 @@
 package com.andmx.ui2.settings.pages
 
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.theme.choice
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,13 +14,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -31,7 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.andmx.settings.ProviderSettings
 import com.andmx.settings.SettingsStore
@@ -43,6 +39,8 @@ import com.andmx.ui2.settings.StackedSettingRow
 import com.andmx.ui2.settings.SwitchRow
 import com.andmx.ui2.settings.backAppBar
 import kotlinx.coroutines.launch
+import ui.feice.mochi.m3.M3Slider
+import ui.feice.mochi.utils.MochiHapticProfile
 
 private const val SAMPLE = """fun greet(name: String): String {
     // 生成问候语
@@ -122,12 +120,13 @@ fun CodePreviewPage(onBack: () -> Unit) {
                     title = "代码字号：${s.codeFontSize}",
                     description = tr("调整代码块、文件预览和差异视图的默认字号。")
                 ) {
-                    Slider(
+                    M3Slider(
                         value = s.codeFontSize.toFloat(),
                         onValueChange = { save { current -> current.copy(codeFontSize = it.toInt()) } },
                         valueRange = 10f..20f,
                         steps = 9,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        hapticProfile = MochiHapticProfile.Rich,
                     )
                 }
             }
@@ -155,15 +154,15 @@ private fun ThemeSwatch(theme: CodeTheme, selected: Boolean, onClick: () -> Unit
     Column(
         Modifier
             .width(120.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .border(if (selected) 2.dp else 1.dp, border, RoundedCornerShape(10.dp))
+            .clip(MochiRoundedRectangle(10.dp))
+            .border(if (selected) 2.dp else 1.dp, border, MochiRoundedRectangle(10.dp))
             .choice(selected, onClick = onClick)
             .padding(8.dp)
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
+                .clip(MochiRoundedRectangle(6.dp))
                 .background(theme.background)
                 .padding(8.dp)
         ) {
@@ -189,7 +188,7 @@ private fun SwatchLine(color: androidx.compose.ui.graphics.Color, widthFraction:
             .padding(vertical = 2.dp)
             .fillMaxWidth(widthFraction)
             .height(6.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(MochiRoundedRectangle(2.dp))
             .background(color)
     )
 }

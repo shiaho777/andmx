@@ -1,15 +1,14 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.blockSurface
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -36,7 +34,6 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +59,9 @@ import com.andmx.agent.GoalStatus
 import com.andmx.agent.workflow.WorkflowRunStatus
 import com.andmx.data.WorkflowStore
 import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.TextAction
 import com.andmx.workspace.GitBaseline
+import ui.feice.mochi.basic.MochiWavyProgressBar
 
 internal fun activeWorkflowRuns(
     runs: List<WorkflowStore.RunListItem>,
@@ -127,10 +126,7 @@ fun StatusCapsule(
             Modifier
                 .fillMaxWidth()
                 .blockSurface(shape = Chrome.inset)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { expanded = !expanded }
+                .pressAction { expanded = !expanded }
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -243,7 +239,7 @@ fun StatusCapsule(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(MochiRoundedRectangle(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .heightIn(max = 320.dp)
@@ -301,8 +297,8 @@ private fun GoalSection(goal: ConversationGoal, onPause: () -> Unit, onResume: (
             SectionLabel(tr("目标"))
             Spacer(Modifier.weight(1f))
             when (goal.status) {
-                GoalStatus.ACTIVE -> androidx.compose.material3.TextButton(onClick = onPause) { Text(tr("暂停目标")) }
-                GoalStatus.PAUSED -> androidx.compose.material3.TextButton(onClick = onResume) { Text(tr("继续目标")) }
+                GoalStatus.ACTIVE -> TextAction(onClick = onPause) { Text(tr("暂停目标")) }
+                GoalStatus.PAUSED -> TextAction(onClick = onResume) { Text(tr("继续目标")) }
                 else -> Text(goal.status.label, style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -330,9 +326,9 @@ private fun GoalSection(goal: ConversationGoal, onPause: () -> Unit, onResume: (
         if (goal.tokenBudget > 0) {
             Spacer(Modifier.height(4.dp))
             val used = goal.tokensUsed.toFloat() / goal.tokenBudget.toFloat()
-            LinearProgressIndicator(
-                progress = { used.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+            MochiWavyProgressBar(
+                progress = used.coerceIn(0f, 1f),
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(MochiRoundedRectangle(2.dp)),
                 color = if (goal.isBudgetExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
@@ -449,7 +445,7 @@ private fun AgentsSection(running: Int, done: Int, agents: List<SubAgentItem>) {
         agents.take(6).forEach { a ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(
+                    Modifier.size(8.dp).clip(MochiRoundedRectangle(4.dp)).background(
                         when {
                             a.state.equals("running", true) || a.state.equals("streaming", true) -> MaterialTheme.colorScheme.tertiary
                             a.state.equals("failed", true) -> MaterialTheme.colorScheme.error
@@ -482,7 +478,7 @@ private fun WorkflowSection(
     workflows: List<WorkflowStore.RunListItem>,
     onOpen: () -> Unit,
 ) {
-    Column(Modifier.clickable(onClick = onOpen)) {
+    Column(Modifier.pressAction(onClick = onOpen)) {
         SectionLabel(tr("工作流"))
         Spacer(Modifier.height(4.dp))
         workflows.forEach { run ->
@@ -573,9 +569,9 @@ private fun ContextSection(
             )
         }
         Spacer(Modifier.height(4.dp))
-        LinearProgressIndicator(
-            progress = { pct },
-            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+        MochiWavyProgressBar(
+            progress = pct,
+            modifier = Modifier.fillMaxWidth().height(4.dp).clip(MochiRoundedRectangle(2.dp)),
             color = when {
                 pct > 0.85f -> MaterialTheme.colorScheme.error
                 pct > 0.6f -> MaterialTheme.colorScheme.tertiary
@@ -603,9 +599,9 @@ private fun ContextSection(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    LinearProgressIndicator(
-                        progress = { item.percent.toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)),
+                    MochiWavyProgressBar(
+                        progress = item.percent.toFloat().coerceIn(0f, 1f),
+                        modifier = Modifier.weight(1f).height(3.dp).clip(MochiRoundedRectangle(2.dp)),
                         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )

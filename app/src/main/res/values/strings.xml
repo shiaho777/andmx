@@ -1379,4 +1379,21 @@
     <string name="str_goal_resume_paused_only">"只有已暂停的目标可以继续。"</string>
     <string name="str_chat_reasoning">思考过程</string>
     <string name="str_chat_continue">继续这个任务…</string>
+    <string name="str_home_plan">拆解需求</string>
+    <string name="str_home_robot">AndMX 机器人</string>
+    <string name="str_home_wink">眨眼打招呼</string>
+    <string name="str_home_cheer">跳跃欢呼</string>
+    <string name="str_home_love">送出爱心</string>
+    <string name="str_home_left_eye">眨左眼</string>
+    <string name="str_home_right_eye">眨右眼</string>
+    <string name="str_home_heart_eyes">爱心眼</string>
+    <string name="str_home_plan_prompt">请把下面的需求拆成实现步骤，列出需要先确认的问题。</string>
+    <string name="str_home_news">前沿快讯</string>
+    <string name="str_home_news_prompt">请联网精选过去 24 小时内的 3 条 AI 与软件开发快讯，简述每条对开发者的影响，附发布时间和原文链接。无法核实时请直说。</string>
+    <string name="str_home_debug">排查报错</string>
+    <string name="str_home_debug_prompt">请根据下面的报错定位原因，给出最小修复方案和验证步骤。</string>
+    <string name="str_home_explore">了解项目</string>
+    <string name="str_home_explore_prompt">请梳理当前项目的用途、入口和主要模块，说明如何运行和测试。</string>
+    <string name="str_home_review">审查改动</string>
+    <string name="str_home_review_prompt">请审查当前项目未提交的改动，按严重程度列出问题，标注文件和行号，并指出缺少的测试。</string>
 </resources>

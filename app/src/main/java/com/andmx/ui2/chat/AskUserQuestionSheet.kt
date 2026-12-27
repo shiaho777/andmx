@@ -1,11 +1,13 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.PrimaryAction
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,17 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,10 +41,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.andmx.agent.runtime.AskOption
 import com.andmx.agent.runtime.AskQuestion
 import com.andmx.agent.runtime.AskUserQuestionParser
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
 fun AskUserQuestionPanel(
@@ -77,7 +75,7 @@ fun AskUserQuestionPanel(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 6.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MochiRoundedRectangle(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 2.dp,
     ) {
@@ -149,7 +147,7 @@ fun AskUserQuestionPanel(
                     val ans = answers[q.question]
                     Surface(
                         Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MochiRoundedRectangle(8.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -169,9 +167,9 @@ fun AskUserQuestionPanel(
                     Modifier.fillMaxWidth().padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
-                    OutlinedButton(onClick = { reviewMode = false }) { Text(tr("返回修改")) }
-                    OutlinedButton(onClick = onCancel) { Text(tr("取消")) }
-                    Button(onClick = {
+                    OutlinedAction(onClick = { reviewMode = false }) { Text(tr("返回修改")) }
+                    OutlinedAction(onClick = onCancel) { Text(tr("取消")) }
+                    PrimaryAction(onClick = {
                         if (answers.isEmpty()) onCancel()
                         else onSubmit(AskUserQuestionParser.formatAnswersJson(questions, answers, annotations))
                     }) { Text(tr("确认提交")) }
@@ -237,8 +235,8 @@ fun AskUserQuestionPanel(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onSnooze)
+                            .clip(MochiRoundedRectangle(6.dp))
+                            .pressAction(onClick = onSnooze)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
@@ -249,8 +247,8 @@ fun AskUserQuestionPanel(
                     .padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                OutlinedButton(onClick = onCancel) { Text(tr("取消")) }
-                Button(
+                OutlinedAction(onClick = onCancel) { Text(tr("取消")) }
+                PrimaryAction(
                     onClick = {
                         val (answers, _) = buildAnswers()
                         if (answers.isEmpty()) onCancel() else reviewMode = true
@@ -277,7 +275,7 @@ private fun QuestionBlock(
     val hasPreview = question.options.any { !it.preview.isNullOrBlank() } && !question.multiSelect
     Column(Modifier.fillMaxWidth()) {
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = MochiRoundedRectangle(8.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
             Text(
@@ -311,7 +309,7 @@ private fun QuestionBlock(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 80.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MochiRoundedRectangle(10.dp),
                         color = MaterialTheme.colorScheme.surface,
                     ) {
                         Text(
@@ -339,7 +337,7 @@ private fun QuestionBlock(
             }
         }
         if (otherEnabled) {
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = otherValue,
                 onValueChange = onOtherChange,
                 modifier = Modifier
@@ -351,7 +349,7 @@ private fun QuestionBlock(
                 maxLines = 3,
             )
         }
-        OutlinedTextField(
+        M3OutlinedTextField(
             value = notesValue,
             onValueChange = onNotesChange,
             modifier = Modifier
@@ -370,14 +368,14 @@ private fun OptionRow(
     multi: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = MochiRoundedRectangle(10.dp)
     val borderColor = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .border(1.dp, borderColor, shape)
-            .clickable(onClick = onClick)
+            .pressAction(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -407,14 +405,14 @@ private fun OptionRow(
 
 @Composable
 private fun OtherRow(enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = MochiRoundedRectangle(10.dp)
     val borderColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .border(1.dp, borderColor, shape)
-            .clickable(onClick = onClick)
+            .pressAction(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -440,7 +438,7 @@ fun ExitPlanApprovalPanel(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 6.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MochiRoundedRectangle(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 2.dp,
     ) {
@@ -463,7 +461,7 @@ fun ExitPlanApprovalPanel(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .heightIn(max = 240.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = MochiRoundedRectangle(10.dp),
                 color = MaterialTheme.colorScheme.surface,
             ) {
                 Text(
@@ -480,8 +478,8 @@ fun ExitPlanApprovalPanel(
                     .padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                OutlinedButton(onClick = onDeny) { Text(tr("继续修改")) }
-                Button(onClick = onAllow) { Text(tr("批准实现")) }
+                OutlinedAction(onClick = onDeny) { Text(tr("继续修改")) }
+                PrimaryAction(onClick = onAllow) { Text(tr("批准实现")) }
             }
         }
     }

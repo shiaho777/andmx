@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +33,7 @@ import com.andmx.agent.BackgroundTasks
 import com.andmx.ui2.settings.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.andmx.ui2.theme.TextAction
 
 @Composable
 fun BackgroundTasksDialog(
@@ -80,7 +80,7 @@ fun BackgroundTasksDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr("关闭")) }
+            TextAction(onClick = onDismiss) { Text(tr("关闭")) }
         },
     )
 }
@@ -138,11 +138,11 @@ private fun TaskRow(
             modifier = Modifier.padding(top = 4.dp),
         )
         Row(Modifier.padding(top = 4.dp)) {
-            TextButton(onClick = onToggle) {
+            TextAction(onClick = onToggle) {
                 Text(if (expanded) tr("收起输出") else tr("查看输出"))
             }
             if (running) {
-                TextButton(onClick = onStop) { Text(tr("停止")) }
+                TextAction(onClick = onStop) { Text(tr("停止")) }
             }
         }
         if (expanded) {

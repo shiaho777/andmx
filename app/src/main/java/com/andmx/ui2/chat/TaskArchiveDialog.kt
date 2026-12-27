@@ -1,5 +1,7 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
 import androidx.room.withTransaction
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,13 +11,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.andmx.data.AndmxDatabase
 import com.andmx.data.ArchiveOptions
 import com.andmx.data.TaskArchive
 import kotlinx.coroutines.*
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3Checkbox
 
 @Composable
 internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
@@ -62,7 +66,7 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
         title = { Text(if (data == null) "任务树归档" else if (bytes == null) "只读归档" else "导出预览") },
         text = {
             Column {
-                if (busy) LinearProgressIndicator()
+                if (busy) MochiWavyProgressBar(progress = null)
                 if (status.isNotBlank()) Text(status)
                 if (data == null) {
                     LazyColumn {
@@ -71,28 +75,42 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
                         item { OptionRow("工具摘要（前 600 字）", options.tools, !busy) { options = options.copy(tools = it) } }
                         item { OptionRow("内联文档、图片与可用视频", options.media, !busy) { options = options.copy(media = it) } }
                         item { OptionRow("回答版本关系", options.versions, !busy) { options = options.copy(versions = it) } }
-                        item { TextButton(enabled = !busy, onClick = { open.launch(arrayOf("*/*")) }) { Text("导入归档 · 仅读取") } }
+                        item { TextAction(enabled = !busy, onClick = { open.launch(arrayOf("*/*")) }) { Text("以只读方式导入归档") } }
                     }
                 } else {
                     val entries = remember(data) { data.threads.flatMap { it.messages } }
                     val media = remember(data) { entries.flatMap { it.attachments } }
-                    Text("${data.threads.size} 个任务 · ${entries.size} 条消息 · 工具 ${entries.count { it.role == "tool" }} 条")
-                    Text("媒体 ${media.size} 项（缺失 ${media.count { it.base64 == null }}） · 版本链接 ${data.threads.sumOf { it.versions.size }} 条")
-                    bytes?.let { Text("${it.size} 字节 · 保存前请核对敏感内容", color = MaterialTheme.colorScheme.error) }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            MochiListSection {
+                                MochiListRow("任务", value = "${data.threads.size}")
+                                MochiListRow("消息", value = "${entries.size}", subtitle = "其中工具消息 ${entries.count { it.role == "tool" }} 条")
+                                MochiListRow("媒体", value = "${media.size}", subtitle = "缺失 ${media.count { it.base64 == null }} 项")
+                                MochiListRow("版本链接", value = "${data.threads.sumOf { it.versions.size }}")
+                                bytes?.let {
+                                    MochiListRow("文件大小", value = "${it.size} 字节", subtitle = "保存前请核对敏感内容", destructive = true)
+                                }
+                            }
+                        }
                         data.threads.forEach { thread ->
                             item {
                                 HorizontalDivider()
                                 Text("#${thread.id} ${thread.title}", style = MaterialTheme.typography.titleMedium)
                                 thread.parent?.let { Text("上级任务 #$it") }
                             }
-                            items(thread.versions) { Text("版本 ${it.key} · 对话 #${it.thread} · 消息 #${it.prompt}") }
+                            items(thread.versions) {
+                                MochiListRow("版本 ${it.key}", subtitle = "对话 #${it.thread} 的消息 #${it.prompt}")
+                            }
                             items(thread.messages) { entry ->
                                 Column {
                                     Text("${entry.role} #${entry.id}", color = MaterialTheme.colorScheme.primary)
                                     Text(entry.text, style = MaterialTheme.typography.bodySmall)
                                     entry.attachments.forEach {
-                                        Text("${it.name} · ${it.mime} · ${if (it.base64 == null) "缺失" else "已内嵌"}")
+                                        MochiListRow(
+                                            title = it.name,
+                                            subtitle = it.mime,
+                                            value = if (it.base64 == null) "缺失" else "已内嵌",
+                                        )
                                     }
                                 }
                             }
@@ -102,7 +120,7 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            if (data == null) TextButton(enabled = !busy && owner > 0, onClick = {
+            if (data == null) TextAction(enabled = !busy && owner > 0, onClick = {
                 run {
                     val result = withContext(Dispatchers.IO) {
                         val database = AndmxDatabase.get(context)
@@ -113,10 +131,10 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
                     bytes = result.second
                 }
             }) { Text("生成预览") }
-            else if (bytes != null) TextButton(enabled = !busy, onClick = { save.launch("andmx-task-$owner.json") }) { Text("保存归档") }
+            else if (bytes != null) TextAction(enabled = !busy, onClick = { save.launch("andmx-task-$owner.json") }) { Text("保存归档") }
         },
         dismissButton = {
-            TextButton(onClick = {
+            TextAction(onClick = {
                 if (data == null || busy) dismiss() else {
                     archive = null
                     bytes = null
@@ -130,7 +148,7 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
 @Composable
 private fun OptionRow(text: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, onCheckedChange = change, enabled = enabled)
+        M3Checkbox(checked, onCheckedChange = change, enabled = enabled)
         Text(text)
     }
 }

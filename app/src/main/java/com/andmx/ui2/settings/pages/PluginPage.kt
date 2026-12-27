@@ -1,21 +1,15 @@
 package com.andmx.ui2.settings.pages
 
-import com.andmx.ui2.theme.settleContent
-import com.andmx.ui2.theme.SlidingChoices
-import com.andmx.ui2.settings.tr
-
-import com.andmx.ui2.theme.PageTransition
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -24,25 +18,15 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.agent.plugins.BuiltinPluginSeeder
 import com.andmx.agent.plugins.PluginMarketplace
@@ -71,9 +54,20 @@ import com.andmx.ui2.settings.ResourcePageDescription
 import com.andmx.ui2.settings.ResourceRowDivider
 import com.andmx.ui2.settings.ResourceSearchField
 import com.andmx.ui2.settings.ResourceSectionHeader
-import com.andmx.ui2.settings.ResourceStatusBanner
 import com.andmx.ui2.settings.settingsTopBarColors
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.FloatingAction
+import com.andmx.ui2.theme.PageTransition
+import com.andmx.ui2.theme.SlidingChoices
+import com.andmx.ui2.theme.TextAction
+import com.andmx.ui2.theme.settleContent
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3OutlinedTextField
+import ui.feice.mochi.m3.M3Switch
+import ui.feice.mochi.utils.MochiHapticProfile
 
 private sealed class PluginView {
     data object List : PluginView()
@@ -303,19 +297,19 @@ private fun PluginHubView(
             TopAppBar(
                 title = { Text(tr("插件")) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = tr("返回"))
                     }
                 },
                 colors = settingsTopBarColors(),
                 actions = {
-                    IconButton(
+                    ActionIcon(
                         onClick = {
                             if (tab == 0) onRefreshInstalled() else onRefreshMarket()
                         },
                     ) {
                         if (refreshing) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            MochiMorphIndicator(Modifier.size(18.dp), size = 18.dp)
                         } else {
                             Icon(Icons.Outlined.Refresh, contentDescription = tr("刷新"))
                         }
@@ -325,7 +319,7 @@ private fun PluginHubView(
         },
         floatingActionButton = {
             if (tab == 0) {
-                FloatingActionButton(onClick = onInstallClick) {
+                FloatingAction(onClick = onInstallClick) {
                     Icon(Icons.Outlined.Add, contentDescription = tr("安装插件"))
                 }
             }
@@ -356,11 +350,7 @@ private fun PluginHubView(
                     modifier = Modifier.padding(bottom = 4.dp),
                 ) {
                     items(categories) { c ->
-                        FilterChip(
-                            selected = category == c,
-                            onClick = { category = c },
-                            label = { Text(c) },
-                        )
+                        MochiChip(selected = category == c, onClick = { category = c }, label = c)
                     }
                 }
             }
@@ -493,7 +483,11 @@ private fun InstalledPluginRow(
                     }
                 )
                 Spacer(Modifier.width(8.dp))
-                Switch(checked = plugin.enabled, onCheckedChange = onToggle)
+                M3Switch(
+                    checked = plugin.enabled,
+                    onCheckedChange = onToggle,
+                    hapticProfile = MochiHapticProfile.Rich,
+                )
             }
         },
     )
@@ -521,7 +515,7 @@ private fun MarketPluginRow(
             if (installed) {
                 ResourceBadge(tr("已安装"))
             } else {
-                TextButton(onClick = onInstall) { Text(tr("安装")) }
+                TextAction(onClick = onInstall) { Text(tr("安装")) }
             }
         },
     )
@@ -542,15 +536,15 @@ private fun MarketPluginDetailPage(
             TopAppBar(
                 title = { Text(entry.name) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
                     }
                 },
                 actions = {
                     if (!installed) {
-                        TextButton(onClick = onInstall, enabled = !installing) {
+                        TextAction(onClick = onInstall, enabled = !installing) {
                             if (installing) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                MochiMorphIndicator(Modifier.size(16.dp), size = 16.dp)
                             } else {
                                 Text(tr("安装"))
                             }
@@ -597,7 +591,7 @@ private fun MarketPluginDetailPage(
                 )
             }
             if (installed) {
-                AssistChip(onClick = {}, enabled = false, label = { Text(tr("已安装")) })
+                ResourceBadge(tr("已安装"))
             }
         }
     }
@@ -618,10 +612,10 @@ private fun InstallPluginDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = mode == 0, onClick = { mode = 0 }, label = { Text("Git") })
-                    FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text(tr("本地路径")) })
+                    MochiChip(selected = mode == 0, onClick = { mode = 0 }, label = "Git")
+                    MochiChip(selected = mode == 1, onClick = { mode = 1 }, label = tr("本地路径"))
                 }
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = value,
                     onValueChange = { value = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -643,24 +637,24 @@ private fun InstallPluginDialog(
                 )
                 if (installing) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        MochiMorphIndicator(Modifier.size(16.dp), size = 16.dp)
                         Text(tr(" 安装中…"), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            TextAction(
                 onClick = {
                     val v = value.trim()
-                    if (v.isBlank()) return@TextButton
+                    if (v.isBlank()) return@TextAction
                     if (mode == 0) onConfirmGit(v) else onConfirmLocal(v)
                 },
                 enabled = !installing && value.isNotBlank(),
             ) { Text(tr("安装")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !installing) { Text(tr("取消")) }
+            TextAction(onClick = onDismiss, enabled = !installing) { Text(tr("取消")) }
         },
     )
 }

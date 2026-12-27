@@ -90,7 +90,7 @@ AndMX 支持 **Android 8.0（API 26）及以上**。ARM64 APK 的目标 API 为 
 
 [发布流程](docs/preview-release.md) · [变更记录](CHANGELOG.md) · [第三方组件与授权](THIRD_PARTY.md)
 
-从源码构建需要 JDK 17、Android SDK 34、Build-Tools 34.0.0、NDK 27.0.12077973 和 28.2.13676358、CMake 3.22.1、Python 3.9+、Go 1.24+ 和 `mke2fs`。将 `ANDROID_HOME` 设为 SDK 路径。构建时会校验并内置固定版本的 Linux 组件。
+从源码构建需要 JDK 21、Android SDK 36、Build-Tools 35.0.0、NDK 27.0.12077973 和 28.2.13676358、CMake 3.22.1、Python 3.9+、Go 1.24+ 和 `mke2fs`。将 `ANDROID_HOME` 设为 SDK 路径。构建时会校验并内置固定版本的 Linux 组件。
 
 ```bash
 python3 -m venv .venv

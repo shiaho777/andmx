@@ -1,5 +1,6 @@
 package com.andmx.ui2.theme
 
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import android.os.Build
 import android.view.SurfaceControl
 import android.view.Window
@@ -7,7 +8,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -33,6 +33,13 @@ import com.andmx.settings.ProviderSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import ui.feice.mochi.anim.LocalMochiReduceMotion
+import ui.feice.mochi.m3.LocalM3ReduceMotion
+import ui.feice.mochi.m3.Material
+import ui.feice.mochi.material3.toMochiColorScheme
+import ui.feice.mochi.theme.MochiLookColors
+import ui.feice.mochi.theme.MochiLooks
+import ui.feice.mochi.theme.MochiTheme
 
 val StatusSuccess = Color(0xFF46BF72)
 val StatusWarning = Color(0xFFFF8A30)
@@ -138,7 +145,7 @@ private val WorkspaceShapes = Shapes(
     small = Chrome.control,
     medium = Chrome.inset,
     large = Chrome.panel,
-    extraLarge = RoundedCornerShape(26.dp),
+    extraLarge = MochiRoundedRectangle(32.dp),
 )
 
 @Composable
@@ -207,6 +214,10 @@ internal fun Modifier.workspaceSystemBars(window: Window, followsSystem: Boolean
     }
 }
 
+private val WorkspaceColors by lazy {
+    MochiLookColors.custom(LightColors.toMochiColorScheme(false), DarkColors.toMochiColorScheme(true))
+}
+
 @Composable
 fun AndMX2Theme(
     settings: ProviderSettings = ProviderSettings(),
@@ -218,15 +229,31 @@ fun AndMX2Theme(
     val reading = if (settings.readingFont == "inherit") family else rememberFont(settings.readingFont)
     val typography = remember(family) { AndMXTypography.withFont(family) }
 
+    val motion = rememberMotion()
+    val look = remember(typography) {
+        MochiLooks.Material.customize {
+            colors = WorkspaceColors
+            textStyles = typography.mochiStyles()
+        }
+    }
     CompositionLocalProvider(
-        LocalMotion provides rememberMotion(),
+        LocalMotion provides motion,
         LocalReadingFont provides reading,
+        LocalMochiReduceMotion provides (motion.baseMs == 0),
+        LocalM3ReduceMotion provides (motion.baseMs == 0),
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
             shapes = WorkspaceShapes,
-            content = content,
-        )
+        ) {
+            MochiTheme(
+                look = look,
+                isDark = darkTheme,
+                motionScheme = motion.scheme,
+                systemBarAppearance = false,
+                content = content,
+            )
+        }
     }
 }

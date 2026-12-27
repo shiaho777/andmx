@@ -1,13 +1,12 @@
 package com.andmx.ui2.files
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.effect.content.MochiMorphIcon
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,17 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,6 +64,7 @@ import com.andmx.workspace.WorkspaceKind
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.basic.MochiMorphIndicator
 
 @Composable
 fun WorkspaceFileTree(
@@ -273,7 +270,7 @@ private fun RemoteWorkspaceFileTree(
         when {
             loading -> {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    MochiMorphIndicator(Modifier.size(22.dp), size = 22.dp)
                 }
             }
             error != null -> {
@@ -335,8 +332,8 @@ private fun FileTreeShell(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onBackToTasks)
+                .clip(MochiRoundedRectangle(12.dp))
+                .pressAction(onClick = onBackToTasks)
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -416,7 +413,7 @@ private fun FileTreeSearchField(
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
             .height(40.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MochiRoundedRectangle(10.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -465,8 +462,8 @@ private fun FileTreeIconButton(
     Box(
         Modifier
             .size(34.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .clip(MochiRoundedRectangle(8.dp))
+            .pressAction(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription, Modifier.size(18.dp), tint = tint)
@@ -516,27 +513,18 @@ private fun FileTreeRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(onClick = onClick)
+            .clip(MochiRoundedRectangle(8.dp))
+            .pressAction(onClick = onClick)
             .then(dragModifier)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isDirectory) {
-            Icon(
-                Icons.Outlined.Folder,
-                null,
-                Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        } else {
-            Icon(
-                FileTypeIcons.iconFor(name),
-                null,
-                Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        MochiMorphIcon(
+            icon = if (isDirectory) Icons.Outlined.Folder else FileTypeIcons.iconFor(name),
+            modifier = Modifier.size(18.dp),
+            size = 18.dp,
+            tint = if (isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.width(10.dp))
         Text(
             name,

@@ -1,87 +1,92 @@
 package com.andmx.ui2.settings
 
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
-import com.andmx.ui2.theme.Chrome
-import com.andmx.ui2.theme.PageTransition
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Anchor
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.QueryStats
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.andmx.ui2.product.LocalOpenProductIntro
 import com.andmx.ui2.product.PreviewUpdatePage
 import com.andmx.ui2.product.ProductPrivacyPage
+import com.andmx.ui2.settings.pages.AboutPage
 import com.andmx.ui2.settings.pages.AlpineRecoverySection
 import com.andmx.ui2.settings.pages.ApprovalRulesSection
+import com.andmx.ui2.settings.pages.AutomationsPage
+import com.andmx.ui2.settings.pages.BrowserSettingsPage
 import com.andmx.ui2.settings.pages.ChatDisplayPage
-import com.andmx.ui2.settings.pages.AboutPage
 import com.andmx.ui2.settings.pages.CodePreviewPage
 import com.andmx.ui2.settings.pages.CommandPage
+import com.andmx.ui2.settings.pages.ComputerUsePage
 import com.andmx.ui2.settings.pages.GeneralPage
-import com.andmx.ui2.settings.pages.PersonalizationPage
+import com.andmx.ui2.settings.pages.HooksPage
 import com.andmx.ui2.settings.pages.IndexPage
 import com.andmx.ui2.settings.pages.McpPage
 import com.andmx.ui2.settings.pages.MemoryViewerPage
 import com.andmx.ui2.settings.pages.ModelPage
 import com.andmx.ui2.settings.pages.ModelTrajectoryPage
+import com.andmx.ui2.settings.pages.PersonalizationPage
 import com.andmx.ui2.settings.pages.PluginPage
+import com.andmx.ui2.settings.pages.ShortcutsPage
 import com.andmx.ui2.settings.pages.SkillsPage
 import com.andmx.ui2.settings.pages.SubAgentPage
-import com.andmx.ui2.settings.pages.AutomationsPage
-import com.andmx.ui2.settings.pages.BrowserSettingsPage
-import com.andmx.ui2.settings.pages.ComputerUsePage
-import com.andmx.ui2.settings.pages.HooksPage
-import com.andmx.ui2.settings.pages.ShortcutsPage
-import com.andmx.ui2.settings.pages.WorkspaceIgnorePage
 import com.andmx.ui2.settings.pages.UsagePage
+import com.andmx.ui2.settings.pages.WorkspaceIgnorePage
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.PageTransition
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.navigation.MochiTitleBar
 
 enum class SettingsPage(val title: String, val icon: ImageVector) {
     HOME("设置", Icons.Outlined.Tune),
@@ -219,19 +224,23 @@ private fun SettingsHome(
     var query by rememberSaveable { mutableStateOf("") }
     val slim = com.andmx.android.Workbench.read().slim
     val filtered = findSettings(query, slim)
+    val homeScroll = rememberScrollState()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
-                title = { Text(tr("设置")) },
+            val threshold = with(LocalDensity.current) { 56.dp.toPx() }
+            MochiTitleBar(
+                title = tr("设置"),
+                background = MaterialTheme.colorScheme.background,
+                titleProgress = { (homeScroll.value / threshold).coerceIn(0f, 1f) },
+                backgroundProgress = { 1f },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    ActionIcon(onClick = onClose, style = MochiButtonStyle.Tonal) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                     }
                 },
-                colors = settingsTopBarColors(),
             )
         },
     ) { padding ->
@@ -240,9 +249,14 @@ private fun SettingsHome(
                 Modifier
                     .widthIn(max = Chrome.maxReadingWidth)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(homeScroll)
                     .padding(bottom = 20.dp),
             ) {
+                Text(
+                    tr("设置"),
+                    style = MaterialTheme.typography.headlineLarge,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                )
                 ResourceSearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -250,11 +264,10 @@ private fun SettingsHome(
                     modifier = Modifier.padding(horizontal = Chrome.gutter, vertical = 8.dp),
                 )
                 if (filtered.isEmpty()) {
-                    Text(
-                        tr("没有找到相关设置"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                    MochiEmptyState(
+                        title = tr("没有找到相关设置"),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                        icon = { Icon(Icons.AutoMirrored.Outlined.ManageSearch, null, Modifier.size(48.dp)) },
                     )
                 } else {
                     SettingsList(filtered, onOpen)
@@ -267,22 +280,13 @@ private fun SettingsHome(
 @Composable
 private fun SettingsList(groups: List<Pair<String, List<SettingsPage>>>, onOpen: (SettingsPage) -> Unit) {
     groups.forEach { (title, items) ->
-        if (title.isNotBlank()) {
-            Text(
-                tr(title),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-            )
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = Chrome.gutter)
-                .clip(Chrome.panel).background(MaterialTheme.colorScheme.surface),
+        MochiListSection(
+            header = title.takeIf { it.isNotBlank() }?.let { tr(it) },
+            modifier = Modifier.padding(horizontal = Chrome.gutter).padding(top = 16.dp),
+            colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface),
         ) {
-            items.forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider(Modifier.padding(start = 66.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-                SettingsLink(item) { onOpen(item) }
+            items.forEach { item ->
+                key(item) { SettingsLink(item) { onOpen(item) } }
             }
         }
     }

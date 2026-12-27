@@ -19,12 +19,17 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.andmx.data.sourceExcerpt
 import com.andmx.ui2.chat.ChatViewModel
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.TextAction
+import com.andmx.ui2.theme.TonalAction
 import com.andmx.workspace.DeviceSsh
 import com.andmx.workspace.ProjectManager
 import com.andmx.workspace.RemoteWorkspaceSpec
 import kotlinx.coroutines.*
-import com.andmx.data.sourceExcerpt
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 internal val phases = mapOf(
     "draft" to "待分配", "connecting" to "准备会话", "ready" to "待发送", "configuring" to "更新模型",
@@ -105,19 +110,19 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("跨设备协作", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp))
-                    TextButton(onClick = dismiss) { Text("关闭") }
+                    TextAction(onClick = dismiss) { Text("关闭") }
                 }
                 Strip {
                     listOf("任务 ${tasks.size}", "待审批 $count", "新建分工").forEachIndexed { i, name ->
-                        FilterChip(tab == i, { tab = i }, { Text(name) })
+                        MochiChip(selected = tab == i, onClick = { tab = i }, label = name)
                     }
-                    TextButton(onClick = onRemote) { Text("SSH 主机") }
+                    TextAction(onClick = onRemote) { Text("SSH 主机") }
                 }
                 warnings[""]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (tab == 1 && options.isNotEmpty()) Strip {
-                    FilterChip(active.isEmpty(), { selected = "" }, { Text("全部项目") })
+                    MochiChip(selected = active.isEmpty(), onClick = { selected = "" }, label = "全部项目")
                     options.forEach { label ->
-                        FilterChip(active == label, { selected = label }, { Text(label) })
+                        MochiChip(selected = active == label, onClick = { selected = label }, label = label)
                     }
                 }
                 if (!ready && tab != 1) return@Column
@@ -138,14 +143,14 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                             items(pending, key = { it.id }) { req ->
                                 OutlinedCard(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text("本机任务 #${req.conversationId} · ${req.toolName}", style = MaterialTheme.typography.titleMedium)
+                                        Text("${req.toolName}（本机任务 #${req.conversationId}）", style = MaterialTheme.typography.titleMedium)
                                         Detail(localProject(req.conversationId))
                                         Detail("${req.modeLabel} · ${req.risk} · ${req.summary}")
                                         if (req.reason.isNotBlank()) Detail(req.reason)
                                         owners[req.conversationId]?.let { parent ->
-                                            TextButton(onClick = { open(parent) }) { Text("查看主任务 #$parent") }
+                                            TextAction(onClick = { open(parent) }) { Text("查看主任务 #$parent") }
                                         }
-                                        TextButton(onClick = {
+                                        TextAction(onClick = {
                                             if (vm.pendingApprovals.value[req.conversationId]?.id == req.id) open(req.conversationId)
                                         }) { Text("查看上下文并处理") }
                                     }
@@ -155,18 +160,18 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                         if (tab == 0 && tasks.isEmpty()) item {
                             Text("分配给本机或已连接的电脑", style = MaterialTheme.typography.titleMedium)
                             Detail("可安排一人执行、一人复核，或在独立的 Git 工作树中并行评审。每次发送前都能核对内容和目标。")
-                            FilledTonalButton(onClick = { tab = 2 }) { Text("创建第一组任务") }
+                            TonalAction(onClick = { tab = 2 }) { Text("创建第一组任务") }
                         }
                         tasks.groupBy { it.group }.forEach { (group, members) ->
                             if (tab == 0) item(key = group) {
                                 Strip {
-                                    Text("${if (members.size == 1) "单项任务" else if (members.last().after.isEmpty()) "独立评审" else "执行与复核"} · ${group.take(6)}",
+                                    Text("${if (members.size == 1) "单项任务" else if (members.last().after.isEmpty()) "独立评审" else "执行与复核"} #${group.take(6)}",
                                         style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
                                     if (members.count { it.snapshot.text.isNotEmpty() } > 1) {
-                                        TextButton(onClick = { comparing = group }) { Text("比较成果") }
+                                        TextAction(onClick = { comparing = group }) { Text("比较成果") }
                                     }
                                     if (members.all { !it.started || it.snapshot.finished }) {
-                                        TextButton(onClick = { remove = group }) { Text("移除") }
+                                        TextAction(onClick = { remove = group }) { Text("移除") }
                                     }
                                 }
                             }
@@ -184,8 +189,8 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
         if (remove.isNotBlank()) AlertDialog(
             onDismissRequest = { remove = "" }, title = { Text("移除本机看板记录？") },
             text = { Text("保留会话、远端记录和工作树。") },
-            confirmButton = { TextButton(onClick = { board.removeGroup(remove); remove = "" }) { Text("移除") } },
-            dismissButton = { TextButton(onClick = { remove = "" }) { Text("取消") } },
+            confirmButton = { TextAction(onClick = { board.removeGroup(remove); remove = "" }) { Text("移除") } },
+            dismissButton = { TextAction(onClick = { remove = "" }) { Text("取消") } },
         )
         if (comparing.isNotBlank()) AlertDialog(
             onDismissRequest = { comparing = "" }, title = { Text("比较成果") },
@@ -194,12 +199,12 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                     tasks.filter { it.group == comparing }.forEach {
                         Text(it.target.label, style = MaterialTheme.typography.titleMedium)
                         SelectionContainer { Text(it.snapshot.text) }
-                        TextButton(enabled = it.snapshot.phase == "done" && it.question.isBlank(),
-                            onClick = { board.accept(it) }) { Text(if (it.accepted) "已采纳 · 撤销" else "采纳此结果") }
+                        TextAction(enabled = it.snapshot.phase == "done" && it.question.isBlank(),
+                            onClick = { board.accept(it) }) { Text(if (it.accepted) "撤销采纳" else "采纳此结果") }
                         HorizontalDivider()
                     }
                 }
-            }, confirmButton = { TextButton(onClick = { comparing = "" }) { Text("返回") } },
+            }, confirmButton = { TextAction(onClick = { comparing = "" }) { Text("返回") } },
         )
     }
 }
@@ -217,7 +222,7 @@ private fun NewGroup(
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Strip {
             listOf("单项任务", "执行 → 复核", "独立评审").forEachIndexed { index, label ->
-                FilterChip(mode == index, { mode = index }, { Text(label) })
+                MochiChip(selected = mode == index, onClick = { mode = index }, label = label)
             }
         }
         Detail(when (mode) {
@@ -227,12 +232,12 @@ private fun NewGroup(
         })
         TargetPicker(if (mode == 2) "评审 A" else "执行人", profiles, board, first) { first = it }
         if (mode != 0) TargetPicker(if (mode == 2) "评审 B" else "复核人", profiles, board, second) { second = it }
-        if (mode != 2) FilterChip(isolate, { isolate = !isolate }, { Text("从 Git HEAD 创建隔离工作树") })
-        OutlinedTextField(draft, edit, label = { Text("任务与交接材料") }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 12)
-        TextButton(onClick = handoff) { Text("填入近期要求、建议和工具结果（可编辑）") }
+        if (mode != 2) MochiChip(selected = isolate, onClick = { isolate = !isolate }, label = "从 Git HEAD 创建隔离工作树")
+        M3OutlinedTextField(draft, edit, label = { Text("任务与交接材料") }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 12)
+        TextAction(onClick = handoff) { Text("填入近期要求、建议和工具结果（可编辑）") }
         Detail("仅保存到本机看板。发送前请检查私密内容。不同主机之间不会自动同步源码、文件或密钥。")
         if (issue.isNotEmpty()) Text(issue, color = MaterialTheme.colorScheme.error)
-        Button(enabled = first != null && (mode == 0 || second != null) && draft.isNotBlank(), onClick = {
+        PrimaryAction(enabled = first != null && (mode == 0 || second != null) && draft.isNotBlank(), onClick = {
             runCatching { assignments(first!!, second.takeIf { mode != 0 }, draft.trim(), mode == 2, isolate) }
                 .onSuccess { board.add(it); created() }
                 .onFailure { issue = it.message ?: "无法创建" }
@@ -278,20 +283,29 @@ private fun TargetPicker(
         Column(Modifier.padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.titleSmall)
             Strip {
-                FilterChip(selected?.local == true, {
-                    profile = null
-                    choose(AgentTarget(location = "本机", project = manager.hostPath.value ?: manager.guestMountPath, backend = "AndMX"))
-                }, { Text("本机 AndMX") }, enabled = !manager.isRemote)
+                MochiChip(
+                    selected = selected?.local == true,
+                    onClick = {
+                        profile = null
+                        choose(AgentTarget(location = "本机", project = manager.hostPath.value ?: manager.guestMountPath, backend = "AndMX"))
+                    },
+                    label = "本机 AndMX",
+                    enabled = !manager.isRemote,
+                )
                 profiles.forEach { item ->
-                    FilterChip(item.id == spec?.id, {
-                        choose(null)
-                        profile = item
-                        custom = ""
-                        info = null
-                        checking = false
-                        scan = 0
-                        status = ""
-                    }, { Text(item.displayName) })
+                    MochiChip(
+                        selected = item.id == spec?.id,
+                        onClick = {
+                            choose(null)
+                            profile = item
+                            custom = ""
+                            info = null
+                            checking = false
+                            scan = 0
+                            status = ""
+                        },
+                        label = item.displayName,
+                    )
                 }
             }
             if (profiles.isEmpty()) Detail("通过「SSH 主机」添加电脑或服务器。")
@@ -300,12 +314,16 @@ private fun TargetPicker(
                 Detail("${spec.sshTarget}:${spec.port} · ${spec.remotePath}")
                 if (pin.isBlank()) Detail("请先到 SSH 主机核对指纹。")
                 else {
-                    OutlinedTextField(custom, { custom = it }, label = { Text("可选 · 其他程序名，如 team-acp") }, singleLine = true)
-                    TextButton(enabled = !checking, onClick = { choose(null); scan++ }) { Text("检查主机与可用 Agent") }
+                    M3OutlinedTextField(custom, { custom = it }, label = { Text("其他程序名（可选，如 team-acp）") }, singleLine = true)
+                    TextAction(enabled = !checking, onClick = { choose(null); scan++ }) { Text("检查主机与可用 Agent") }
                     Detail(status)
                     Strip {
                         info?.available?.forEach { name ->
-                            FilterChip(selected?.backend == name, { choose(AgentTarget.from(spec, pin, name)) }, { Text(name) })
+                            MochiChip(
+                                selected = selected?.backend == name,
+                                onClick = { choose(AgentTarget.from(spec, pin, name)) },
+                                label = name,
+                            )
                         }
                     }
                 }

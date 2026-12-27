@@ -88,7 +88,7 @@ On a fresh install, choose **Try the offline sample** to practice declining, app
 
 Permission status and data destinations are documented under **Settings → Tools and permissions → Privacy and permissions** and in the [privacy statement](PRIVACY.md). **Settings → About and updates → About** provides project resources, GitHub feedback and a diagnostic preview you can copy.
 
-Build from source with JDK 17, Android SDK 34, Build-Tools 34.0.0, NDK 27.0.12077973 and 28.2.13676358, CMake 3.22.1, Python 3.9+, Go 1.24+ and `mke2fs`. Set `ANDROID_HOME` to your SDK directory. The build verifies and packages pinned Linux inputs.
+Build from source with JDK 21, Android SDK 36, Build-Tools 35.0.0, NDK 27.0.12077973 and 28.2.13676358, CMake 3.22.1, Python 3.9+, Go 1.24+ and `mke2fs`. Set `ANDROID_HOME` to your SDK directory. The build verifies and packages pinned Linux inputs.
 
 ```bash
 python3 -m venv .venv

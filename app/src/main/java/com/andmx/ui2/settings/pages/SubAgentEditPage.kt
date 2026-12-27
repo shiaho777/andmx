@@ -1,10 +1,9 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -47,6 +42,10 @@ import com.andmx.ui2.settings.SettingsGroup
 import com.andmx.ui2.settings.StackedSettingRow
 import com.andmx.ui2.settings.SwitchRow
 import java.util.UUID
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.OutlinedAction
+import ui.feice.mochi.m3.M3Checkbox
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,19 +106,19 @@ fun SubAgentEditPage(
                 title = {
                     Text(
                         when {
-                            builtIn -> "内置 · ${initial?.name.orEmpty()}"
+                            builtIn -> "${initial?.name.orEmpty()}（内置）"
                             initial == null -> tr("新建子智能体")
                             else -> tr("编辑子智能体")
                         }
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                     }
                 },
                 actions = {
-                    IconButton(
+                    ActionIcon(
                         onClick = {
                             try {
                                 val maxTurns = maxTurnsText.trim().toIntOrNull()
@@ -222,7 +221,7 @@ fun SubAgentEditPage(
                         title = tr("名称"),
                         description = nameError ?: tr("运行时通过该名称调度（subagent_type）")
                     ) {
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = name,
                             onValueChange = { name = it },
                             placeholder = { Text("code-reviewer") },
@@ -232,7 +231,7 @@ fun SubAgentEditPage(
                         )
                     }
                     StackedSettingRow(title = tr("描述"), description = tr("展示给模型的简短说明")) {
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = description,
                             onValueChange = { description = it },
                             placeholder = { Text(tr("例如：专注代码审查的子智能体")) },
@@ -287,7 +286,7 @@ fun SubAgentEditPage(
                         ThoughtLevelField(value = thoughtLevel, onSelect = { thoughtLevel = it })
                     }
                     StackedSettingRow(title = tr("最大轮次"), description = tr("留空使用默认")) {
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = maxTurnsText,
                             onValueChange = { maxTurnsText = it.filter { ch -> ch.isDigit() }.take(3) },
                             placeholder = { Text("25") },
@@ -328,7 +327,7 @@ fun SubAgentEditPage(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clickable {
+                                        .pressAction {
                                             selectedTools = if (tool in selectedTools) {
                                                 selectedTools - tool
                                             } else {
@@ -338,7 +337,7 @@ fun SubAgentEditPage(
                                         .padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Checkbox(
+                                    M3Checkbox(
                                         checked = tool in selectedTools,
                                         onCheckedChange = { checked ->
                                             selectedTools = if (checked) {
@@ -371,7 +370,7 @@ fun SubAgentEditPage(
                 }
 
                 SettingsGroup(tr("系统提示词")) {
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = systemPrompt,
                         onValueChange = { systemPrompt = it },
                         placeholder = { Text(tr("描述这个子智能体的角色、边界和规则...")) },
@@ -384,7 +383,7 @@ fun SubAgentEditPage(
             }
 
             if (onDelete != null && !builtIn) {
-                OutlinedButton(
+                OutlinedAction(
                     onClick = onDelete,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -435,7 +434,7 @@ private fun ColorPicker(selected: String, onSelect: (String) -> Unit) {
                         MaterialTheme.colorScheme.onSurface,
                         CircleShape
                     )
-                    .clickable { onSelect(id) }
+                    .pressAction { onSelect(id) }
             )
         }
     }

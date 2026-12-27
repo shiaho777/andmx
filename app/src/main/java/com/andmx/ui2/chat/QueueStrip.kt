@@ -1,11 +1,11 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.Chrome
-
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.Close
@@ -50,7 +49,7 @@ fun QueueStrip(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = Chrome.gutter, vertical = 2.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(MochiRoundedRectangle(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -70,7 +69,7 @@ fun QueueStrip(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f).padding(start = 8.dp)
                 )
-                androidx.compose.material3.TextButton(onClick = onResume, enabled = canSendNow) {
+                TextAction(onClick = onResume, enabled = canSendNow) {
                     Text(tr("继续"), style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -95,7 +94,7 @@ fun QueueStrip(
                 Modifier
                     .fillMaxWidth()
                     .padding(vertical = 2.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(MochiRoundedRectangle(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -128,7 +127,7 @@ private fun IconChip(
     onClick: () -> Unit
 ) {
     Box(
-        Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        Modifier.size(28.dp).clip(MochiRoundedRectangle(14.dp)).pressAction(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, desc, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -2,24 +2,19 @@ package com.andmx.ui2.drawer
 
 import com.andmx.ui2.theme.SheetSystemBars
 import com.andmx.ui2.settings.ResourceSearchField
-import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Chrome
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bolt
@@ -41,15 +36,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.mochiListSection
+import ui.feice.mochi.list.rows
 
 data class CommandCenterItem(
     val id: String,
@@ -106,7 +102,7 @@ fun CommandCenterSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = Chrome.sheet,
     ) {
@@ -136,12 +132,7 @@ fun CommandCenterSheet(
             Spacer(Modifier.height(12.dp))
             val hasAny = filtered.isNotEmpty() || filteredTasks.isNotEmpty() || filteredFiles.isNotEmpty()
             if (!hasAny) {
-                Text(
-                    tr("暂无相关结果"),
-                    modifier = Modifier.padding(vertical = 20.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                MochiEmptyState(title = tr("暂无相关结果"))
             } else {
                 LazyColumn(
                     Modifier
@@ -149,48 +140,33 @@ fun CommandCenterSheet(
                         .heightIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    if (filtered.isNotEmpty()) {
-                        item(key = "h_commands") { CommandSectionLabel(tr("命令")) }
-                        items(filtered, key = { it.id }) { item ->
-                            CommandResultRow(
-                                icon = item.icon,
-                                title = item.title,
-                                subtitle = item.subtitle,
-                                onClick = {
-                                    item.onRun()
-                                    onDismiss()
-                                },
-                            )
+                    mochiListSection("commands", header = tr("命令").takeIf { filtered.isNotEmpty() }) {
+                        rows(filtered, key = { it.id }) { item ->
+                            CommandResultRow(item.icon, item.title, item.subtitle) {
+                                item.onRun()
+                                onDismiss()
+                            }
                         }
                     }
                     if (filteredTasks.isNotEmpty()) {
-                        item(key = "h_tasks") {
-                            CommandSectionLabel(if (query.isBlank()) tr("最近任务") else tr("任务"))
-                        }
-                        items(filteredTasks, key = { "task_${it.id}" }) { task ->
-                            CommandResultRow(
-                                icon = Icons.Outlined.ChatBubbleOutline,
-                                title = task.title,
-                                subtitle = task.subtitle,
-                                onClick = {
+                        val heading = if (query.isBlank()) tr("最近任务") else tr("任务")
+                        mochiListSection("tasks", header = heading) {
+                            rows(filteredTasks, key = { "task_${it.id}" }) { task ->
+                                CommandResultRow(Icons.Outlined.ChatBubbleOutline, task.title, task.subtitle) {
                                     onOpenTask(task.id)
                                     onDismiss()
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                     if (filteredFiles.isNotEmpty()) {
-                        item(key = "h_files") { CommandSectionLabel(tr("文件")) }
-                        items(filteredFiles, key = { "file_$it" }) { path ->
-                            CommandResultRow(
-                                icon = Icons.Outlined.Description,
-                                title = path.substringAfterLast('/'),
-                                subtitle = path,
-                                onClick = {
+                        mochiListSection("files", header = tr("文件")) {
+                            rows(filteredFiles, key = { "file_$it" }) { path ->
+                                CommandResultRow(Icons.Outlined.Description, path.substringAfterLast('/'), path) {
                                     onInsertFile(path)
                                     onDismiss()
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -200,54 +176,18 @@ fun CommandCenterSheet(
 }
 
 @Composable
-private fun CommandSectionLabel(label: String) {
-    Text(
-        label,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp),
-    )
-}
-
-@Composable
 private fun CommandResultRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .pressAction(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            null,
-            Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = AndMXType.cardMeta.fontSize),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+    MochiListRow(
+        title = title,
+        subtitle = subtitle.takeIf { it.isNotBlank() },
+        leading = { Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary) },
+        onClick = onClick,
+    )
 }
 
 fun defaultCommandCenterItems(

@@ -13,6 +13,10 @@ import com.andmx.exec.alpine.*
 import com.andmx.ui2.settings.tr
 import org.andmx.runtime.LinuxRuntime
 import kotlinx.coroutines.*
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.TextAction
+import com.andmx.ui2.theme.TonalAction
+import ui.feice.mochi.basic.MochiWavyProgressBar
 
 @Composable
 internal fun AlpineRecoverySection() {
@@ -53,17 +57,17 @@ internal fun AlpineRecoverySection() {
             "新会话使用新配置。请重新启动应用以释放已加载的工具。"
         }
     }
-    OutlinedButton(onClick = { open = true; preflight = ""; run { "" } }) { Text(tr(if (safe) "Alpine · 安全模式已开启" else "Alpine 启动与救援")) }
+    OutlinedAction(onClick = { open = true; preflight = ""; run { "" } }) { Text(tr(if (safe) "Alpine · 安全模式已开启" else "Alpine 启动与救援")) }
     if (!open) return
     AlertDialog(onDismissRequest = { if (!busy) open = false }, title = { Text(tr("Alpine 启动与救援")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recovery.issue(context)?.let { Text(it.advice, color = MaterialTheme.colorScheme.error) }
-                Text("应用初始化 ${recovery.appMs} ms · 连续引导失败 ${recovery.failures(context)} 次")
+                Text("应用初始化 ${recovery.appMs} ms\n连续引导失败 ${recovery.failures(context)} 次")
                 AlpineStartup.history(context).forEach {
                     Text(it, style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedButton(enabled = !busy, onClick = {
+                OutlinedAction(enabled = !busy, onClick = {
                     preflight = ""
                     run {
                         preflight = try {
@@ -81,12 +85,12 @@ internal fun AlpineRecoverySection() {
                 }) { Text("检查升级兼容性与空间") }
                 if (preflight.isNotEmpty()) Text(preflight)
                 Text("连续两次引导超时或早退会开启安全模式，隔离第三方插件和扩展页面，默认离线启动。不会清空虚拟磁盘。")
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) MochiWavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
                 if (status.isNotEmpty()) Text(status)
-                FilledTonalButton(enabled = !busy, onClick = { change(!safe, disabled) }) {
+                TonalAction(enabled = !busy, onClick = { change(!safe, disabled) }) {
                     Text(if (safe) "退出安全模式" else "启用安全模式")
                 }
-                OutlinedButton(enabled = !busy && AlpineVm.get(context).isAvailable, onClick = {
+                OutlinedAction(enabled = !busy && AlpineVm.get(context).isAvailable, onClick = {
                     preflight = ""
                     run { AlpineVm.get(context).checkOffline() }
                 }) { Text("离线启动自检") }
@@ -95,19 +99,19 @@ internal fun AlpineRecoverySection() {
                 if (plugins.isEmpty()) Text("未发现第三方插件")
                 plugins.forEach { plugin ->
                     val changed = baseline != null && baseline[plugin.id] != plugin.copy(enabled = plugin.enabled && plugin.id !in disabled)
-                    Text("${plugin.name} · ${plugin.version}" + if (changed) " · 有变动" else "")
-                    TextButton(enabled = !busy, onClick = {
+                    Text("${plugin.name} v${plugin.version}" + if (changed) "（有变动）" else "")
+                    TextAction(enabled = !busy, onClick = {
                         change(safe, if (plugin.id in disabled) disabled - plugin.id else disabled + plugin.id)
                     }) { Text(if (plugin.id in disabled) "解除单独隔离" else "单独隔离") }
                 }
-                TextButton(enabled = !busy && saved != null, onClick = { confirm = true }) { Text("恢复最近可启动的插件配置") }
+                TextAction(enabled = !busy && saved != null, onClick = { confirm = true }) { Text("恢复最近可启动的插件配置") }
             }
         },
-        confirmButton = { TextButton(enabled = !busy, onClick = { open = false }) { Text("关闭") } },
+        confirmButton = { TextAction(enabled = !busy, onClick = { open = false }) { Text("关闭") } },
     )
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("恢复插件开关？") },
         text = { Text("按最近一次正常引导时的状态恢复同版本插件，隔离新增和变更版本的插件，并退出安全模式。保留项目、文件和凭据。") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { TextAction(onClick = {
             confirm = false
             run {
                 recovery.restore(context)
@@ -115,6 +119,6 @@ internal fun AlpineRecoverySection() {
                 "已恢复，请重新启动应用。"
             }
         }) { Text("恢复") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } },
+        dismissButton = { TextAction(onClick = { confirm = false }) { Text("取消") } },
     )
 }

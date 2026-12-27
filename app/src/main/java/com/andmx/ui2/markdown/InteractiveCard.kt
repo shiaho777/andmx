@@ -1,23 +1,17 @@
 package com.andmx.ui2.markdown
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,12 +19,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.andmx.ui2.chat.ChatComposerBus
 import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.TextAction
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import ui.feice.mochi.basic.MochiRadioButton
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3Checkbox
+import ui.feice.mochi.m3.M3OutlinedTextField
+import ui.feice.mochi.m3.M3Switch
+import ui.feice.mochi.utils.MochiHapticProfile
 
 @Serializable
 internal data class InteractiveCardSpec(
@@ -102,7 +104,7 @@ internal fun InteractiveCard(spec: InteractiveCardSpec) {
                         Text("已完成 ${values.count { it.value == "true" }} / ${spec.items.size}")
                         spec.items.forEachIndexed { index, label ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(values[index.toString()] == "true", { set(index.toString(), it.toString()) })
+                                M3Checkbox(values[index.toString()] == "true", { set(index.toString(), it.toString()) })
                                 Text(label)
                             }
                         }
@@ -122,15 +124,24 @@ internal fun InteractiveCard(spec: InteractiveCardSpec) {
                         val maximum = spec.values.max().takeIf { it > 0 } ?: 1.0
                         spec.items.forEachIndexed { index, label ->
                             val amount = spec.values[index]
-                            Text("$label · $amount", style = MaterialTheme.typography.bodySmall)
-                            LinearProgressIndicator(progress = { (amount / maximum).toFloat() }, modifier = Modifier.fillMaxWidth())
+                            Row(
+                                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(amount.toString(), style = MaterialTheme.typography.labelMedium)
+                            }
+                            MochiWavyProgressBar(
+                                progress = (amount / maximum).toFloat(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
                 spec.fields.forEach { field ->
                     val value = values[field.id].orEmpty()
                     when (field.type) {
-                        "text" -> OutlinedTextField(
+                        "text" -> M3OutlinedTextField(
                             value = value,
                             onValueChange = { set(field.id, it.take(300)) },
                             label = { Text(field.label) },
@@ -143,26 +154,30 @@ internal fun InteractiveCard(spec: InteractiveCardSpec) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(field.label, Modifier.weight(1f))
-                            Switch(checked = value == "true", onCheckedChange = { set(field.id, it.toString()) })
+                            M3Switch(
+                                checked = value == "true",
+                                onCheckedChange = { set(field.id, it.toString()) },
+                                hapticProfile = MochiHapticProfile.Rich,
+                            )
                         }
                         "choice" -> Column {
                             Text(field.label)
                             field.options.forEach { option ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    RadioButton(selected = value == option, onClick = { set(field.id, option) })
+                                    MochiRadioButton(selected = value == option, onClick = { set(field.id, option) })
                                     Text(option)
                                 }
                             }
                         }
                     }
                 }
-                if (spec.kind == "form") TextButton(onClick = {
+                if (spec.kind == "form") TextAction(onClick = {
                     val submitted = spec.fields.associate { field ->
                         field.id to (values[field.id] ?: if (field.type == "toggle") "false" else "")
                     }
                     ChatComposerBus.insert("[Interactive card: ${spec.title}]\n${Json.encodeToString(submitted)}")
                 }) { Text(tr("将选项加入对话")) }
-                if (spec.kind == "checklist") TextButton(onClick = {
+                if (spec.kind == "checklist") TextAction(onClick = {
                     val chosen = spec.items.filterIndexed { i, _ -> values[i.toString()] == "true" }
                     ChatComposerBus.insert("${spec.title} · 已完成\n" + Json.encodeToString(chosen))
                 }) { Text("将勾选结果加入草稿") }

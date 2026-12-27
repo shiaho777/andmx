@@ -9,17 +9,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,6 +46,10 @@ import com.andmx.ui2.settings.SettingsPage
 import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.SettingsScreen
 import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.PageTransition
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.TextAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +57,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import ui.feice.mochi.basic.MochiMorphBox
+import ui.feice.mochi.basic.MochiMorphBoxDefaults
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3Checkbox
+import ui.feice.mochi.m3.M3OutlinedTextField
+import ui.feice.mochi.shape.MochiExpressiveShapes
 
 @Composable
 internal fun FirstTaskScreen(resumeIntro: Boolean = false, onClose: () -> Unit) {
@@ -68,39 +76,49 @@ internal fun FirstTaskScreen(resumeIntro: Boolean = false, onClose: () -> Unit) 
 
     BackHandler { if (page == "start") onClose() else goTo(if (page == "models") "document" else "start") }
 
-    when (page) {
-        "sample" -> TaskExperience(FirstTaskKind.SAMPLE, { goTo("start") }, { goTo("models") }, onClose)
-        "document" -> TaskExperience(FirstTaskKind.DOCUMENT, { goTo("start") }, { goTo("models") }, onClose)
-        "models" -> SettingsScreen(initialPage = SettingsPage.MODEL, onClose = { goTo("document") })
-        else -> SettingsScaffold(title = "从一个小改动开始", onBack = onClose) {
-            Column(
-                Modifier.fillMaxWidth().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(
-                    tr("在手机上审阅并完成一次项目改动。"),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(tr("先看拟议改动，再决定是否应用。你可以检查差异并还原。"))
-                Button(onClick = { goTo("sample") }, modifier = Modifier.testTag("product-first-sample")) {
-                    Text(tr("体验离线样例"))
-                }
-                Text(tr("样例使用应用私有文件，无需密钥、联网或文件权限。"))
-                OutlinedButton(onClick = { goTo("document") }, modifier = Modifier.testTag("product-first-document")) {
-                    Text(tr("配置模型并试用真实文件"))
-                }
-                if (updateChannelAvailable) {
-                    var automatic by remember { mutableStateOf(preferences.automaticUpdates) }
-                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked = automatic, onCheckedChange = {
-                            automatic = it
-                            preferences.automaticUpdates = it
-                        })
-                        Text(tr("引导结束后自动检查 GitHub 更新"))
+    PageTransition(page, { it == "start" }, "firstTask") { target ->
+        when (target) {
+            "sample" -> TaskExperience(FirstTaskKind.SAMPLE, { goTo("start") }, { goTo("models") }, onClose)
+            "document" -> TaskExperience(FirstTaskKind.DOCUMENT, { goTo("start") }, { goTo("models") }, onClose)
+            "models" -> SettingsScreen(initialPage = SettingsPage.MODEL, onClose = { goTo("document") })
+            else -> SettingsScaffold(title = "从一个小改动开始", onBack = onClose) {
+                Column(
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    val colors = MaterialTheme.colorScheme
+                    MochiMorphBox(
+                        shape = MochiExpressiveShapes.Cookie9Sided,
+                        modifier = Modifier.size(82.dp),
+                        colors = MochiMorphBoxDefaults.colors(colors.primaryContainer, colors.onPrimaryContainer),
+                    ) {
+                        Icon(Icons.Outlined.Difference, null, Modifier.size(38.dp), tint = colors.onPrimaryContainer)
                     }
-                }
-                TextButton(onClick = onClose, modifier = Modifier.testTag("product-first-skip")) {
-                    Text(tr("跳过，进入工作台"))
+                    Text(
+                        tr("在手机上审阅并完成一次项目改动。"),
+                        style = MaterialTheme.typography.headlineMedium,
+                    )
+                    Text(tr("先看拟议改动，再决定是否应用。你可以检查差异并还原。"))
+                    PrimaryAction(onClick = { goTo("sample") }, modifier = Modifier.fillMaxWidth().testTag("product-first-sample")) {
+                        Text(tr("体验离线样例"))
+                    }
+                    Text(tr("样例使用应用私有文件，无需密钥、联网或文件权限。"))
+                    OutlinedAction(onClick = { goTo("document") }, modifier = Modifier.fillMaxWidth().testTag("product-first-document")) {
+                        Text(tr("配置模型并试用真实文件"))
+                    }
+                    if (updateChannelAvailable) {
+                        var automatic by remember { mutableStateOf(preferences.automaticUpdates) }
+                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            M3Checkbox(checked = automatic, onCheckedChange = {
+                                automatic = it
+                                preferences.automaticUpdates = it
+                            })
+                            Text(tr("引导结束后自动检查 GitHub 更新"))
+                        }
+                    }
+                    TextAction(onClick = onClose, modifier = Modifier.fillMaxWidth().testTag("product-first-skip")) {
+                        Text(tr("跳过，进入工作台"))
+                    }
                 }
             }
         }
@@ -179,9 +197,9 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
                     onRequest = { confirmedTarget = it },
                 )
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) MochiWavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
             modelRequest?.let { request ->
-                TextButton(onClick = {
+                TextAction(onClick = {
                     request.cancel()
                     message = "已取消。"
                 }) { Text(tr("取消")) }
@@ -195,7 +213,7 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
                     modifier = Modifier.testTag("product-task-content"),
                 )
                 if (sample && snapshot.change == null && snapshot.proposal == null) {
-                    Button(
+                    PrimaryAction(
                         onClick = {
                             runAction("无法生成改动，请重试。") {
                                 task = withContext(Dispatchers.IO) { store.propose(kind, snapshot, SAMPLE_AFTER) }
@@ -240,15 +258,15 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
                     }
                 }
                 if (snapshot.change != null) {
-                    OutlinedButton(onClick = { showDiff = true }, enabled = !busy) { Text(tr("审阅文件差异")) }
+                    OutlinedAction(onClick = { showDiff = true }, enabled = !busy) { Text(tr("审阅文件差异")) }
                     if (!sample && snapshot.proposal == null) {
-                        Button(onClick = { exportDocument.launch(copyName(snapshot.record.name)) }, enabled = !busy) {
+                        PrimaryAction(onClick = { exportDocument.launch(copyName(snapshot.record.name)) }, enabled = !busy) {
                             Text(tr("保存修改后的副本"))
                         }
                     }
                 }
             }
-            TextButton(onClick = onClose, enabled = !busy) { Text(tr("进入工作台")) }
+            TextAction(onClick = onClose, enabled = !busy) { Text(tr("进入工作台")) }
         }
     }
 
@@ -261,13 +279,13 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(source.record.name)
-                        Text(target.provider.name + " · " + target.model)
+                        Text(target.label)
                         Text(displayDestination(target.provider.baseUrl))
                         Text(tr("将本文件的内容与任务说明发送到上面的模型供应商，使用你的模型额度。"))
                     }
                 },
                 confirmButton = {
-                    Button(onClick = {
+                    PrimaryAction(onClick = {
                         confirmedTarget = null
                         modelRequest = runAction("模型未返回可用的文本，请检查连接后重试。") {
                             val result = requestRevision(LlmClient(target.provider), target.model, prompt.trim(), source.current)
@@ -276,7 +294,7 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
                         }
                     }) { Text(tr("发送并预览改动")) }
                 },
-                dismissButton = { TextButton(onClick = { confirmedTarget = null }) { Text(tr("取消")) } },
+                dismissButton = { TextAction(onClick = { confirmedTarget = null }) { Text(tr("取消")) } },
             )
         }
     }
@@ -301,7 +319,9 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
     }
 }
 
-private data class ModelChoice(val provider: ProviderDefinition, val model: String)
+private data class ModelChoice(val provider: ProviderDefinition, val model: String) {
+    val label get() = "${provider.name} ($model)"
+}
 
 @Composable
 private fun DocumentSetup(
@@ -324,15 +344,15 @@ private fun DocumentSetup(
     var expanded by remember { mutableStateOf(false) }
     val active = choices.firstOrNull { it.provider.id == providerId && it.model == modelId } ?: choices.firstOrNull()
 
-    OutlinedButton(onClick = onModels) { Text(tr("管理模型并测试连接")) }
+    OutlinedAction(onClick = onModels) { Text(tr("管理模型并测试连接")) }
     if (active == null) {
         Text(tr("先保存一个可用的供应商和模型。"))
     } else {
         Box {
-            OutlinedButton(onClick = { expanded = true }) { Text(active.provider.name + " · " + active.model) }
+            OutlinedAction(onClick = { expanded = true }) { Text(active.label) }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 choices.forEach { choice ->
-                    DropdownMenuItem(text = { Text(choice.provider.name + " · " + choice.model) }, onClick = {
+                    DropdownMenuItem(text = { Text(choice.label) }, onClick = {
                         providerId = choice.provider.id
                         modelId = choice.model
                         expanded = false
@@ -342,16 +362,16 @@ private fun DocumentSetup(
         }
     }
 
-    OutlinedButton(onClick = onImport, enabled = canPropose) { Text(tr("导入文本文件")) }
+    OutlinedAction(onClick = onImport, enabled = canPropose) { Text(tr("导入文本文件")) }
     if (hasDocument) {
-        OutlinedTextField(
+        M3OutlinedTextField(
             value = prompt,
             onValueChange = onPrompt,
             label = { Text(tr("你想修改什么？")) },
             modifier = Modifier.fillMaxWidth(),
             enabled = canPropose,
         )
-        Button(
+        PrimaryAction(
             onClick = { active?.let(onRequest) },
             enabled = active != null && prompt.isNotBlank() && canPropose,
         ) { Text(tr("请求改动")) }

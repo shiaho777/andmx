@@ -1,8 +1,6 @@
 package com.andmx.ui2.chat
 
-import com.andmx.ui2.settings.tr
-
-import androidx.compose.foundation.clickable
+import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,16 +19,10 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,10 +34,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.exec.remote.RemoteDirEntry
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.TextAction
 import com.andmx.workspace.RemoteConnectResult
 import com.andmx.workspace.RemoteKind
 import com.andmx.workspace.RemoteWorkspaceSpec
 import com.andmx.workspace.SshAuthMethod
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
 fun RemoteWorkspaceDialog(
@@ -97,7 +95,7 @@ fun RemoteWorkspaceDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = onCollaborate) { Text("跨设备协作 · Agent 看板") }
+                    TextAction(onClick = onCollaborate) { Text("打开跨设备协作看板") }
                     Text(tr("连接方式：SSH"),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
@@ -114,7 +112,7 @@ fun RemoteWorkspaceDialog(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clickable {
+                                        .pressAction {
                                             editing = profile
                                             step = 1
                                         }
@@ -143,7 +141,7 @@ fun RemoteWorkspaceDialog(
                                             color = MaterialTheme.colorScheme.primary,
                                         )
                                     }
-                                    IconButton(onClick = { onDelete(profile.id) }) {
+                                    ActionIcon(onClick = { onDelete(profile.id) }) {
                                         Icon(Icons.Outlined.Delete, tr("删除"), Modifier.size(18.dp))
                                     }
                                 }
@@ -153,7 +151,7 @@ fun RemoteWorkspaceDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextAction(onClick = {
                     editing = RemoteWorkspaceSpec(
                         kind = RemoteKind.SSH.name,
                         port = 22,
@@ -162,7 +160,7 @@ fun RemoteWorkspaceDialog(
                     step = 1
                 }) { Text(tr("新建 SSH 连接")) }
             },
-            dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消")) } },
+            dismissButton = { TextAction(onClick = onDismiss) { Text(tr("取消")) } },
         )
 
         1 -> AlertDialog(
@@ -174,7 +172,7 @@ fun RemoteWorkspaceDialog(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = editing.host,
                         onValueChange = { editing = editing.copy(host = it) },
                         label = { Text(tr("主机")) },
@@ -182,7 +180,7 @@ fun RemoteWorkspaceDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     )
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = editing.port.toString(),
                         onValueChange = { v ->
                             editing = editing.copy(port = v.toIntOrNull() ?: editing.port)
@@ -191,7 +189,7 @@ fun RemoteWorkspaceDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     )
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = editing.username,
                         onValueChange = { editing = editing.copy(username = it) },
                         label = { Text(tr("用户名")) },
@@ -199,7 +197,7 @@ fun RemoteWorkspaceDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     )
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = editing.label,
                         onValueChange = { editing = editing.copy(label = it) },
                         label = { Text(tr("显示名称（可选）")) },
@@ -211,23 +209,23 @@ fun RemoteWorkspaceDialog(
                         modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        MochiChip(
                             selected = editing.authMethod == SshAuthMethod.PRIVATE_KEY.name,
                             onClick = {
                                 editing = editing.copy(authMethod = SshAuthMethod.PRIVATE_KEY.name)
                             },
-                            label = { Text(tr("私钥")) },
+                            label = tr("私钥"),
                         )
-                        FilterChip(
+                        MochiChip(
                             selected = editing.authMethod == SshAuthMethod.PASSWORD.name,
                             onClick = {
                                 editing = editing.copy(authMethod = SshAuthMethod.PASSWORD.name)
                             },
-                            label = { Text(tr("密码")) },
+                            label = tr("密码"),
                         )
                     }
                     if (editing.authMethod == SshAuthMethod.PRIVATE_KEY.name) {
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = editing.privateKeyPath,
                             onValueChange = { editing = editing.copy(privateKeyPath = it) },
                             label = { Text(tr("私钥")) },
@@ -235,7 +233,7 @@ fun RemoteWorkspaceDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         )
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = editing.passphrase,
                             onValueChange = { editing = editing.copy(passphrase = it) },
                             label = { Text(tr("私钥口令（可选）")) },
@@ -243,7 +241,7 @@ fun RemoteWorkspaceDialog(
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         )
                     } else {
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = editing.password,
                             onValueChange = { editing = editing.copy(password = it) },
                             label = { Text(tr("密码")) },
@@ -252,7 +250,7 @@ fun RemoteWorkspaceDialog(
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         )
                     }
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = editing.remotePath,
                         onValueChange = { editing = editing.copy(remotePath = it) },
                         label = { Text(tr("初始远程目录（可选）")) },
@@ -271,25 +269,25 @@ fun RemoteWorkspaceDialog(
                 }
             },
             confirmButton = {
-                TextButton(
+                TextAction(
                     enabled = !busy,
                     onClick = {
                         error = null
                         if (editing.host.isBlank() || editing.username.isBlank()) {
                             error = tr("主机和用户名不能为空")
-                            return@TextButton
+                            return@TextAction
                         }
                         if (editing.authMethod == SshAuthMethod.PRIVATE_KEY.name &&
                             editing.privateKeyPath.isBlank()
                         ) {
                             error = tr("私钥路径不能为空")
-                            return@TextButton
+                            return@TextAction
                         }
                         if (editing.authMethod == SshAuthMethod.PASSWORD.name &&
                             editing.password.isBlank()
                         ) {
                             error = tr("密码不能为空")
-                            return@TextButton
+                            return@TextAction
                         }
                         busy = true
                         step = 2
@@ -307,7 +305,7 @@ fun RemoteWorkspaceDialog(
                 ) { Text(tr("开始连接")) }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { step = 0 }) { Text(tr("返回")) }
+                TextAction(enabled = !busy, onClick = { step = 0 }) { Text(tr("返回")) }
             },
         )
 
@@ -330,7 +328,7 @@ fun RemoteWorkspaceDialog(
                             Modifier.fillMaxWidth().padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            CircularProgressIndicator(Modifier.size(28.dp))
+                            MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
                         }
                         Text(tr("正在通过 SSH 建立连接。"))
                     }
@@ -376,7 +374,7 @@ fun RemoteWorkspaceDialog(
                 val proof = challenge?.proof
                 val host = challenge?.spec
                 if (!busy && proof != null && host != null) {
-                    TextButton(onClick = {
+                    TextAction(onClick = {
                         onTrust(host, proof)
                         busy = true
                         result = null
@@ -391,19 +389,19 @@ fun RemoteWorkspaceDialog(
                         }
                     }) { Text("已核对，信任并连接") }
                 } else if (!busy && result?.ok == true && connectedSpec != null) {
-                    TextButton(onClick = {
+                    TextAction(onClick = {
                         val spec = connectedSpec!!
                         val start = spec.remotePath.ifBlank { result?.homePath.orEmpty() }.ifBlank { "~" }
                         step = 3
                         loadDir(spec, start)
                     }) { Text(tr("选择目录")) }
                 } else if (!busy) {
-                    TextButton(onClick = onDismiss) { Text(tr("关闭")) }
+                    TextAction(onClick = onDismiss) { Text(tr("关闭")) }
                 }
             },
             dismissButton = {
                 if (!busy && result?.ok != true) {
-                    TextButton(onClick = { step = 1 }) { Text(tr("返回配置")) }
+                    TextAction(onClick = { step = 1 }) { Text(tr("返回配置")) }
                 }
             },
         )
@@ -423,10 +421,10 @@ fun RemoteWorkspaceDialog(
                             Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(
+                            ActionIcon(
                                 enabled = !loadingDir && browsePath.isNotBlank() && browsePath != "/",
                                 onClick = {
-                                    if (spec == null) return@IconButton
+                                    if (spec == null) return@ActionIcon
                                     val parent = browsePath.trimEnd('/').substringBeforeLast('/', missingDelimiterValue = "/")
                                         .ifBlank { "/" }
                                     loadDir(spec, if (parent.isBlank()) "/" else parent)
@@ -448,7 +446,7 @@ fun RemoteWorkspaceDialog(
                                 Modifier.fillMaxWidth().padding(vertical = 16.dp),
                                 horizontalArrangement = Arrangement.Center,
                             ) {
-                                CircularProgressIndicator(Modifier.size(24.dp))
+                                MochiMorphIndicator(Modifier.size(24.dp), size = 24.dp)
                             }
                         } else {
                             LazyColumn(Modifier.heightIn(max = 260.dp)) {
@@ -456,7 +454,7 @@ fun RemoteWorkspaceDialog(
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clickable {
+                                            .pressAction {
                                                 if (spec != null) loadDir(spec, entry.path)
                                             }
                                             .padding(vertical = 8.dp),
@@ -508,10 +506,10 @@ fun RemoteWorkspaceDialog(
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    TextAction(
                         enabled = !busy && !loadingDir && spec != null && browsePath.isNotBlank(),
                         onClick = {
-                            if (spec == null) return@TextButton
+                            if (spec == null) return@TextAction
                             busy = true
                             error = null
                             onOpenWorkspace(spec, browsePath) { r ->
@@ -523,7 +521,7 @@ fun RemoteWorkspaceDialog(
                     ) { Text(tr("打开此目录")) }
                 },
                 dismissButton = {
-                    TextButton(enabled = !busy, onClick = { step = 1 }) { Text(tr("返回连接配置")) }
+                    TextAction(enabled = !busy, onClick = { step = 1 }) { Text(tr("返回连接配置")) }
                 },
             )
         }

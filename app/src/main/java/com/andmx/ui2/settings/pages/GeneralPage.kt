@@ -5,12 +5,10 @@ import com.andmx.android.Workbench
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.TextButton
 import com.andmx.ui2.settings.SettingsPage
 import com.andmx.ui2.settings.SettingsLink
 import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,6 +35,7 @@ import com.andmx.ui2.settings.StackedSettingRow
 import com.andmx.ui2.settings.SwitchRow
 import com.andmx.ui2.settings.backAppBar
 import kotlinx.coroutines.launch
+import com.andmx.ui2.theme.TextAction
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -312,7 +311,7 @@ internal fun ChatDisplayPage(onBack: () -> Unit) {
 @Composable
 internal fun AdvancedSettings(initiallyOpen: Boolean = false, content: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(initiallyOpen) }
-    TextButton(onClick = { expanded = !expanded }) {
+    TextAction(onClick = { expanded = !expanded }) {
         Text(tr(if (expanded) "收起高级选项" else "展开高级选项"))
     }
     if (expanded) content()
@@ -352,7 +351,7 @@ internal fun ApprovalRulesSection() {
                     title = rule.display,
                     description = "${rule.toolCanonical} · $label",
                 ) {
-                    androidx.compose.material3.TextButton(
+                    TextAction(
                         onClick = { scope.launch { store.remove(projectKey, rule) } },
                     ) {
                         Text(tr("移除"))
@@ -361,7 +360,7 @@ internal fun ApprovalRulesSection() {
                 PanelDivider()
             }
         }
-        androidx.compose.material3.TextButton(
+        TextAction(
             onClick = { scope.launch { store.clear(projectKey) } },
         ) {
             Text(tr("清除本项目全部规则"), color = MaterialTheme.colorScheme.error)

@@ -21,10 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +47,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.util.UUID
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 internal fun browserUrl(raw: String): String? {
     val candidate = raw.trim()
@@ -184,10 +184,10 @@ internal fun BrowserDialog(
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onClose) { Text(tr("关闭")) }
-                    TextButton(onClick = { if (web.canGoBack()) web.goBack() }) { Text(tr("返回")) }
-                    TextButton(onClick = { web.reload() }) { Text(tr("刷新")) }
-                    TextButton(onClick = {
+                    TextAction(onClick = onClose) { Text(tr("关闭")) }
+                    TextAction(onClick = { if (web.canGoBack()) web.goBack() }) { Text(tr("返回")) }
+                    TextAction(onClick = { web.reload() }) { Text(tr("刷新")) }
+                    TextAction(onClick = {
                         desktop = !desktop
                         web.settings.useWideViewPort = desktop
                         web.settings.loadWithOverviewMode = desktop
@@ -196,7 +196,7 @@ internal fun BrowserDialog(
                     }) { Text(tr(if (desktop) "移动版" else "桌面版")) }
                 }
                 if (localDocument == null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = address,
                         onValueChange = { address = it },
                         label = { Text(tr("网址")) },
@@ -204,13 +204,13 @@ internal fun BrowserDialog(
                         isError = error,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = ::navigate) { Text(tr("打开")) }
+                    TextAction(onClick = ::navigate) { Text(tr("打开")) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { inspecting = !inspecting }) {
+                    TextAction(onClick = { inspecting = !inspecting }) {
                         Text(tr(if (inspecting) "点击网页元素" else "选取元素"))
                     }
-                    TextButton(onClick = {
+                    TextAction(onClick = {
                         if (pendingCapture == null && web.width > 0 && web.height > 0) {
                             val scale = minOf(1f, 1600f / maxOf(web.width, web.height))
                             pendingCapture = Bitmap.createBitmap(
@@ -225,7 +225,7 @@ internal fun BrowserDialog(
                             capture.launch("web-preview.png")
                         }
                     }) { Text("PNG") }
-                    TextButton(onClick = {
+                    TextAction(onClick = {
                         val print = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
                         print?.print("AndMX Web", web.createPrintDocumentAdapter("AndMX Web"), PrintAttributes.Builder().build())
                     }) { Text("PDF") }
@@ -238,7 +238,7 @@ internal fun BrowserDialog(
                         view.setOnTouchListener { _, event ->
                             if (!inspecting) return@setOnTouchListener false
                             if (event.action == MotionEvent.ACTION_UP) {
-                                val density = context.resources.displayMetrics.density
+                                val density = view.resources.displayMetrics.density
                                 val x = event.x / density
                                 val y = event.y / density
                                 view.evaluateJavascript(

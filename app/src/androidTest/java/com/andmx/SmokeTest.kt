@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import android.net.Uri
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onAllNodesWithText
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,6 +38,8 @@ import com.andmx.llm.provider.ProviderKind
 import com.andmx.settings.ProviderStore
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.MainActivity2
+import com.andmx.ui2.product.FirstTaskKind
+import com.andmx.ui2.product.FirstTaskStore
 import com.andmx.ui2.settings.UiLang
 import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
@@ -72,6 +77,11 @@ class SmokeTest {
 
     @Test
     fun offlineSampleCanDeclineApplyAndRestoreARealPrivateFile() {
+        val store = FirstTaskStore(compose.activity)
+        val previous = store.read(FirstTaskKind.SAMPLE)
+        if (previous != null && (previous.change != null || previous.proposal != null)) {
+            store.restore(FirstTaskKind.SAMPLE, previous)
+        }
         compose.onNodeWithContentDescription("切换侧边栏").performClick()
         compose.onNodeWithText("设置").performClick()
         compose.onNode(hasSetTextAction() and hasText("搜索设置")).performTextInput("快速入门")
@@ -138,7 +148,7 @@ class SmokeTest {
             compose.onNode(hasSetTextAction() and hasText("搜索设置")).performTextInput("快速入门")
             compose.onNodeWithText("重播离线样例或使用你自己的文件").performClick()
             compose.onNodeWithTag("product-first-document").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("Local product fixture · revision-fixture").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("Local product fixture (revision-fixture)").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("导入文本文件").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("status: draft").fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(hasSetTextAction() and hasText("你想修改什么？")).performTextInput("Mark reviewed")
@@ -179,8 +189,13 @@ class SmokeTest {
         compose.onNodeWithText("搜索任务").assertIsDisplayed()
         compose.onNodeWithText("搜索命令").assertIsDisplayed()
         compose.onNodeWithText("设置").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("搜索任务").assertIsNotDisplayed()
+        compose.onNodeWithContentDescription("切换侧边栏").assertIsDisplayed().performClick()
 
         compose.onNodeWithText("搜索任务").performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("搜索任务").assertIsDisplayed().performClick()
         compose.onNode(hasSetTextAction() and hasText("搜索任务..."))
             .assertIsDisplayed()
             .performTextInput("offline-smoke-no-matching-task")
@@ -254,6 +269,23 @@ class SmokeTest {
         compose.onNodeWithContentDescription("切换侧边栏").performClick()
         compose.onNodeWithText("新建任务").performClick()
         compose.onNodeWithContentDescription("选择项目").awaitDisplayed()
+    }
+
+    @Test
+    fun newTaskSuggestionPreparesAnEditableDraft() {
+        openNewTask()
+        listOf("本地项目", "SSH", "命令面板").forEach {
+            compose.onNodeWithText(it).assertDoesNotExist()
+        }
+        compose.onNodeWithText("前沿快讯").awaitDisplayed().performClick()
+        val input = compose.onNode(hasSetTextAction())
+        input.assertIsFocused().performTextInput("优先关注 Android。")
+        input.assertTextContains("无法核实时请直说。优先关注 Android。", substring = true)
+        compose.onNodeWithText("前沿快讯").assertDoesNotExist()
+        compose.onNodeWithText("拆解需求").assertDoesNotExist()
+        input.performTextClearance()
+        compose.onNodeWithText("拆解需求").awaitDisplayed()
+        compose.onNodeWithText("前沿快讯").assertIsDisplayed()
     }
 
     @Test

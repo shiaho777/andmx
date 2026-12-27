@@ -46,7 +46,7 @@ internal class ThermalReadBudget(private val scope: CoroutineScope) {
     }
 
     companion object {
-        val device = ThermalReadBudget(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+        val device by lazy { ThermalReadBudget(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
 
         fun install(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return

@@ -1,7 +1,6 @@
 package com.andmx.ui2.settings.pages
 
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,15 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,6 +37,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.TextAction
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,7 +160,7 @@ fun IndexPage(onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Button(
+                            PrimaryAction(
                                 onClick = { index.rebuildCurrent() },
                                 enabled = hostPath != null &&
                                     !hostPath!!.startsWith("ssh://") &&
@@ -171,7 +170,7 @@ fun IndexPage(onBack: () -> Unit) {
                             ) {
                                 Text(tr("立即索引"))
                             }
-                            OutlinedButton(
+                            OutlinedAction(
                                 onClick = { index.clearCurrent() },
                                 enabled = hostPath != null &&
                                     status.phase != WorkspaceIndexPhase.BUILDING &&
@@ -179,7 +178,7 @@ fun IndexPage(onBack: () -> Unit) {
                             ) {
                                 Text(tr("清除索引"))
                             }
-                            TextButton(
+                            TextAction(
                                 onClick = {
                                     scope.launch { index.refreshStatus(hostPath) }
                                 },

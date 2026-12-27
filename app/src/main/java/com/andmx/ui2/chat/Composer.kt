@@ -1,21 +1,14 @@
 package com.andmx.ui2.chat
 
-import kotlin.math.roundToInt
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isAltPressed
-import com.andmx.ui2.settings.tr
-
+import com.andmx.ui2.theme.windowWidthDp
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import com.andmx.ui2.theme.Chrome
-import com.andmx.ui2.theme.LocalMotion
-import com.andmx.ui2.theme.blockSurface
-import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,71 +24,74 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.material.icons.outlined.OpenInFull
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -106,22 +102,33 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.andmx.agent.SlashCommands
-import com.andmx.ui2.ext.ExtensionSlotHost
-import com.andmx.ui2.ext.ExtensionSlotIds
 import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.llm.provider.ReasoningConfig
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import com.andmx.ui2.chat.voice.NativeWhisperBackend
 import com.andmx.ui2.chat.voice.VoiceCapsuleBar
 import com.andmx.ui2.chat.voice.VoiceCapsuleState
 import com.andmx.ui2.chat.voice.VoiceInputManager
 import com.andmx.ui2.chat.voice.VoiceMicButton
 import com.andmx.ui2.chat.voice.VoicePhase
-import com.andmx.ui2.chat.voice.NativeWhisperBackend
 import com.andmx.ui2.chat.voice.WhisperModelManager
 import com.andmx.ui2.chat.voice.appendVoiceText
+import com.andmx.ui2.ext.ExtensionSlotHost
+import com.andmx.ui2.ext.ExtensionSlotIds
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.TextAction
+import com.andmx.ui2.theme.pressAction
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiMorphBox
+import ui.feice.mochi.basic.MochiMorphBoxDefaults
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.m3.M3Slider
+import ui.feice.mochi.shape.MochiExpressiveShapes
+import ui.feice.mochi.utils.MochiHapticProfile
 
 /**
  * 对话输入区。
@@ -183,6 +190,7 @@ fun Composer(
     contextHeader: (@Composable () -> Unit)? = null,
     onManageModels: (() -> Unit)? = null,
     draftId: Long = 0L,
+    inputFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val motion = LocalMotion.current
     val canSend = value.isNotBlank() || attachments.isNotEmpty() || contextChips.isNotEmpty()
@@ -193,7 +201,6 @@ fun Composer(
     var inputFocused by remember { mutableStateOf(false) }
     var editFull by remember(draftId) { mutableStateOf(false) }
     var editing by remember(draftId) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    val returnFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var restoreFocus by remember(draftId) { mutableStateOf(false) }
     val fieldValue = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
     SideEffect { if (editing != fieldValue) editing = fieldValue }
@@ -206,7 +213,7 @@ fun Composer(
     }
     LaunchedEffect(editFull, restoreFocus) {
         if (!editFull && restoreFocus) {
-            returnFocus.requestFocus()
+            inputFocusRequester.requestFocus()
             restoreFocus = false
         }
     }
@@ -398,13 +405,13 @@ fun Composer(
             }
         }
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .blockSurface(outline = borderColor, shape = RoundedCornerShape(24.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+        val composerShape = MochiRoundedRectangle((30f - 10f * focusAmount).dp)
+        MochiSurface(
+            modifier = Modifier.fillMaxWidth().border(2.dp, borderColor, composerShape),
+            shape = composerShape,
+            color = MaterialTheme.colorScheme.surface,
         ) {
-            Column {
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 if (contextHeader != null) {
                     contextHeader()
                     HorizontalDivider(
@@ -485,7 +492,7 @@ fun Composer(
                                 }
                             },
                             modifier = Modifier
-                                .focusRequester(returnFocus)
+                                .focusRequester(inputFocusRequester)
                                 .weight(1f)
                                 .onFocusChanged { inputFocused = it.isFocused }
                                 .heightIn(min = 44.dp, max = 168.dp),
@@ -599,7 +606,7 @@ private fun SteerBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MochiRoundedRectangle(10.dp))
             .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -617,11 +624,11 @@ private fun SteerBar(
             modifier = Modifier.weight(1f).padding(start = 8.dp),
         )
         if (pending) {
-            androidx.compose.material3.TextButton(onClick = onCancel) {
+            TextAction(onClick = onCancel) {
                 Text(tr("取消"), style = MaterialTheme.typography.labelMedium)
             }
         } else {
-            androidx.compose.material3.TextButton(onClick = onGuide) {
+            TextAction(onClick = onGuide) {
                 Text(tr("引导"), style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -788,9 +795,9 @@ private fun PlanOverlayChip(onExit: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .padding(start = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MochiRoundedRectangle(16.dp))
             .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f))
-            .clickable(onClick = onExit)
+            .pressAction(onClick = onExit)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Icon(
@@ -881,7 +888,7 @@ private fun ModelPill(
             val position = remember(density) {
                 with(density) { ComposerMenuPosition(12.dp.roundToPx(), 4.dp.roundToPx()) }
             }
-            val width = minOf(320.dp, (LocalConfiguration.current.screenWidthDp.dp - 24.dp).coerceAtLeast(0.dp))
+            val width = minOf(320.dp, (windowWidthDp() - 24.dp).coerceAtLeast(0.dp))
             Popup(
                 popupPositionProvider = position,
                 onDismissRequest = { onExpandedChange(false) },
@@ -940,7 +947,7 @@ private fun ModelPill(
                                                         MaterialTheme.colorScheme.surfaceContainerLow
                                                     },
                                                 )
-                                                .clickable {
+                                                .pressAction {
                                                     focusProviderId = p.id
                                                     query = ""
                                                 }
@@ -1010,7 +1017,7 @@ private fun ModelPill(
                                                     MaterialTheme.colorScheme.surface
                                                 },
                                             )
-                                            .clickable {
+                                            .pressAction {
                                                 if (focus != null) {
                                                     onSwitchModel(focus.id, mid)
                                                     onExpandedChange(false)
@@ -1093,16 +1100,17 @@ private fun ModelEffortControl(reasoning: ReasoningConfig?, effort: String, onSe
     val index = options.indexOfFirst { it.wireValue == effort }.coerceAtLeast(0)
     HorizontalDivider()
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
-        Text("${tr("思考级别")} · ${thoughtLabel(effort, options)}", style = MaterialTheme.typography.labelMedium)
+        Text("${tr("思考级别")} (${thoughtLabel(effort, options)})", style = MaterialTheme.typography.labelMedium)
         if (options.size > 1) {
             var position by remember(reasoning, effort) { mutableStateOf(index.toFloat()) }
-            androidx.compose.material3.Slider(
+            M3Slider(
                 value = position,
                 onValueChange = { position = it },
                 onValueChangeFinished = { onSelect(options[position.roundToInt()].wireValue) },
                 valueRange = 0f..options.lastIndex.toFloat(),
                 steps = options.size - 2,
                 modifier = Modifier.semantics { contentDescription = tr("思考级别") },
+                hapticProfile = MochiHapticProfile.Rich,
             )
         }
     }
@@ -1120,35 +1128,41 @@ private fun SendStopButton(
 ) {
     val haptic = LocalHapticFeedback.current
     val motion = LocalMotion.current
+    val colors = MaterialTheme.colorScheme
     if (isLoading) {
-        FilledIconButton(
+        MochiMorphBox(
+            shape = MochiExpressiveShapes.Square,
+            pressedShape = MochiExpressiveShapes.Circle,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onStop()
             },
-            shape = CircleShape,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            ),
-            modifier = Modifier.size(44.dp),
+            colors = MochiMorphBoxDefaults.colors(colors.errorContainer, colors.onErrorContainer),
+            modifier = Modifier.size(46.dp),
         ) {
-            Icon(Icons.Outlined.Stop, tr("停止生成"), modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.Stop, tr("停止生成"), Modifier.size(22.dp), tint = colors.onErrorContainer)
         }
     }
     if (!isLoading || canSend) {
-        FilledIconButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onSend()
-            },
-            enabled = canSend,
-            shape = CircleShape,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        MochiMorphBox(
+            shape = if (canSend) MochiExpressiveShapes.Circle else MochiExpressiveShapes.Square,
+            pressedShape = MochiExpressiveShapes.Cookie4Sided,
+            onClick = if (canSend) {
+                {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSend()
+                }
+            } else null,
+            colors = MochiMorphBoxDefaults.colors(
+                if (canSend) colors.primary else colors.surfaceContainerHigh,
+                if (canSend) colors.onPrimary else colors.onSurfaceVariant,
             ),
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(46.dp).then(
+                if (canSend) Modifier else Modifier.semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    disabled()
+                },
+            ),
         ) {
             AnimatedContent(
                 targetState = isLoading && !guideFollowUps,
@@ -1175,7 +1189,7 @@ private fun SendStopButton(
 
 @Composable
 private fun CircleIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+    ActionIcon(onClick = onClick, modifier = Modifier.size(44.dp), style = MochiButtonStyle.Tonal) {
         Icon(
             icon,
             contentDescription = tr(desc),
@@ -1278,7 +1292,7 @@ private fun SuggestionRow(
             .bringIntoViewRequester(requester)
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .semantics { this.selected = selected }
-            .clickable(onClick = onClick)
+            .pressAction(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

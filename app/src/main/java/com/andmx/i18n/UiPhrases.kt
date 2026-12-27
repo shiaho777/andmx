@@ -43,6 +43,7 @@ internal val phraseTemplates: List<PhraseTemplate> = listOf(
     "待发送消息（{*}）" to "Queued ({})",
     "思考 · 持续了 {*} 秒" to "Thought for {} s",
     "上下文 · 上轮 {*}" to "Context · last turn {}",
+    "上轮使用 {*}" to "Last turn: {}",
     "已连接 · {*} 个工具" to "Connected · {} tools",
     "已连接 · {*} tools" to "Connected · {} tools",
     "插件命令 · {*}" to "Plugin command · {}",

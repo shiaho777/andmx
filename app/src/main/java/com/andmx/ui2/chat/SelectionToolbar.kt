@@ -1,7 +1,7 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,14 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +37,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import kotlin.math.roundToInt
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 data class SelectionActions(
     val onCopy: (String) -> Unit,
@@ -91,7 +90,7 @@ fun SelectableWithToolbar(
         ) {
             androidx.compose.foundation.text.selection.DisableSelection {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MochiRoundedRectangle(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     shadowElevation = 6.dp,
@@ -100,15 +99,15 @@ fun SelectableWithToolbar(
                         Modifier.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = { actions.onCopy(selection.text); active = null }) { Text(tr("复制")) }
-                        TextButton(onClick = { actions.onQuote(selection.text); active = null }) { Text(tr("引用")) }
+                        TextAction(onClick = { actions.onCopy(selection.text); active = null }) { Text(tr("复制")) }
+                        TextAction(onClick = { actions.onQuote(selection.text); active = null }) { Text(tr("引用")) }
                         val annotate = actions.onAnnotate
                         if (annotate != null) {
-                            TextButton(onClick = { annotating = selection.text; active = null }) { Text(tr("批注")) }
+                            TextAction(onClick = { annotating = selection.text; active = null }) { Text(tr("批注")) }
                         }
                         val side = actions.onSideChat
                         if (side != null) {
-                            TextButton(onClick = { side(selection.text); active = null }) { Text(tr("侧聊")) }
+                            TextAction(onClick = { side(selection.text); active = null }) { Text(tr("侧聊")) }
                         }
                     }
                 }
@@ -130,7 +129,7 @@ fun SelectableWithToolbar(
                         maxLines = 4,
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = comment,
                         onValueChange = { comment = it },
                         placeholder = { Text(tr("写下你的点评…")) },
@@ -141,7 +140,7 @@ fun SelectableWithToolbar(
                 }
             },
             confirmButton = {
-                TextButton(
+                TextAction(
                     onClick = {
                         actions.onAnnotate?.invoke(ChatFind.annotate(annotateText, comment))
                         annotating = null
@@ -151,7 +150,7 @@ fun SelectableWithToolbar(
                 ) { Text(tr("插入批注")) }
             },
             dismissButton = {
-                TextButton(onClick = { annotating = null }) { Text(tr("取消")) }
+                TextAction(onClick = { annotating = null }) { Text(tr("取消")) }
             },
         )
     }

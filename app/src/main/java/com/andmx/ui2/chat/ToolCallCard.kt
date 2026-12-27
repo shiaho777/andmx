@@ -1,7 +1,10 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.runtime.key
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.effect.content.MochiCounterText
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
@@ -11,7 +14,7 @@ import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.workspaceLinkColor
-import androidx.compose.foundation.clickable
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -35,12 +37,10 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,7 +71,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.text.style.TextAlign
 import com.andmx.agent.ToolArgs
 import com.andmx.diff.DiffLine
@@ -79,6 +78,7 @@ import com.andmx.workspace.GuestPaths
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import ui.feice.mochi.basic.MochiMorphIndicator
 
 private val prettyJson = Json { prettyPrint = true }
 
@@ -261,7 +261,7 @@ fun ToolCallCard(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(MochiRoundedRectangle(10.dp))
                             .background(
                                 MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.38f),
                             )
@@ -378,7 +378,7 @@ private fun ToolDetailActions(actions: List<ToolPresentation.Action>) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         actions.forEach { action ->
-            TextButton(
+            TextAction(
                 onClick = {
                     when (action) {
                         is ToolPresentation.Action.OpenFile -> ChatActionBus.openFile(action.path)
@@ -489,10 +489,10 @@ private fun StructuredToolCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "${tr("运行")} $runId · $it",
+                            "${tr("运行")} $runId\n$it",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -517,9 +517,9 @@ private fun StructuredToolCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                                .clickable { ChatActionBus.openUrl(url) }
+                                .clip(MochiRoundedRectangle(8.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MochiRoundedRectangle(8.dp))
+                                .pressAction { ChatActionBus.openUrl(url) }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
@@ -617,7 +617,7 @@ private fun ExecuteToolCard(toolCall: ToolCall) {
                 Text(formatDurationMs(toolCall.durationMs), style = MaterialTheme.typography.labelSmall)
             }
             if (output.text.isNotBlank()) {
-                TextButton(onClick = { clipboard.setText(AnnotatedString(output.text)) }) {
+                TextAction(onClick = { clipboard.setText(AnnotatedString(output.text)) }) {
                     Text(tr("复制输出"))
                 }
             }
@@ -782,7 +782,7 @@ private fun FollowableOutputText(
                 .verticalScroll(scroll),
         )
         if (following && frozen != null) {
-            TextButton(onClick = {
+            TextAction(onClick = {
                 prevScroll = scroll.value
                 frozen = null
             }) { Text(tr("继续跟随")) }
@@ -856,8 +856,8 @@ internal fun ScreenshotStrip(urls: List<String>) {
                 contentDescription = null,
                 modifier = Modifier
                     .height(96.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { zoomIndex = idx },
+                    .clip(MochiRoundedRectangle(8.dp))
+                    .pressAction { zoomIndex = idx },
                 contentScale = ContentScale.Fit,
             )
         }
@@ -884,7 +884,7 @@ internal fun ScreenshotStrip(urls: List<String>) {
                     } else {
                         Spacer(Modifier.width(1.dp))
                     }
-                    TextButton(onClick = { zoomIndex = null }) { Text(tr("关闭")) }
+                    TextAction(onClick = { zoomIndex = null }) { Text(tr("关闭")) }
                 }
             },
             text = {
@@ -1066,39 +1066,17 @@ private fun AnimatedMetricNumber(
     animationKey: String,
     color: Color,
 ) {
-    var display by remember(animationKey) { mutableIntStateOf(value) }
-    LaunchedEffect(value, active, animationKey) {
-        if (!active) {
-            display = value
-            return@LaunchedEffect
-        }
-        val start = display
-        if (start == value) return@LaunchedEffect
-        val target = value
-        val delta = target - start
-        val durationMs = 900
-        val begin = withFrameMillis { it }
-        while (true) {
-            val now = withFrameMillis { it }
-            val t = ((now - begin).toFloat() / durationMs).coerceIn(0f, 1f)
-            // ease-out approx
-            val eased = 1f - (1f - t) * (1f - t)
-            display = start + (delta * eased).toInt()
-            if (t >= 1f) {
-                display = target
-                break
-            }
-        }
+    key(animationKey, active) {
+        MochiCounterText(
+            value = value.toLong(),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = AndMXType.cardMeta.fontSize,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = color,
+        )
     }
-    Text(
-        text = display.toString(),
-        style = MaterialTheme.typography.labelMedium.copy(
-            fontSize = AndMXType.cardMeta.fontSize,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium,
-        ),
-        color = color,
-    )
 }
 
 @Composable
@@ -1128,7 +1106,7 @@ internal fun InlineEditDiffPreview(
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
+                .then(if (onOpen == null) Modifier else Modifier.pressAction(role = Role.Button, onClick = onOpen))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f))
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1406,7 +1384,7 @@ fun ToolGroupCard(
             tone = tone,
         ) {
             Text(
-                text = if (waiting) "$title · ${tr("等待确认")}" else title,
+                text = if (waiting) "$title (${tr("等待确认")})" else title,
                 style = MaterialTheme.typography.labelMedium,
                 color = tone,
                 maxLines = 2,
@@ -1449,9 +1427,9 @@ fun WorkingIndicator(status: String? = null) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CircularProgressIndicator(
+        MochiMorphIndicator(
             Modifier.size(12.dp),
-            strokeWidth = 1.4.dp,
+            size = 12.dp,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
         )
         Text(

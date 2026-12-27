@@ -12,12 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,12 +30,17 @@ import androidx.compose.ui.window.DialogProperties
 import com.andmx.BuildConfig
 import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.TextAction
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.m3.M3Switch
+import ui.feice.mochi.utils.MochiHapticProfile
 
 internal val updateChannelAvailable = BuildConfig.GITHUB_RELEASE && !BuildConfig.DEBUG
 
@@ -87,9 +88,9 @@ internal fun PreviewUpdateNotice(preferences: ProductPreferences) {
         }
         AlertDialog(
             onDismissRequest = onClose,
-            title = { Text("${tr("此版本的改动")} · ${BuildConfig.VERSION_NAME}") },
+            title = { Text("${tr("此版本的改动")}  v${BuildConfig.VERSION_NAME}") },
             text = { ReleaseNotes(notes) },
-            confirmButton = { TextButton(onClick = onClose, enabled = !dismissing) { Text(tr("完成")) } },
+            confirmButton = { TextAction(onClick = onClose, enabled = !dismissing) { Text(tr("完成")) } },
         )
     } else if (details) {
         val close = {
@@ -106,10 +107,10 @@ internal fun PreviewUpdateNotice(preferences: ProductPreferences) {
                 title = { Text(tr("有新的 AndMX 版本")) },
                 text = { Text(available.versionName) },
                 confirmButton = {
-                    TextButton(onClick = { details = true }) { Text(tr("查看更新")) }
+                    TextAction(onClick = { details = true }) { Text(tr("查看更新")) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { release = null }) { Text(tr("稍后")) }
+                    TextAction(onClick = { release = null }) { Text(tr("稍后")) }
                 },
             )
         }
@@ -160,12 +161,16 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(tr("自动检查更新"), Modifier.weight(1f))
-                    Switch(checked = automatic, onCheckedChange = {
+                    M3Switch(
+                        checked = automatic,
+                        onCheckedChange = {
                         automatic = it
                         preferences.automaticUpdates = it
-                    })
+                    },
+                        hapticProfile = MochiHapticProfile.Rich,
+                    )
                 }
-                OutlinedButton(onClick = {
+                OutlinedAction(onClick = {
                     runUpdate {
                         verified = null
                         release = updater.check()
@@ -178,7 +183,7 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
                 Text(selected.versionName, style = MaterialTheme.typography.titleMedium)
                 if (selected.notes.isNotBlank()) Text(selected.notes)
                 if (verified == null) {
-                    Button(enabled = operation == null, onClick = {
+                    PrimaryAction(enabled = operation == null, onClick = {
                         runUpdate {
                             verified = updater.download(selected, stage = { label -> scope.launch { status = label; progress = "" } }) { bytes, total ->
                                 scope.launch { progress = if (total > 0) "${bytes * 100 / total}%" else "${bytes / 1024} KB" }
@@ -187,14 +192,14 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
                             status = "已验证下载内容和签名。"
                         }
                     }) { Text(tr("下载并验证")) }
-                    TextButton(enabled = operation == null, onClick = {
+                    TextAction(enabled = operation == null, onClick = {
                         preferences.skippedVersion = selected.versionCode
                         release = null
                         status = "已跳过此版本。手动检查仍可找到它。"
                     }) { Text(tr("跳过此版本")) }
                 } else {
-                    Button(enabled = operation == null, onClick = {
-                        val file = verified ?: return@Button
+                    PrimaryAction(enabled = operation == null, onClick = {
+                        val file = verified ?: return@PrimaryAction
                         if (!app.packageManager.canRequestPackageInstalls()) {
                             sourceDialog = true
                         } else {
@@ -206,13 +211,13 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
             if (progress.isNotEmpty() && operation != null) Text(progress)
             if (status.isNotEmpty()) Text(tr(status))
             operation?.let { running ->
-                TextButton(onClick = {
+                TextAction(onClick = {
                     running.cancel()
                     status = "已取消。"
                 }) { Text(tr("取消")) }
             }
-            TextButton(onClick = { showChanges = true }) { Text(tr("此版本的改动")) }
-            TextButton(onClick = { openProductLink(context, "$PRODUCT_REPO/releases") }) {
+            TextAction(onClick = { showChanges = true }) { Text(tr("此版本的改动")) }
+            TextAction(onClick = { openProductLink(context, "$PRODUCT_REPO/releases") }) {
                 Text(tr("在浏览器打开 GitHub Releases"))
             }
         }
@@ -225,12 +230,12 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
             title = { Text(tr("允许 AndMX 发起安装")) },
             text = { Text(tr("Android 需要为此来源单独授权。授权后返回这里打开安装器。")) },
             confirmButton = {
-                TextButton(onClick = {
+                TextAction(onClick = {
                     close()
                     openProductSettings(context, Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
                 }) { Text(tr("打开系统设置")) }
             },
-            dismissButton = { TextButton(onClick = close) { Text(tr("取消")) } },
+            dismissButton = { TextAction(onClick = close) { Text(tr("取消")) } },
         )
     }
 
@@ -240,7 +245,7 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
             onDismissRequest = { showChanges = false },
             title = { Text(tr("此版本的改动")) },
             text = { ReleaseNotes(notes) },
-            confirmButton = { TextButton(onClick = { showChanges = false }) { Text(tr("完成")) } },
+            confirmButton = { TextAction(onClick = { showChanges = false }) { Text(tr("完成")) } },
         )
     }
 }

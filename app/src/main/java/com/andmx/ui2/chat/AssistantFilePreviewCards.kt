@@ -1,10 +1,11 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AudioFile
@@ -65,14 +65,14 @@ fun AssistantFilePreviewCards(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         visible.forEach { card ->
-            val shape = RoundedCornerShape(12.dp)
+            val shape = MochiRoundedRectangle(12.dp)
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-                    .clickable {
+                    .pressAction {
                         val url = card.url
                         if (url != null) ChatActionBus.openUrl(url) else ChatActionBus.openFile(card.path)
                     }
@@ -82,7 +82,7 @@ fun AssistantFilePreviewCards(
                 Box(
                     Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MochiRoundedRectangle(8.dp))
                         .background(MaterialTheme.colorScheme.surface),
                     contentAlignment = Alignment.Center,
                 ) {

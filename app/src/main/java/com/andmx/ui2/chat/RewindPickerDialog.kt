@@ -1,8 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
-
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +13,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.andmx.ui2.theme.TextAction
 
 @Composable
 fun RewindPickerDialog(
@@ -52,7 +51,7 @@ fun RewindPickerDialog(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable { pending = m }
+                                .pressAction { pending = m }
                                 .padding(vertical = 8.dp),
                         ) {
                             Text(
@@ -73,7 +72,7 @@ fun RewindPickerDialog(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = onDismiss) { Text(tr("取消")) }
+                TextAction(onClick = onDismiss) { Text(tr("取消")) }
             },
         )
     } else {
@@ -88,13 +87,13 @@ fun RewindPickerDialog(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextAction(onClick = {
                     pending = null
                     onPick(m.id)
                 }) { Text(tr("回滚"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }) { Text(tr("返回")) }
+                TextAction(onClick = { pending = null }) { Text(tr("返回")) }
             },
         )
     }

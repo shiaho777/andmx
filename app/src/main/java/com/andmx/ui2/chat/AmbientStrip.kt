@@ -1,19 +1,17 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.Chrome
-
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +56,7 @@ private fun AmbientSuggestionCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MochiRoundedRectangle(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
@@ -85,11 +83,11 @@ private fun AmbientSuggestionCard(
                     )
                 }
             }
-            TextButton(onClick = onDismiss) {
+            TextAction(onClick = onDismiss) {
                 Text(tr("忽略"))
             }
             if (action.isNotBlank()) {
-                TextButton(onClick = onPick) {
+                TextAction(onClick = onPick) {
                     Text(tr("采用"))
                 }
             }

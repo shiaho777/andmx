@@ -1,11 +1,12 @@
 package com.andmx.ui2.files
 
+import ui.feice.mochi.effect.glow.mochiPressIndication
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.NoteAdd
@@ -25,15 +25,11 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,6 +45,10 @@ import com.andmx.ui2.icons.FileTypeIcons
 import com.andmx.workspace.ChangeTracker
 import java.io.File
 import kotlinx.coroutines.launch
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.FloatingAction
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -130,10 +130,10 @@ fun FileBrowser(
                     }
                 },
                 navigationIcon = if (!atRoot) {
-                    { IconButton(onClick = onUp) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("上一级")) } }
+                    { ActionIcon(onClick = onUp) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("上一级")) } }
                 } else {{}},
                 actions = {
-                    IconButton(onClick = onToggleChanged) {
+                    ActionIcon(onClick = onToggleChanged) {
                         Icon(
                             Icons.Outlined.Difference,
                             tr("仅显示变更文件"),
@@ -141,18 +141,18 @@ fun FileBrowser(
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, tr("刷新")) }
+                    ActionIcon(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, tr("刷新")) }
                 }
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { newFileDialog = true }) {
+            FloatingAction(onClick = { newFileDialog = true }) {
                 Icon(Icons.Outlined.NoteAdd, tr("新建文件"))
             }
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 placeholder = { Text(tr("搜索文件...")) },
@@ -167,7 +167,7 @@ fun FileBrowser(
                         .padding(horizontal = 12.dp)
                         .background(
                             MaterialTheme.colorScheme.errorContainer,
-                            RoundedCornerShape(8.dp),
+                            MochiRoundedRectangle(8.dp),
                         )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -178,7 +178,7 @@ fun FileBrowser(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { showConflictResolver = true }) {
+                    TextAction(onClick = { showConflictResolver = true }) {
                         Text(tr("解决冲突"))
                     }
                 }
@@ -201,7 +201,7 @@ fun FileBrowser(
                             ListItem(
                                 headlineContent = { Text("..") },
                                 leadingContent = { Icon(Icons.Outlined.DriveFolderUpload, null) },
-                                modifier = Modifier.fillMaxWidth().combinedClickable(
+                                modifier = Modifier.fillMaxWidth().pressAction(
                                     onClick = { onEnterDir(File(currentPath).parent ?: rootPath) }
                                 )
                             )
@@ -376,6 +376,8 @@ private fun FileRow(
                 )
             },
             modifier = Modifier.fillMaxWidth().combinedClickable(
+                interactionSource = null,
+                indication = mochiPressIndication(),
                 onClick = onOpen,
                 onLongClick = { menu = true }
             )

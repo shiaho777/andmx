@@ -1,9 +1,9 @@
 package com.andmx.ui2.files
 
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.PageTransition
-import androidx.compose.foundation.clickable
+import com.andmx.ui2.theme.ActionIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,10 +18,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -46,6 +44,7 @@ import com.andmx.workspace.WorkspaceKind
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.basic.MochiMorphIndicator
 
 @Composable
 fun FilesScreen(
@@ -221,7 +220,7 @@ private fun RemoteFilesScreen(
                 navigationIcon = {
                     val atRoot = currentPath == rootPath || currentPath == "/"
                     if (!atRoot) {
-                        IconButton(onClick = {
+                        ActionIcon(onClick = {
                             val parent = currentPath.trimEnd('/')
                                 .substringBeforeLast('/', missingDelimiterValue = "/")
                                 .ifBlank { "/" }
@@ -232,7 +231,7 @@ private fun RemoteFilesScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { refresh++ }) {
+                    ActionIcon(onClick = { refresh++ }) {
                         Icon(Icons.Outlined.Refresh, tr("刷新"))
                     }
                 },
@@ -251,7 +250,7 @@ private fun RemoteFilesScreen(
                     Modifier.fillMaxWidth().padding(24.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+                    MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
                 }
             } else if (error != null) {
                 Text(
@@ -265,7 +264,7 @@ private fun RemoteFilesScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .pressAction {
                                     if (entry.isDirectory) {
                                         reload(entry.path)
                                     } else {
@@ -317,7 +316,7 @@ private fun RemoteFileViewer(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                     }
                 },

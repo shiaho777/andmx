@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.net.URI
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.m3.M3Checkbox
 
 @Composable
 internal fun McpImportButton(reserved: List<String>, ready: Boolean, onImport: (List<McpEntry>) -> Unit) {
@@ -52,7 +54,7 @@ internal fun McpImportButton(reserved: List<String>, ready: Boolean, onImport: (
             }
         }
     }
-    TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = ready && !busy) {
+    TextAction(onClick = { picker.launch(arrayOf("*/*")) }, enabled = ready && !busy) {
         Text(if (busy) "正在检查配置…" else "从 Codex TOML 或 Claude Code JSON 批量导入")
     }
     if (list.isEmpty()) return
@@ -69,12 +71,12 @@ internal fun McpImportButton(reserved: List<String>, ready: Boolean, onImport: (
                     Row(Modifier.fillMaxWidth().toggleable(checked, enabled = allowed) {
                         selected = if (it) selected + item.name else selected - item.name
                     }.padding(vertical = 10.dp)) {
-                        Checkbox(checked, null, enabled = allowed)
+                        M3Checkbox(checked, null, enabled = allowed)
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(item.name, style = MaterialTheme.typography.titleSmall)
                             item.config?.let { cfg ->
                                 val host = if (cfg.direct) cfg.command.substringBefore(' ') else URI(cfg.command).host
-                                Text("${cfg.resolvedType} · $host", style = MaterialTheme.typography.bodySmall)
+                                Text("$host (${cfg.resolvedType})", style = MaterialTheme.typography.bodySmall)
                             }
                             item.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                             if (!allowed) Text(if (conflict) "同名服务器已存在" else item.blocked, color = MaterialTheme.colorScheme.error)
@@ -84,11 +86,11 @@ internal fun McpImportButton(reserved: List<String>, ready: Boolean, onImport: (
             }
         },
         confirmButton = {
-            TextButton(enabled = selected.isNotEmpty() && selected.none { key -> reserved.any { it.equals(key, true) } }, onClick = {
+            TextAction(enabled = selected.isNotEmpty() && selected.none { key -> reserved.any { it.equals(key, true) } }, onClick = {
                 onImport(list.filter { it.selectable && it.name in selected }.map { it.config!!.toEntry().copy(enabled = false) })
                 list = emptyList()
             }) { Text("导入并停用 (${selected.size})") }
         },
-        dismissButton = { TextButton(onClick = { list = emptyList() }) { Text("取消") } },
+        dismissButton = { TextAction(onClick = { list = emptyList() }) { Text("取消") } },
     )
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.andmx.data.DiagnosticText
 import com.andmx.ui2.settings.SettingsPage
+import com.andmx.ui2.theme.TextAction
 
 internal enum class RecoveryAction(val label: String) {
     MODEL("模型设置"), ALPINE("启动诊断"), COMPACT("压缩上下文")
@@ -41,9 +42,9 @@ internal fun FailureNotice(message: String, close: () -> Unit, settings: (Settin
     var details by remember(message) { mutableStateOf(false) }
     val (hint, action) = remember(message) { failureHint(message) }
     Snackbar(Modifier.padding(8.dp), action = {
-        TextButton(onClick = { details = true }) { Text("详情", color = MaterialTheme.colorScheme.inversePrimary) }
+        TextAction(onClick = { details = true }) { Text("详情", color = MaterialTheme.colorScheme.inversePrimary) }
     }, dismissAction = {
-        TextButton(onClick = close) { Text("关闭", color = MaterialTheme.colorScheme.inversePrimary) }
+        TextAction(onClick = close) { Text("关闭", color = MaterialTheme.colorScheme.inversePrimary) }
     }) { Text(hint) }
     if (details) AlertDialog(
         onDismissRequest = { details = false },
@@ -55,7 +56,7 @@ internal fun FailureNotice(message: String, close: () -> Unit, settings: (Settin
             }
         },
         confirmButton = {
-            if (action != null) TextButton(onClick = {
+            if (action != null) TextAction(onClick = {
                 details = false
                 close()
                 when (action) {
@@ -65,6 +66,6 @@ internal fun FailureNotice(message: String, close: () -> Unit, settings: (Settin
                 }
             }) { Text(action.label) }
         },
-        dismissButton = { TextButton(onClick = { details = false }) { Text("返回") } },
+        dismissButton = { TextAction(onClick = { details = false }) { Text("返回") } },
     )
 }

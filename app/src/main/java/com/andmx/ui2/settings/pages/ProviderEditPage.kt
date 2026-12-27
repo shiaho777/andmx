@@ -1,11 +1,11 @@
 package com.andmx.ui2.settings.pages
 
-import com.andmx.ui2.settings.tr
-
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -33,21 +33,14 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +50,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -68,9 +65,9 @@ import com.andmx.llm.LlmClient
 import com.andmx.llm.classifyConnectionFailure
 import com.andmx.llm.connectionFailureText
 import com.andmx.llm.provider.ModelDefinition
+import com.andmx.llm.provider.ModelProfiles
 import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.llm.provider.ProviderKind
-import com.andmx.llm.provider.ModelProfiles
 import com.andmx.llm.provider.ReasoningConfig
 import com.andmx.llm.provider.ReasoningStyle
 import com.andmx.llm.wire.AdapterFactory
@@ -79,18 +76,19 @@ import com.andmx.ui2.chat.effortLabel
 import com.andmx.ui2.settings.SegmentedRow
 import com.andmx.ui2.settings.SettingsGroup
 import com.andmx.ui2.settings.StackedSettingRow
-import com.andmx.ui2.settings.rememberClearFocusScrollConnection
-import com.andmx.ui2.settings.clearFocusOnScroll
 import com.andmx.ui2.settings.clearFocusOnBlankTap
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
-import kotlinx.coroutines.launch
+import com.andmx.ui2.settings.clearFocusOnScroll
+import com.andmx.ui2.settings.rememberClearFocusScrollConnection
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.TextAction
 import java.util.UUID
+import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3Checkbox
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 private sealed class TestState {
     data object Idle : TestState()
@@ -245,12 +243,12 @@ fun ProviderEditPage(
             TopAppBar(
                 title = { Text(if (initial == null) tr("添加供应商") else tr("编辑供应商")) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                     }
                 },
                 actions = {
-                    IconButton(onClick = { onSave(build()) }, enabled = canSave) {
+                    ActionIcon(onClick = { onSave(build()) }, enabled = canSave) {
                         Icon(Icons.Outlined.Check, tr("保存"))
                     }
                 }
@@ -285,7 +283,7 @@ fun ProviderEditPage(
         ) {
             SettingsGroup(tr("基本信息")) {
                 StackedSettingRow(title = tr("名称"), description = tr("在聊天时用于识别该供应商")) {
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
                         placeholder = { Text(tr("例如 OpenAI / DeepSeek")) },
@@ -314,7 +312,7 @@ fun ProviderEditPage(
 
             SettingsGroup(tr("连接")) {
                 StackedSettingRow(title = "Base URL") {
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = baseUrl,
                         onValueChange = { baseUrl = it },
                         placeholder = { Text("https://api.example.com/v1") },
@@ -328,7 +326,7 @@ fun ProviderEditPage(
                     title = "API Key",
                     description = tr("设置 API Key 后即可启用。")
                 ) {
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
                         placeholder = { Text(tr("输入 API Key")) },
@@ -339,7 +337,7 @@ fun ProviderEditPage(
                         visualTransformation = if (showKey) VisualTransformation.None
                         else PasswordVisualTransformation(),
                         trailingIcon = {
-                            TextButton(onClick = { showKey = !showKey }) {
+                            TextAction(onClick = { showKey = !showKey }) {
                                 Text(if (showKey) tr("隐藏") else tr("显示"))
                             }
                         }
@@ -357,16 +355,16 @@ fun ProviderEditPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
+                        PrimaryAction(
                             onClick = { fetchModels() },
                             enabled = fetchState !is FetchState.Loading && baseUrl.isNotBlank(),
                             modifier = Modifier.weight(1f)
                         ) {
                             if (fetchState is FetchState.Loading) {
-                                CircularProgressIndicator(
+                                MochiMorphIndicator(
                                     Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    size = 18.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(tr("获取中…"))
@@ -405,7 +403,7 @@ fun ProviderEditPage(
 
                 if (catalogue.isNotEmpty() || selectedModels.isNotEmpty()) {
                     StackedSettingRow(title = tr("搜索过滤")) {
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = modelQuery,
                             onValueChange = { modelQuery = it },
                             placeholder = { Text(tr("按模型 ID 过滤…")) },
@@ -418,7 +416,7 @@ fun ProviderEditPage(
                             },
                             trailingIcon = {
                                 if (modelQuery.isNotEmpty()) {
-                                    IconButton(onClick = { modelQuery = "" }) {
+                                    ActionIcon(onClick = { modelQuery = "" }) {
                                         Icon(Icons.Outlined.Close, tr("清除"))
                                     }
                                 }
@@ -452,7 +450,7 @@ fun ProviderEditPage(
                                     .padding(top = 8.dp),
                                 horizontalArrangement = Arrangement.End
                             ) {
-                                TextButton(
+                                TextAction(
                                     onClick = {
                                         val toAdd = filteredCatalogue.filter { it !in selectedModels }
                                         if (toAdd.isNotEmpty()) {
@@ -466,7 +464,7 @@ fun ProviderEditPage(
                                 ) {
                                     Text(tr("全选当前结果"))
                                 }
-                                TextButton(
+                                TextAction(
                                     onClick = {
                                         val drop = selectedModels.filter { it in filteredCatalogue }.toSet()
                                         selectedModels = selectedModels.filterNot { it in drop }
@@ -512,7 +510,7 @@ fun ProviderEditPage(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
+                    OutlinedAction(
                         onClick = { showAddModelDialog = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -530,14 +528,14 @@ fun ProviderEditPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = manualModel,
                             onValueChange = { manualModel = it },
                             placeholder = { Text(tr("手动输入模型 ID")) },
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
-                        OutlinedButton(
+                        OutlinedAction(
                             onClick = { addManualModel() },
                             enabled = manualModel.isNotBlank()
                         ) {
@@ -549,10 +547,10 @@ fun ProviderEditPage(
 
             SettingsGroup(tr("连接测试")) {
                 val firstModel = selectedModels.firstOrNull()
-                Button(
+                PrimaryAction(
                     onClick = {
                         val def = build()
-                        val model = firstModel ?: return@Button
+                        val model = firstModel ?: return@PrimaryAction
                         testState = TestState.Testing
                         scope.launch {
                             val result = runCatching {
@@ -576,10 +574,10 @@ fun ProviderEditPage(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (testState == TestState.Testing) {
-                        CircularProgressIndicator(
+                        MochiMorphIndicator(
                             Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            size = 18.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(tr("测试中…"))
@@ -596,7 +594,7 @@ fun ProviderEditPage(
 
             if (onDelete != null) {
                 Spacer(Modifier.height(24.dp))
-                OutlinedButton(
+                OutlinedAction(
                     onClick = onDelete,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -630,7 +628,7 @@ private fun SelectedModelsEditor(
     onRemove: (String) -> Unit,
     onPatch: (String, (ModelDefinition) -> ModelDefinition) -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MochiRoundedRectangle(12.dp)
     val border = MaterialTheme.colorScheme.outlineVariant
     val presets = listOf(
         32_768 to "32K",
@@ -677,7 +675,7 @@ private fun SelectedModelsEditor(
                             )
                         }
                     }
-                    IconButton(onClick = { onRemove(id) }, modifier = Modifier.size(36.dp)) {
+                    ActionIcon(onClick = { onRemove(id) }, modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Outlined.Close,
                             contentDescription = tr("移除"),
@@ -691,7 +689,7 @@ private fun SelectedModelsEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = def.displayName.orEmpty(),
                     onValueChange = { raw ->
                         onPatch(id) { it.copy(displayName = raw.ifBlank { null }) }
@@ -705,7 +703,7 @@ private fun SelectedModelsEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = windowText,
                     onValueChange = { raw ->
                         val digits = raw.filter { it.isDigit() }.take(9)
@@ -757,7 +755,7 @@ private fun SelectedModelsEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = maxOutText,
                     onValueChange = { raw ->
                         val digits = raw.filter { it.isDigit() }.take(8)
@@ -814,7 +812,7 @@ private fun ModelPickList(
     maxHeight: androidx.compose.ui.unit.Dp,
     showAsSelectedOnly: Boolean = false
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MochiRoundedRectangle(12.dp)
     val border = MaterialTheme.colorScheme.outlineVariant
     Column(
         Modifier
@@ -839,7 +837,7 @@ private fun ModelPickList(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onToggle(id) }
+                        .pressAction { onToggle(id) }
                         .background(
                             if (isOn && !showAsSelectedOnly) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -851,7 +849,7 @@ private fun ModelPickList(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (showAsSelectedOnly) {
-                        IconButton(onClick = { onToggle(id) }, modifier = Modifier.size(36.dp)) {
+                        ActionIcon(onClick = { onToggle(id) }, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 Icons.Outlined.Close,
                                 contentDescription = tr("移除"),
@@ -860,7 +858,7 @@ private fun ModelPickList(
                             )
                         }
                     } else {
-                        Checkbox(
+                        M3Checkbox(
                             checked = isOn,
                             onCheckedChange = { onToggle(id) }
                         )
@@ -1136,7 +1134,7 @@ private fun ReasoningEditor(
         ReasoningChoice.THINKING -> {
             val budgetOk = validateThinkingBudget(budgetText)
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = budgetText,
                 onValueChange = { raw ->
                     val digits = raw.filter { it.isDigit() }.take(8)
@@ -1218,7 +1216,7 @@ private fun AddModelDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = modelId,
                     onValueChange = { modelId = it },
                     label = { Text(tr("模型 ID")) },
@@ -1237,7 +1235,7 @@ private fun AddModelDialog(
                     }
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
                     label = { Text(tr("显示名称")) },
@@ -1246,7 +1244,7 @@ private fun AddModelDialog(
                     singleLine = true
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = contextWindow,
                     onValueChange = { raw -> contextWindow = raw.filter { it.isDigit() }.take(9) },
                     label = { Text(tr("上下文窗口")) },
@@ -1263,7 +1261,7 @@ private fun AddModelDialog(
                     )
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = maxOutput,
                     onValueChange = { raw -> maxOutput = raw.filter { it.isDigit() }.take(8) },
                     label = { Text(tr("最大输出 Token")) },
@@ -1307,7 +1305,7 @@ private fun AddModelDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            TextAction(
                 onClick = {
                     val matched = catalogMatch(context, trimmedId, kind, baseUrl)
                     onConfirm(
@@ -1330,7 +1328,7 @@ private fun AddModelDialog(
             ) { Text(tr("保存")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("取消")) }
+            TextAction(onClick = onDismiss) { Text(tr("取消")) }
         }
     )
 }

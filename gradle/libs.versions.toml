@@ -1,21 +1,21 @@
 [versions]
-agp = "8.5.2"
-kotlin = "2.0.20"
-ksp = "2.0.20-1.0.25"
-hilt = "2.51.1"
+agp = "8.13.2"
+kotlin = "2.3.21"
+ksp = "2.3.9"
+hilt = "2.58"
 hiltNavigationCompose = "1.2.0"
 coreKtx = "1.13.1"
 lifecycle = "2.8.6"
-activityCompose = "1.9.2"
-composeBom = "2024.09.02"
+activityCompose = "1.10.1"
+composeBom = "2026.02.00"
 navigationCompose = "2.8.1"
 datastore = "1.1.1"
-serialization = "1.7.1"
-coroutines = "1.8.1"
+serialization = "1.11.0"
+coroutines = "1.10.2"
 splashscreen = "1.0.1"
 junit = "4.13.2"
 mockwebserver = "4.12.0"
-room = "2.6.1"
+room = "2.8.5"
 robolectric = "4.14.1"
 espresso = "3.6.1"
 androidxTestRules = "1.6.1"
@@ -23,7 +23,13 @@ androidxTestCore = "1.6.1"
 androidxTestRunner = "1.6.2"
 androidxTestJunit = "1.2.1"
 
+mochi = "0.8.1"
+
 [libraries]
+mochi-compose = { module = "io.github.feice11:mochi-compose", version.ref = "mochi" }
+mochi-m3 = { module = "io.github.feice11:mochi-m3", version.ref = "mochi" }
+mochi-material3 = { module = "io.github.feice11:mochi-material3", version.ref = "mochi" }
+kotlinx-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version = "0.5.2" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-startup-runtime = { module = "androidx.startup:startup-runtime", version = "1.1.1" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }

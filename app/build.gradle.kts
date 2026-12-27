@@ -26,9 +26,11 @@ require(!githubRelease || appAbi == "arm64-v8a") { "GitHub releases require arm6
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
+kotlin { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+
 android {
     namespace = "com.andmx"
-    compileSdk = 34
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
@@ -85,10 +87,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildFeatures {
@@ -156,6 +154,10 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation(libs.mochi.compose)
+    implementation(libs.mochi.m3)
+    implementation(libs.mochi.material3)
+    implementation(libs.kotlinx.collections.immutable)
     implementation(libs.androidx.material.icons.extended)
     debugImplementation(libs.androidx.ui.tooling)
 
@@ -203,6 +205,7 @@ val prepareRobolectricSdks by tasks.registering(Sync::class) {
 }
 
 tasks.withType<Test>().configureEach {
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     inputs.files(prepareRobolectricSdks).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
 }

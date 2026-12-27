@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.andmx.ui2.chat.Composer
+import com.andmx.ui2.chat.TaskSuggestions
 import com.andmx.ui2.chat.ChatMessage
 import com.andmx.ui2.chat.ChatScrollMemory
 import com.andmx.ui2.chat.ConversationViewport
@@ -60,6 +61,45 @@ import org.junit.runner.RunWith
 class WorkbenchRenderingTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun taskSuggestionsAdaptToTheWorkspaceAndHideWhileDrafting() {
+        val workspace = mutableStateOf(false)
+        val changed = mutableStateOf(false)
+        val draft = mutableStateOf("")
+        compose.setContent {
+            AndMX2Theme {
+                TaskSuggestions(
+                    modifier = Modifier.height(220.dp),
+                    visible = draft.value.isEmpty(),
+                    hasWorkspace = workspace.value,
+                    hasChanges = changed.value,
+                    onSelect = { draft.value = it },
+                )
+            }
+        }
+        fun select(label: String, prompt: String) {
+            compose.onNodeWithText(tr(label)).assertIsDisplayed().performClick()
+            compose.onNodeWithText(tr(label)).assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals(prompt, draft.value)
+                draft.value = ""
+            }
+        }
+        compose.onNodeWithText(tr("了解项目")).assertDoesNotExist()
+        compose.onNodeWithText(tr("排查报错")).assertDoesNotExist()
+        compose.onNodeWithText(tr("审查改动")).assertDoesNotExist()
+        select("拆解需求", tr("请把下面的需求拆成实现步骤，列出需要先确认的问题。") + "\n")
+        select("前沿快讯", tr("请联网精选过去 24 小时内的 3 条 AI 与软件开发快讯，简述每条对开发者的影响，附发布时间和原文链接。无法核实时请直说。"))
+        compose.runOnIdle { workspace.value = true }
+        compose.onNodeWithText(tr("拆解需求")).assertDoesNotExist()
+        compose.onNodeWithText(tr("前沿快讯")).assertDoesNotExist()
+        select("了解项目", tr("请梳理当前项目的用途、入口和主要模块，说明如何运行和测试。"))
+        select("排查报错", tr("请根据下面的报错定位原因，给出最小修复方案和验证步骤。") + "\n")
+        compose.runOnIdle { changed.value = true }
+        compose.onNodeWithText(tr("排查报错")).assertDoesNotExist()
+        select("审查改动", tr("请审查当前项目未提交的改动，按严重程度列出问题，标注文件和行号，并指出缺少的测试。"))
+    }
 
     @Test
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)

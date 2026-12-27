@@ -1,13 +1,14 @@
 package com.andmx.ui2.drawer
 
+import androidx.compose.material.icons.outlined.Check
 import com.andmx.ui2.theme.pressAction
-import com.andmx.ui2.theme.SlidingChoices
-import androidx.compose.foundation.layout.widthIn
-import com.andmx.ui2.settings.tr
-import com.andmx.ui2.theme.Chrome
-
+import ui.feice.mochi.effect.content.MochiCounterText
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Sort
@@ -39,13 +40,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,44 +55,28 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.andmx.data.TaskGroupEntity
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.AndMXType
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.SlidingChoices
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.m3.M3OutlinedTextField
+import ui.feice.mochi.m3.M3TextField
+import ui.feice.mochi.m3.M3TextFieldDefaults
 
 @Composable
 fun NewTaskButton(onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(Chrome.inset)
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .pressAction(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onPrimaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Outlined.Add,
-                null,
-                Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.primaryContainer,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(tr("新建任务"),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+    PrimaryAction(onClick = onClick, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+        Icon(Icons.Outlined.Add, null, Modifier.size(24.dp))
+        Text(tr("新建任务"), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -106,31 +86,11 @@ fun DrawerQuickAction(
     label: String,
     onClick: () -> Unit,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .pressAction(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            null,
-            Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-    }
+    MochiListRow(
+        title = label,
+        onClick = onClick,
+        leading = { Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary) },
+    )
 }
 
 @Composable
@@ -230,7 +190,7 @@ fun TaskToolbar(
                 DropdownMenuItem(
                     text = { Text(tr("更新时间")) },
                     trailingIcon = {
-                        if (sortMode == SortMode.UPDATED) Text("✓")
+                        if (sortMode == SortMode.UPDATED) Icon(Icons.Outlined.Check, null)
                     },
                     onClick = {
                         onSortChange(SortMode.UPDATED)
@@ -240,7 +200,7 @@ fun TaskToolbar(
                 DropdownMenuItem(
                     text = { Text(tr("创建时间")) },
                     trailingIcon = {
-                        if (sortMode == SortMode.CREATED) Text("✓")
+                        if (sortMode == SortMode.CREATED) Icon(Icons.Outlined.Check, null)
                     },
                     onClick = {
                         onSortChange(SortMode.CREATED)
@@ -251,7 +211,7 @@ fun TaskToolbar(
                 DropdownMenuItem(
                     text = { Text(tr("时间线视图")) },
                     trailingIcon = {
-                        if (viewMode == ViewMode.TIMELINE) Text("✓")
+                        if (viewMode == ViewMode.TIMELINE) Icon(Icons.Outlined.Check, null)
                     },
                     onClick = {
                         onViewChange(ViewMode.TIMELINE)
@@ -286,25 +246,12 @@ fun ToolbarIcon(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (selected) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-    } else {
-        Color.Transparent
-    }
-    Box(
-        Modifier
-            .size(40.dp)
-            .clip(Chrome.inset)
-            .background(bg)
-            .pressAction(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    ActionIcon(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp),
+        style = if (selected) MochiButtonStyle.Tonal else MochiButtonStyle.Text,
     ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f),
-        )
+        Icon(icon, contentDescription, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -317,7 +264,7 @@ fun SearchField(
     onClose: (() -> Unit)? = null,
 ) {
     val placeholder = if (archived) tr("搜索归档任务...") else tr("搜索任务...")
-    TextField(
+    M3TextField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
@@ -328,7 +275,7 @@ fun SearchField(
         },
         trailingIcon = if (query.isNotEmpty() || onClose != null) {
             {
-                IconButton(onClick = {
+                ActionIcon(onClick = {
                     if (query.isNotEmpty()) onQueryChange("") else onClose?.invoke()
                 }) {
                     Icon(
@@ -340,11 +287,11 @@ fun SearchField(
             }
         } else null,
         shape = CircleShape,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
+        colors = M3TextFieldDefaults.colors(
+            focusedContainer = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedContainer = MaterialTheme.colorScheme.surfaceContainer,
+            focusedIndicator = Color.Transparent,
+            unfocusedIndicator = Color.Transparent,
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -364,8 +311,8 @@ fun SectionHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .then(if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier)
+            .clip(MochiRoundedRectangle(8.dp))
+            .then(if (onToggle != null) Modifier.pressAction(onClick = onToggle) else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -390,8 +337,8 @@ fun SectionHeader(
             modifier = Modifier.weight(1f),
         )
         if (count != null) {
-            Text(
-                count.toString(),
+            MochiCounterText(
+                value = count.toLong(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.padding(end = 6.dp),
@@ -412,49 +359,39 @@ fun SectionHeader(
 @Composable
 fun DrawerEmpty(searching: Boolean, archived: Boolean = false) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(
-            when {
+        MochiEmptyState(
+            title = when {
                 searching && archived -> tr("没有找到相关归档任务")
                 searching -> tr("没有找到相关任务")
                 archived -> tr("暂无归档任务")
                 else -> tr("暂无任务")
             },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            icon = {
+                Icon(if (searching) Icons.Outlined.Search else Icons.Outlined.Archive, null,
+                    Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+            },
         )
     }
 }
 
 @Composable
 fun DrawerFooter(onOpenSettings: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .pressAction(onClick = onOpenSettings)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Outlined.Settings,
-                null,
-                Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(tr("设置"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+    MochiListCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface),
+    ) {
+        MochiListRow(
+            title = tr("设置"),
+            onClick = onOpenSettings,
+            leading = { Icon(Icons.Outlined.Settings, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary) },
+            chevron = true,
+        )
     }
 }
 
 @Composable
 fun ShowMoreButton(expanded: Boolean, onClick: () -> Unit) {
-    TextButton(
+    TextAction(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
@@ -474,27 +411,25 @@ fun RenameDialog(
     onConfirm: (String) -> Unit,
 ) {
     var value by remember { mutableStateOf(initial) }
-    AlertDialog(
+    MochiDialog(
+        visible = true,
+        title = tr("重命名"),
         onDismissRequest = onDismiss,
-        title = { Text(tr("重命名")) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(value.trim()) },
-                enabled = value.isNotBlank(),
-            ) { Text(tr("保存")) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("取消")) }
-        },
-    )
+        dismissOnOutsideTap = true,
+        actions = persistentListOf(
+            MochiDialogAction(tr("取消"), MochiDialogActionRole.Cancel),
+            MochiDialogAction(tr("保存"), MochiDialogActionRole.Primary, enabled = value.isNotBlank()) {
+                onConfirm(value.trim())
+            },
+        ),
+    ) {
+        M3OutlinedTextField(
+            value = value,
+            onValueChange = { value = it },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable
@@ -529,7 +464,7 @@ fun DeleteDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !deleting) {
+            TextAction(onClick = onConfirm, enabled = !deleting) {
                 Text(
                     if (deleting) tr("删除中") else tr("删除"),
                     color = MaterialTheme.colorScheme.error,
@@ -537,20 +472,20 @@ fun DeleteDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !deleting) { Text(tr("取消")) }
+            TextAction(onClick = onDismiss, enabled = !deleting) { Text(tr("取消")) }
         },
     )
 }
 
 @Composable
 fun DeleteBlockedDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    MochiDialog(
+        visible = true,
+        title = tr("无法删除"),
+        message = tr("任务运行中，请先停止再删除"),
         onDismissRequest = onDismiss,
-        title = { Text(tr("无法删除")) },
-        text = { Text(tr("任务运行中，请先停止再删除")) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr("知道了")) }
-        },
+        dismissOnOutsideTap = true,
+        actions = persistentListOf(MochiDialogAction(tr("知道了"), MochiDialogActionRole.Primary)),
     )
 }
 
@@ -566,7 +501,7 @@ fun CreateGroupDialog(
         title = { Text(tr("新建分组")) },
         text = {
             Column {
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     placeholder = { Text(tr("分组名称")) },
@@ -585,20 +520,20 @@ fun CreateGroupDialog(
                                 .size(if (color == key) 32.dp else 26.dp)
                                 .clip(CircleShape)
                                 .background(c)
-                                .clickable { color = key },
+                                .pressAction { color = key },
                         )
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            TextAction(
                 onClick = { onConfirm(name.trim(), color) },
                 enabled = name.isNotBlank(),
             ) { Text(tr("创建")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("取消")) }
+            TextAction(onClick = onDismiss) { Text(tr("取消")) }
         },
     )
 }
@@ -615,22 +550,24 @@ fun MoveToGroupDialog(
         title = { Text(tr("移动到分组")) },
         text = {
             Column {
-                TextButton(
+                TextAction(
                     onClick = { onSelect("") },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    if (currentGroupId.isBlank()) Icon(Icons.Outlined.Check, tr("已选择"), Modifier.padding(end = 8.dp))
                     Text(
-                        if (currentGroupId.isBlank()) tr("✓  最近任务") else tr("最近任务"),
+                        tr("最近任务"),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 groups.sortedBy { it.sortOrder }.forEach { g ->
-                    TextButton(
+                    TextAction(
                         onClick = { onSelect(g.id) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        if (g.id == currentGroupId) Icon(Icons.Outlined.Check, tr("已选择"), Modifier.padding(end = 8.dp))
                         Text(
-                            if (g.id == currentGroupId) "✓  ${g.name}" else g.name,
+                            g.name,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -639,7 +576,7 @@ fun MoveToGroupDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("取消")) }
+            TextAction(onClick = onDismiss) { Text(tr("取消")) }
         },
     )
 }
@@ -650,16 +587,16 @@ fun ArchiveConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    MochiDialog(
+        visible = true,
+        title = tr("归档任务"),
+        message = tr("任务“$title”会移入归档列表，之后仍可恢复。"),
         onDismissRequest = onDismiss,
-        title = { Text(tr("归档任务")) },
-        text = { Text(tr("任务“$title”会移入归档列表，之后仍可恢复。")) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text(tr("归档")) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("取消")) }
-        },
+        dismissOnOutsideTap = true,
+        actions = persistentListOf(
+            MochiDialogAction(tr("取消"), MochiDialogActionRole.Cancel),
+            MochiDialogAction(tr("归档"), MochiDialogActionRole.Primary, onClick = onConfirm),
+        ),
     )
 }
 
@@ -668,8 +605,8 @@ fun ProjectSectionActions(onOpenFiles: () -> Unit) {
     Box(
         Modifier
             .size(32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onOpenFiles),
+            .clip(MochiRoundedRectangle(8.dp))
+            .pressAction(onClick = onOpenFiles),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

@@ -1,7 +1,6 @@
 package com.andmx.ui2.settings.pages
 
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,10 +11,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +31,8 @@ import com.andmx.exec.files.GuestFs
 import com.andmx.ui2.markdown.MarkdownView
 import com.andmx.ui2.settings.SettingsGroup
 import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.TextAction
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,7 +98,7 @@ fun SkillDetailPage(
                 }
             }
 
-            OutlinedButton(
+            OutlinedAction(
                 onClick = { confirmDelete = true },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -116,13 +115,13 @@ fun SkillDetailPage(
             title = { Text(tr("删除技能")) },
             text = { Text(tr("确定删除「${skill.name}」？将从磁盘移除该技能目录，且无法撤销。")) },
             confirmButton = {
-                TextButton(onClick = {
+                TextAction(onClick = {
                     confirmDelete = false
                     onDelete()
                 }) { Text(tr("删除"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(tr("取消")) }
+                TextAction(onClick = { confirmDelete = false }) { Text(tr("取消")) }
             }
         )
     }

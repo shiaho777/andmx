@@ -1,52 +1,32 @@
 package com.andmx.ui2.settings.pages
 
-import com.andmx.ui2.settings.tr
-
-import com.andmx.ui2.theme.PageTransition
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,14 +38,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.andmx.agent.plugins.BuiltinPluginSeeder
 import com.andmx.agent.plugins.PluginSystem
 import com.andmx.agent.plugins.SkillInstaller
@@ -85,9 +60,16 @@ import com.andmx.ui2.settings.ResourceSectionHeader
 import com.andmx.ui2.settings.ResourceStatusBanner
 import com.andmx.ui2.settings.ResourceToolbarRow
 import com.andmx.ui2.settings.settingsTopBarColors
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.FloatingAction
+import com.andmx.ui2.theme.PageTransition
+import com.andmx.ui2.theme.TextAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 private sealed class SkillView {
     data object List : SkillView()
@@ -247,25 +229,25 @@ private fun SkillListView(
             TopAppBar(
                 title = { Text(tr("技能")) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showCreate = true }) {
+                    ActionIcon(onClick = { showCreate = true }) {
                         Icon(Icons.Outlined.Add, tr("新建技能"))
                     }
-                    IconButton(onClick = { showGit = true }) {
+                    ActionIcon(onClick = { showGit = true }) {
                         Icon(Icons.Outlined.CloudDownload, tr("从 Git 安装"))
                     }
-                    IconButton(onClick = onRefresh, enabled = !refreshing) {
+                    ActionIcon(onClick = onRefresh, enabled = !refreshing) {
                         if (refreshing) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            MochiMorphIndicator(Modifier.size(18.dp), size = 18.dp)
                         } else {
                             Icon(Icons.Outlined.Refresh, tr("刷新"))
                         }
                     }
-                    IconButton(onClick = { menuOpen = true }) {
+                    ActionIcon(onClick = { menuOpen = true }) {
                         Icon(Icons.Outlined.MoreVert, tr("更多"))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -299,7 +281,7 @@ private fun SkillListView(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showCreate = true }) {
+            FloatingAction(onClick = { showCreate = true }) {
                 Icon(Icons.Outlined.Add, tr("新建技能"))
             }
         }
@@ -357,7 +339,7 @@ private fun SkillListView(
                             Modifier.fillMaxWidth().padding(vertical = 24.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+                            MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
                         }
                     }
                 }
@@ -469,7 +451,7 @@ private fun CreateSkillDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(tr("名称")) },
@@ -477,7 +459,7 @@ private fun CreateSkillDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(tr("描述 / 触发场景")) },
@@ -490,18 +472,18 @@ private fun CreateSkillDialog(
         },
         confirmButton = {
             Row {
-                TextButton(
+                TextAction(
                     onClick = { onConfirm(name.trim(), description.trim(), true) },
                     enabled = name.isNotBlank()
                 ) { Text(tr("创建并用 Agent 完善")) }
-                TextButton(
+                TextAction(
                     onClick = { onConfirm(name.trim(), description.trim(), false) },
                     enabled = name.isNotBlank()
                 ) { Text(tr("创建")) }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("取消")) }
+            TextAction(onClick = onDismiss) { Text(tr("取消")) }
         }
     )
 }
@@ -518,7 +500,7 @@ private fun InstallDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
                     placeholder = { Text("https://github.com/user/skill.git") },
@@ -530,12 +512,12 @@ private fun InstallDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(url.trim()) }, enabled = url.isNotBlank()) {
+            TextAction(onClick = { onConfirm(url.trim()) }, enabled = url.isNotBlank()) {
                 Text(tr("安装"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("取消")) }
+            TextAction(onClick = onDismiss) { Text(tr("取消")) }
         }
     )
 }

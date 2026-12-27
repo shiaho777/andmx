@@ -1,10 +1,10 @@
 package com.andmx.ui2.markdown
 
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import android.net.Uri
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberInfiniteTransition
+import ui.feice.mochi.basic.MochiMorphIndicator
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Image
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -51,7 +49,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,8 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
@@ -85,6 +80,7 @@ import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.blockSurface
 import com.andmx.ui2.theme.workspaceLinkColor
 import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.TextAction
 
 data class MarkdownHighlight(
     val start: Int,
@@ -199,7 +195,7 @@ fun MarkdownView(
                                             .padding(vertical = 1.dp),
                                     ) {
                                         Text(
-                                            text = if (block.ordered) "${i + 1}. " else "• ",
+                                            text = markdownListMarker(block.ordered, i),
                                             style = bodyStyle,
                                             color = mutedColor,
                                         )
@@ -222,7 +218,7 @@ fun MarkdownView(
                                     Modifier
                                         .width(3.dp)
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(2.dp))
+                                        .clip(MochiRoundedRectangle(2.dp))
                                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                                 )
                                 Spacer(Modifier.width(8.dp))
@@ -329,8 +325,8 @@ private fun MarkdownImageCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 320.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onClick),
+                .clip(MochiRoundedRectangle(8.dp))
+                .pressAction(onClick = onClick),
         )
         failed -> MarkdownText(
             raw = "![${ref.alt}](${ref.url})",
@@ -338,35 +334,25 @@ private fun MarkdownImageCard(
             color = textColor,
             linkColor = linkColor,
         )
-        else -> ImageShimmerPlaceholder(onClick)
+        else -> ImageLoadingPlaceholder(ref.alt, onClick)
     }
 }
 
 @Composable
-private fun ImageShimmerPlaceholder(onClick: () -> Unit) {
-    val infinite = rememberInfiniteTransition(label = "md-image")
-    val shift by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = LocalMotion.current.shimmerSweep,
-        label = "md-image-shift",
-    )
-    val base = MaterialTheme.colorScheme.surfaceContainerHighest
-    val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+private fun ImageLoadingPlaceholder(alt: String, onClick: () -> Unit) {
+    val label = alt.ifBlank { tr("加载中…") }
     Box(
         Modifier
             .fillMaxWidth()
             .height(160.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(base, highlight, base),
-                    start = Offset(shift * 1400f - 400f, 0f),
-                    end = Offset(shift * 1400f, 160f),
-                ),
-            )
-            .clickable(onClick = onClick),
-    )
+            .clip(MochiRoundedRectangle(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .semantics { contentDescription = label }
+            .pressAction(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        MochiMorphIndicator(Modifier.size(36.dp), size = 36.dp)
+    }
 }
 
 private fun openImageTarget(url: String, uriHandler: androidx.compose.ui.platform.UriHandler) {
@@ -539,7 +525,7 @@ private fun MarkdownTable(
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MochiRoundedRectangle(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f)),
     ) {
         Row(
@@ -598,7 +584,7 @@ private fun MermaidBlock(code: String) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MochiRoundedRectangle(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f))
             .padding(8.dp),
     ) {
@@ -608,8 +594,8 @@ private fun MermaidBlock(code: String) {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { showDiagram = true }) { Text(tr("查看图")) }
-            TextButton(onClick = {
+            TextAction(onClick = { showDiagram = true }) { Text(tr("查看图")) }
+            TextAction(onClick = {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(code))
             }) { Text(tr("复制")) }
         }
@@ -685,7 +671,7 @@ private fun MermaidDiagramDialog(code: String, onDismiss: () -> Unit) {
             }
             }
         },
-        confirmButton = { DisableSelection { TextButton(onClick = onDismiss) { Text(tr("关闭")) } } },
+        confirmButton = { DisableSelection { TextAction(onClick = onDismiss) { Text(tr("关闭")) } } },
     )
 }
 
@@ -907,7 +893,7 @@ fun CodeBlockThemed(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        if (expanded) tr("收起代码") else tr("展开代码") + " · " + tr("$lineCount 行"),
+                        if (expanded) tr("收起代码") else tr("展开代码") + " (" + tr("$lineCount 行") + ")",
                         style = MaterialTheme.typography.labelMedium,
                         color = theme.foreground,
                     )
@@ -939,3 +925,6 @@ private fun decodePercentPath(value: String): String = buildString {
         i++
     }
 }
+
+
+private fun markdownListMarker(ordered: Boolean, index: Int): String = if (ordered) "${index + 1}. " else "• "

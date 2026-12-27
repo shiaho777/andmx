@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +41,7 @@ import com.andmx.ui2.settings.SettingsItem
 import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.UiLang
 import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.TextAction
 
 @Composable
 fun AboutPage(onBack: () -> Unit) {
@@ -126,7 +126,7 @@ fun AboutPage(onBack: () -> Unit) {
             onDismissRequest = { showGuide = false },
             title = { Text(tr("离线使用指南")) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(guide) } },
-            confirmButton = { TextButton(onClick = { showGuide = false }) { Text(tr("完成")) } },
+            confirmButton = { TextAction(onClick = { showGuide = false }) { Text(tr("完成")) } },
         )
     }
 
@@ -138,13 +138,13 @@ fun AboutPage(onBack: () -> Unit) {
                 Column(Modifier.verticalScroll(rememberScrollState())) { Text(diagnostics) }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextAction(onClick = {
                     copy(context, diagnostics)
                     reviewing = false
                     Toast.makeText(context, tr("已复制诊断信息"), Toast.LENGTH_SHORT).show()
                 }) { Text(tr("复制诊断信息")) }
             },
-            dismissButton = { TextButton(onClick = { reviewing = false }) { Text(tr("取消")) } },
+            dismissButton = { TextAction(onClick = { reviewing = false }) { Text(tr("取消")) } },
         )
     }
 }

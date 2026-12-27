@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.controlFeedback
+import ui.feice.mochi.basic.MochiMorphIndicator
 
 @Composable
 internal fun ProcessHeader(
@@ -66,7 +66,7 @@ internal fun ProcessHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (running && LocalMotion.current.baseMs > 0) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = tone, strokeWidth = 2.dp)
+            MochiMorphIndicator(Modifier.size(18.dp), size = 18.dp, color = tone)
         } else {
             Icon(icon, null, Modifier.size(18.dp), tint = tone)
         }

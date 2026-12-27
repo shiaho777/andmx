@@ -1,7 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,11 +20,9 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,6 +41,8 @@ import com.andmx.diff.DiffEngine
 import com.andmx.diff.DiffStats
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.TextAction
 import com.andmx.workspace.FileChange
 import com.andmx.workspace.GuestPaths
 
@@ -86,7 +86,7 @@ fun FileRewindDialog(
                 }
             },
             confirmButton = {
-                TextButton(
+                TextAction(
                     enabled = canRevert && stillCurrent,
                     onClick = {
                         confirmation = null
@@ -94,7 +94,7 @@ fun FileRewindDialog(
                     },
                 ) { Text(tr("还原"), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmation = null }) { Text(tr("返回")) } },
+            dismissButton = { TextAction(onClick = { confirmation = null }) { Text(tr("返回")) } },
         )
         return
     }
@@ -117,7 +117,7 @@ fun FileRewindDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (selected != null) {
-                        IconButton(onClick = ::back) {
+                        ActionIcon(onClick = ::back) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("文件改动"))
                         }
                     }
@@ -154,7 +154,7 @@ fun FileRewindDialog(
                         }
                         items(changes, key = { it.path }) { change ->
                             Row(
-                                Modifier.fillMaxWidth().clickable(role = Role.Button) { selectedPath = change.path }
+                                Modifier.fillMaxWidth().pressAction(role = Role.Button) { selectedPath = change.path }
                                     .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -164,10 +164,10 @@ fun FileRewindDialog(
                                 Column(Modifier.weight(1f)) {
                                     Text(change.path.substringAfterLast('/'), style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        "${changeLabel(change)} · ${change.path.substringBeforeLast('/', "")}",
+                                        listOf(changeLabel(change), change.path.substringBeforeLast('/', "")).filter { it.isNotBlank() }.joinToString("\n"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -186,11 +186,11 @@ fun FileRewindDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            TextButton(enabled = selectedIndex > 0, onClick = { selectedPath = changes[selectedIndex - 1].path }) {
+                            TextAction(enabled = selectedIndex > 0, onClick = { selectedPath = changes[selectedIndex - 1].path }) {
                                 Text(tr("上一个文件"))
                             }
                             Text("${selectedIndex + 1} / ${changes.size}", style = MaterialTheme.typography.labelMedium)
-                            TextButton(enabled = selectedIndex < changes.lastIndex, onClick = { selectedPath = changes[selectedIndex + 1].path }) {
+                            TextAction(enabled = selectedIndex < changes.lastIndex, onClick = { selectedPath = changes[selectedIndex + 1].path }) {
                                 Text(tr("下一个文件"))
                             }
                         }
@@ -202,18 +202,18 @@ fun FileRewindDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     if (selected == null) {
-                        TextButton(enabled = canRevert && changes.isNotEmpty(), onClick = { confirmation = changes.toList() }) {
+                        TextAction(enabled = canRevert && changes.isNotEmpty(), onClick = { confirmation = changes.toList() }) {
                             Text(tr("全部还原"))
                         }
                     } else {
-                        TextButton(enabled = canRevert, onClick = { confirmation = listOf(selected) }) {
+                        TextAction(enabled = canRevert, onClick = { confirmation = listOf(selected) }) {
                             Text(tr("还原此文件"))
                         }
                         if (onOpenFile != null && !selected.deleted) {
-                            TextButton(onClick = { onOpenFile(selected.path) }) { Text(tr("打开文件")) }
+                            TextAction(onClick = { onOpenFile(selected.path) }) { Text(tr("打开文件")) }
                         }
                     }
-                    TextButton(onClick = onDismiss) { Text(tr("关闭差异")) }
+                    TextAction(onClick = onDismiss) { Text(tr("关闭差异")) }
                 }
             }
         }

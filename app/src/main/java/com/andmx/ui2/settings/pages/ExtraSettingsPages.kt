@@ -8,23 +8,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +31,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.andmx.agent.WebFetchCache
 import com.andmx.agent.hooks.HookTrustStore
 import com.andmx.agent.hooks.ProjectHooks
@@ -45,19 +41,21 @@ import com.andmx.agent.plugins.PluginSystem
 import com.andmx.computeruse.MediaProjectionManagerHolder
 import com.andmx.computeruse.ScreenCaptureService
 import com.andmx.data.CronAutomationEntity
+import com.andmx.data.CronStore
+import com.andmx.exec.PersistentShell
+import com.andmx.exec.files.GuestFs
 import com.andmx.settings.ProviderSettings
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.chat.SessionShortcuts
 import com.andmx.ui2.settings.SettingsGroup
 import com.andmx.ui2.settings.SwitchRow
-import com.andmx.data.CronStore
-import com.andmx.exec.PersistentShell
-import com.andmx.exec.files.GuestFs
 import com.andmx.ui2.settings.backAppBar
 import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.TextAction
 import com.andmx.workspace.ProjectManager
-import com.andmx.workspace.WorkspaceIgnore
 import com.andmx.workspace.WorkspaceAccess
+import com.andmx.workspace.WorkspaceIgnore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,6 +64,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import ui.feice.mochi.m3.M3OutlinedTextField
+import ui.feice.mochi.m3.M3Switch
+import ui.feice.mochi.utils.MochiHapticProfile
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,20 +106,20 @@ fun AutomationsPage(onBack: () -> Unit) {
             )
             AutomationOptions()
             Text(tr("新建"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text(tr("标题")) },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 singleLine = true,
             )
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = prompt,
                 onValueChange = { prompt = it },
                 label = { Text(tr("到点要做的事")) },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = cron,
                 onValueChange = { cron = it },
                 label = { Text(tr("cron，分 时 日 月 周")) },
@@ -127,7 +128,11 @@ fun AutomationsPage(onBack: () -> Unit) {
             )
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("重复"), modifier = Modifier.weight(1f))
-                Switch(checked = recurring, onCheckedChange = { recurring = it })
+                M3Switch(
+                    checked = recurring,
+                    onCheckedChange = { recurring = it },
+                    hapticProfile = MochiHapticProfile.Rich,
+                )
             }
             if (conversations.isNotEmpty()) {
                 Text(tr("跑在：${conversations.firstOrNull { it.id == conversationId }?.title ?: conversations.first().title}"),
@@ -135,17 +140,17 @@ fun AutomationsPage(onBack: () -> Unit) {
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 conversations.take(8).forEach { conv ->
-                    TextButton(onClick = { conversationId = conv.id }) {
+                    TextAction(onClick = { conversationId = conv.id }) {
                         Text(if (conv.id == conversationId || (conversationId == 0L && conv.id == conversations.first().id)) "● ${conv.title}" else conv.title)
                     }
                 }
             }
-            OutlinedButton(
+            OutlinedAction(
                 onClick = {
                     val target = if (conversationId > 0L) conversationId else conversations.firstOrNull()?.id ?: 0L
                     if (target <= 0L || title.isBlank() || prompt.isBlank()) {
                         createNote = tr("需要标题、内容和一个已有会话")
-                        return@OutlinedButton
+                        return@OutlinedAction
                     }
                     scope.launch {
                         val (_, err) = withContext(Dispatchers.IO) {
@@ -181,7 +186,7 @@ fun AutomationsPage(onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        M3Switch(
                             checked = item.enabled && item.lifecycleStatus == "active",
                             onCheckedChange = { on ->
                                 scope.launch {
@@ -191,9 +196,10 @@ fun AutomationsPage(onBack: () -> Unit) {
                                     tick++
                                 }
                             },
+                            hapticProfile = MochiHapticProfile.Rich,
                         )
                     }
-                    TextButton(onClick = {
+                    TextAction(onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) { store.delete(item.id) }
                             tick++
@@ -311,7 +317,7 @@ fun HooksPage(onBack: () -> Unit) {
                     }
                     snapshot.hooks.forEach { hook ->
                         Text(
-                            "${hook.event} · ${hook.name}",
+                            "${hook.name} (${hook.event})",
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -325,14 +331,14 @@ fun HooksPage(onBack: () -> Unit) {
                         )
                     }
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(
+                        OutlinedAction(
                             enabled = !snapshot.trusted && snapshot.hooks.isNotEmpty(),
                             onClick = {
                                 HookTrustStore.trust(snapshot.workspaceKey, snapshot.fingerprint)
                                 note = tr("已信任项目钩子")
                             },
                         ) { Text(tr("信任并启用")) }
-                        OutlinedButton(
+                        OutlinedAction(
                             enabled = snapshot.trusted || previousHash != null,
                             onClick = {
                                 HookTrustStore.revoke(snapshot.workspaceKey)
@@ -340,13 +346,13 @@ fun HooksPage(onBack: () -> Unit) {
                             },
                             modifier = Modifier.padding(start = 8.dp),
                         ) { Text(tr("撤销信任")) }
-                        TextButton(onClick = { projectRefresh++ }) { Text(tr("刷新")) }
+                        TextAction(onClick = { projectRefresh++ }) { Text(tr("刷新")) }
                     }
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             drafts.forEachIndexed { index, draft ->
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = draft.name,
                     onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(name = next)) },
                     label = { Text(tr("名称")) },
@@ -357,26 +363,26 @@ fun HooksPage(onBack: () -> Unit) {
                 hookEvents.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { event ->
-                            TextButton(onClick = { drafts = drafts.replaceAt(index, draft.copy(event = event)) }) {
+                            TextAction(onClick = { drafts = drafts.replaceAt(index, draft.copy(event = event)) }) {
                                 Text(if (draft.event == event) "● $event" else event)
                             }
                         }
                     }
                 }
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = draft.matcher,
                     onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(matcher = next)) },
                     label = { Text(tr("匹配器")) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     singleLine = true,
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = draft.command,
                     onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(command = next)) },
                     label = { Text(tr("命令")) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = draft.timeoutMs,
                     onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(timeoutMs = next.filter { it.isDigit() })) },
                     label = { Text(tr("超时（秒）")) },
@@ -385,18 +391,19 @@ fun HooksPage(onBack: () -> Unit) {
                 )
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("异步"), modifier = Modifier.weight(1f))
-                    Switch(
+                    M3Switch(
                         checked = draft.async,
                         onCheckedChange = { on -> drafts = drafts.replaceAt(index, draft.copy(async = on)) },
+                        hapticProfile = MochiHapticProfile.Rich,
                     )
                 }
-                TextButton(onClick = { drafts = drafts.filterIndexed { i, _ -> i != index } }) { Text(tr("删除")) }
+                TextAction(onClick = { drafts = drafts.filterIndexed { i, _ -> i != index } }) { Text(tr("删除")) }
             }
             Row(Modifier.padding(top = 8.dp)) {
-                OutlinedButton(onClick = {
+                OutlinedAction(onClick = {
                     drafts = drafts + UserHookDraft("PreToolUse", "", "", "")
                 }) { Text(tr("添加")) }
-                OutlinedButton(
+                OutlinedAction(
                     onClick = {
                         scope.launch {
                             val saved = withContext(Dispatchers.IO) { writeUserHooks(fs, path, drafts) }
@@ -516,11 +523,11 @@ fun ComputerUsePage(onBack: () -> Unit) {
             val control by com.andmx.computeruse.ScreenControl.changes.collectAsState()
             if (grant != null) {
                 StatusLine("当前操作", if (control.paused) "已暂停" else control.target.ifBlank { "等待操作" })
-                OutlinedButton(onClick = { com.andmx.computeruse.ScreenControl.pause(!control.paused) }) {
+                OutlinedAction(onClick = { com.andmx.computeruse.ScreenControl.pause(!control.paused) }) {
                     Text(if (control.paused) "恢复并重新观察" else "暂停并接管")
                 }
             }
-            OutlinedButton(onClick = {
+            OutlinedAction(onClick = {
                 context.startActivity(Intent(context, com.andmx.computeruse.ControlCheckActivity::class.java))
             }, modifier = Modifier.fillMaxWidth()) { Text("在测试页检查权限") }
             StatusLine(tr("无障碍服务"), if (accessibility) tr("已开启") else tr("未开启"))
@@ -530,13 +537,13 @@ fun ComputerUsePage(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp),
             )
-            OutlinedButton(
+            OutlinedAction(
                 onClick = {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             ) { Text(tr("打开无障碍设置")) }
-            OutlinedButton(
+            OutlinedAction(
                 onClick = {
                     if (grant != null) {
                         ScreenCaptureService.stop(context)
@@ -610,7 +617,7 @@ fun BrowserSettingsPage(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = {
+                    OutlinedAction(onClick = {
                         val removed = WebFetchCache.clear()
                         note = if (removed == 0) tr("缓存本来就是空的") else "已清除 $removed 条网页抓取缓存"
                     }) { Text(tr("清除")) }
@@ -677,7 +684,7 @@ fun ShortcutsPage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(tr("搜索快捷键")) },
@@ -697,14 +704,14 @@ fun ShortcutsPage(onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(tr(item.label), style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (recording == item.id) tr("请按键…") else "$binding · ${tr(item.scope)}",
+                            if (recording == item.id) tr("请按键…") else "$binding (${tr(item.scope)})",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { recording = item.id }) { Text(tr(if (recording == item.id) tr("录制中") else tr("改键"))) }
+                    TextAction(onClick = { recording = item.id }) { Text(tr(if (recording == item.id) tr("录制中") else tr("改键"))) }
                     if (custom) {
-                        TextButton(onClick = { save(overrides - item.id) }) { Text(tr("恢复")) }
+                        TextAction(onClick = { save(overrides - item.id) }) { Text(tr("恢复")) }
                     }
                 }
             }
@@ -740,14 +747,14 @@ fun WorkspaceIgnorePage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp),
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             )
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                OutlinedAction(
                     onClick = {
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) {
@@ -764,7 +771,7 @@ fun WorkspaceIgnorePage(onBack: () -> Unit) {
                     enabled = dirty,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (dirty) tr("保存") else tr("已保存")) }
-                OutlinedButton(
+                OutlinedAction(
                     onClick = {
                         if (!text.contains("# 默认排除")) {
                             text += "\n# 默认排除\n.gradle/\nbuild/\n*.apk\n"
@@ -772,7 +779,7 @@ fun WorkspaceIgnorePage(onBack: () -> Unit) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(tr("补上默认排除")) }
-                OutlinedButton(
+                OutlinedAction(
                     onClick = {
                         scope.launch {
                             val gitignore = withContext(Dispatchers.IO) {

@@ -1,9 +1,9 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,14 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,7 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.andmx.agent.ModelCallTrace
 import com.andmx.ui2.drawer.relativeTaskTime
-import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.TextAction
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,13 +57,13 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(tr("模型调用轨迹")) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                     }
                 },
                 actions = {
                     if (calls.isNotEmpty()) {
-                        IconButton(onClick = { ModelCallTrace.clear() }) {
+                        ActionIcon(onClick = { ModelCallTrace.clear() }) {
                             Icon(Icons.Outlined.Delete, tr("清空"))
                         }
                     }
@@ -104,7 +103,7 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MochiRoundedRectangle(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -122,9 +121,9 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MochiRoundedRectangle(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable { expandedSeq = if (expanded) null else call.seq }
+                        .pressAction { expandedSeq = if (expanded) null else call.seq }
                         .padding(14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +132,7 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(MochiRoundedRectangle(6.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
@@ -163,11 +162,12 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
                         TraceStat(tr("输出"), call.outputTokens)
                         Spacer(Modifier.weight(1f))
                         Text(
-                            "${call.finish.label} · ${formatDuration(call.durationMs)}",
+                            formatDuration(call.durationMs),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Text(call.finish.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     if (expanded) {
                         Spacer(Modifier.height(10.dp))
                         TracePreviewBlock(tr("输入"), call.inputPreview)
@@ -217,11 +217,11 @@ internal fun DiagnosticSections(content: String) {
     if (parts.isEmpty()) Text(tr("（空）"))
     parts.forEachIndexed { index, part ->
         val visible = active == index
-        androidx.compose.material3.TextButton(onClick = { active = if (visible) null else index }) {
+        TextAction(onClick = { active = if (visible) null else index }) {
             Text(if (visible) "收起第 ${index + 1} 段" else "查看第 ${index + 1} / ${parts.size} 段")
         }
         if (visible) androidx.compose.foundation.text.selection.SelectionContainer {
-            Text(part, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            Text(part, modifier = Modifier.fillMaxWidth().clip(MochiRoundedRectangle(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer).padding(10.dp),
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 16.sp))
         }

@@ -1,13 +1,16 @@
 package com.andmx.ui2.drawer
 
+import ui.feice.mochi.effect.glow.mochiPressIndication
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.workspaceLinkColor
-
+import com.andmx.ui2.theme.ActionIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,11 +31,9 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animateFloatAsState
 import com.andmx.data.ConversationEntity
 import com.andmx.workspace.ProjectManager
+import ui.feice.mochi.basic.MochiMorphIndicator
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -107,6 +109,8 @@ fun ConversationRow(
                 .background(bg)
                 .semantics { this.selected = selected }
                 .combinedClickable(
+                    interactionSource = null,
+                    indication = mochiPressIndication(),
                     onClick = onClick,
                     role = Role.Button,
                     onLongClickLabel = tr("更多"),
@@ -133,9 +137,9 @@ fun ConversationRow(
                         tint = MaterialTheme.colorScheme.tertiary,
                     )
                     streaming -> {
-                        CircularProgressIndicator(
+                        MochiMorphIndicator(
                             modifier = Modifier.size(14.dp),
-                            strokeWidth = 1.8.dp,
+                            size = 14.dp,
                             color = MaterialTheme.colorScheme.secondary,
                         )
                     }
@@ -153,7 +157,7 @@ fun ConversationRow(
                             tr("取消置顶任务"),
                             Modifier
                                 .size(16.dp)
-                                .clickable(onClick = onTogglePin),
+                                .pressAction(onClick = onTogglePin),
                             tint = metaColor,
                         )
                     }
@@ -191,11 +195,7 @@ fun ConversationRow(
                             color = metaColor,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Text(
-                            " · ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = metaColor.copy(alpha = 0.55f),
-                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             timeText,
                             style = MaterialTheme.typography.bodySmall,
@@ -221,7 +221,7 @@ fun ConversationRow(
             }
 
             Box {
-                IconButton(
+                ActionIcon(
                     onClick = { menuOpen = true },
                     modifier = Modifier.size(36.dp),
                 ) {

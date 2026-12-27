@@ -1,13 +1,15 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.theme.SheetSystemBars
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.PageTransition
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,14 +18,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -33,30 +32,20 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import java.io.File
 import androidx.compose.material3.ListItem
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,12 +65,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.andmx.agent.multi.SubagentCatalog
 import com.andmx.agent.multi.SubagentModelCatalog
 import com.andmx.agent.multi.SubagentModelOption
 import com.andmx.agent.multi.SubagentStorage
-import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.settings.CustomSubAgent
 import com.andmx.settings.ProviderStore
 import com.andmx.settings.SettingsStore
@@ -97,6 +84,8 @@ import com.andmx.ui2.settings.ResourceToolbarRow
 import com.andmx.ui2.settings.settingsTopBarColors
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import ui.feice.mochi.m3.M3Switch
+import ui.feice.mochi.utils.MochiHapticProfile
 
 private sealed class AgentView {
     data object List : AgentView()
@@ -157,7 +146,7 @@ fun SubAgentPage(onBack: () -> Unit) {
             title = { Text(tr("删除子智能体")) },
             text = { Text(tr("确定要删除子智能体「${target.name}」吗？此操作无法撤销。")) },
             confirmButton = {
-                TextButton(
+                TextAction(
                     onClick = {
                         scope.launch {
                             val users = store.customSubAgents.firstOrNull().orEmpty()
@@ -174,7 +163,7 @@ fun SubAgentPage(onBack: () -> Unit) {
                 ) { Text(tr("删除"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(tr("取消")) }
+                TextAction(onClick = { deleteTarget = null }) { Text(tr("取消")) }
             }
         )
     }
@@ -196,12 +185,12 @@ fun SubAgentPage(onBack: () -> Unit) {
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
+                    TextAction(
                         onClick = {
                             SubagentStorage.openAgentsFolder(context)
                         }
                     ) { Text(tr("选择打开方式")) }
-                    TextButton(
+                    TextAction(
                         onClick = {
                             val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                 as android.content.ClipboardManager
@@ -230,7 +219,7 @@ fun SubAgentPage(onBack: () -> Unit) {
                             leadingContent = {
                                 Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, null)
                             },
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.pressAction {
                                 SubagentStorage.openAgentFile(context, file)
                             },
                         )
@@ -406,18 +395,18 @@ private fun AgentListView(
             TopAppBar(
                 title = { Text(tr("子智能体")) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                     }
                 },
                 actions = {
-                    IconButton(onClick = onAdd) {
+                    ActionIcon(onClick = onAdd) {
                         Icon(Icons.Outlined.Add, tr("新建子智能体"))
                     }
-                    IconButton(onClick = onOpenFolder) {
+                    ActionIcon(onClick = onOpenFolder) {
                         Icon(Icons.Outlined.FolderOpen, tr("打开用户子智能体目录"))
                     }
-                    IconButton(onClick = onRefresh) {
+                    ActionIcon(onClick = onRefresh) {
                         Icon(Icons.Outlined.Refresh, tr("刷新"))
                     }
                 },
@@ -668,18 +657,15 @@ private fun AgentRow(
                 )
             }
             if (user) {
-                Switch(
+                M3Switch(
                     checked = agent.enabled,
                     onCheckedChange = onToggle,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = MaterialTheme.colorScheme.onSurface,
-                        checkedThumbColor = MaterialTheme.colorScheme.surface,
-                    ),
+                    hapticProfile = MochiHapticProfile.Rich,
                 )
-                IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                ActionIcon(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Outlined.Edit, tr("编辑"), Modifier.size(16.dp), tint = subtle)
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                ActionIcon(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Outlined.Delete, tr("删除"), Modifier.size(16.dp), tint = subtle)
                 }
             }
@@ -699,7 +685,7 @@ private fun BuiltInModelPicker(
     Box {
         Surface(
             onClick = { open = true },
-            shape = RoundedCornerShape(8.dp),
+            shape = MochiRoundedRectangle(8.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
             modifier = Modifier
@@ -775,7 +761,7 @@ internal fun SubagentModelSelectField(
     Box(modifier) {
         Surface(
             onClick = { open = true },
-            shape = RoundedCornerShape(10.dp),
+            shape = MochiRoundedRectangle(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
             modifier = Modifier
@@ -838,12 +824,12 @@ private fun ScopeBadge(text: String) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(MochiRoundedRectangle(6.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
             .border(
                 1.dp,
                 MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
-                RoundedCornerShape(6.dp),
+                MochiRoundedRectangle(6.dp),
             )
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )

@@ -161,7 +161,7 @@ for i, line in enumerate(source.splitlines(), 1):
                 if v not in allowed_space:
                     add(i, "spacing", "%s.dp 不在间距 token (4dp 网格)" % num.group(1),
                         "改用 %s.dp 或 Chrome.gutter 等 token" % fmt(near(v, allowed_space)))
-        for m in re.finditer(r"RoundedCornerShape\(([^)]*)\)", line):
+        for m in re.finditer(r"(?:RoundedCornerShape|MochiRoundedRectangle)\(([^)]*)\)", line):
             for num in re.finditer(NUM + r"\.dp", m.group(1)):
                 v = float(num.group(1))
                 if v not in allowed_radius:

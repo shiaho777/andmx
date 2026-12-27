@@ -1,58 +1,47 @@
 package com.andmx.ui2.chat
 
-import com.andmx.ui2.settings.tr
-
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiCapsule
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import com.andmx.ui2.theme.Chrome
-import com.andmx.ui2.theme.transitionBlur
-import com.andmx.ui2.theme.LocalMotion
 import androidx.compose.foundation.background
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Commit
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -63,43 +52,55 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.andmx.agent.SlashCommands
-import com.andmx.ui2.drawer.CommandCenterSheet
-import com.andmx.ui2.drawer.ConversationDrawer
+import com.andmx.llm.VideoAttachments
 import com.andmx.settings.ProviderSettings
 import com.andmx.settings.SettingsStore
-import com.andmx.ui2.settings.TaskAutoArchive
+import com.andmx.ui2.drawer.CommandCenterSheet
+import com.andmx.ui2.drawer.ConversationDrawer
 import com.andmx.ui2.drawer.defaultCommandCenterItems
-import com.andmx.ui2.settings.SettingsPage
 import com.andmx.ui2.ext.ExtensionSlotHost
 import com.andmx.ui2.ext.ExtensionSlotIds
 import com.andmx.ui2.files.FilesScreen
+import com.andmx.ui2.settings.SettingsPage
 import com.andmx.ui2.settings.SettingsScreen
-import androidx.compose.runtime.snapshotFlow
-import com.andmx.llm.VideoAttachments
+import com.andmx.ui2.settings.TaskAutoArchive
+import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.TextAction
+import com.andmx.ui2.theme.transitionScale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.rememberCoroutineScope
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiMorphIndicator
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,11 +169,11 @@ fun ChatScreen(
             onDismissRequest = { retryId = null },
             title = { Text(tr("生成新版本")) },
             text = { Text(tr("保留原回答和后续对话，在同一工作区重新发送这条提问及附件。新版本可能再次调用工具，切换版本不会还原文件。")) },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { TextAction(onClick = {
                 retryId = null
                 viewModel.retryFromAssistant(id)
             }) { Text(tr("生成新版本")) } },
-            dismissButton = { TextButton(onClick = { retryId = null }) { Text(tr("取消")) } },
+            dismissButton = { TextAction(onClick = { retryId = null }) { Text(tr("取消")) } },
         )
     }
     val pendingApprovals by viewModel.pendingApprovals.collectAsState()
@@ -985,10 +986,14 @@ fun ChatScreen(
                     }
             }
             val isEmpty = timeline.isEmpty() && !restoringConversation
+            val composerFocus = remember { FocusRequester() }
+            fun hasDraft() = inputText.isNotEmpty() || attachments.isNotEmpty() || contextChips.isNotEmpty() || importingVideo
+
             @Composable
             fun ComposerBlock() {
                 Composer(
                     draftId = currentConversationId,
+                    inputFocusRequester = composerFocus,
                     contextHeader = if (isEmpty) {
                         {
                             EmptyWorkspaceHeader(
@@ -1151,11 +1156,11 @@ fun ChatScreen(
 
             TopAppBar(
                 title = {
-                    Column {
+                    Column(Modifier.padding(start = 8.dp)) {
                         Text(
                             if (isEmpty) "AndMX"
                             else conversationTitle.ifBlank { projectName.ifBlank { "AndMX" } },
-                            style = MaterialTheme.typography.titleMedium,
+                            style = if (isEmpty) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
@@ -1171,7 +1176,7 @@ fun ChatScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { drawerOpen = !drawerOpen }) {
+                    ActionIcon(onClick = { drawerOpen = !drawerOpen }, modifier = Modifier.padding(start = 8.dp), style = MochiButtonStyle.Tonal) {
                         Icon(Icons.Outlined.Menu, tr("切换侧边栏"))
                     }
                 },
@@ -1184,7 +1189,7 @@ fun ChatScreen(
                 ),
                 actions = {
                     Box {
-                        IconButton(onClick = { showActionsMenu = true }) {
+                        ActionIcon(onClick = { showActionsMenu = true }, modifier = Modifier.padding(end = 8.dp), style = MochiButtonStyle.Tonal) {
                             Icon(Icons.Outlined.MoreVert, tr("更多操作"))
                         }
                         androidx.compose.material3.DropdownMenu(
@@ -1256,10 +1261,14 @@ fun ChatScreen(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    MochiMorphIndicator(Modifier.size(24.dp), size = 24.dp)
                 }
             } else if (isEmpty) {
-                WorkbenchTitle(Modifier.weight(1f))
+                WorkbenchTitle(
+                    Modifier.weight(1f),
+                    drafting = hasDraft(),
+                    active = !drawerOpen && !showSettings && !showFiles && !showCommandCenter && browserTarget == null,
+                )
             } else {
                 val viewport = rememberConversationViewport(
                     currentConversationId, timelineReversed, restoringConversation, scrollMemory,
@@ -1312,7 +1321,7 @@ fun ChatScreen(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MochiRoundedRectangle(12.dp))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1348,15 +1357,15 @@ fun ChatScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
-                        TextButton(
+                        TextAction(
                             onClick = { moveFindHit(-1) },
                             enabled = findHits.isNotEmpty(),
                         ) { Text(tr("上一个")) }
-                        TextButton(
+                        TextAction(
                             onClick = { moveFindHit(1) },
                             enabled = findHits.isNotEmpty(),
                         ) { Text(tr("下一个")) }
-                        TextButton(onClick = ::closeFind) { Text(tr("关闭")) }
+                        TextAction(onClick = ::closeFind) { Text(tr("关闭")) }
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1489,13 +1498,13 @@ fun ChatScreen(
                                         versionsByPrompt[item.message.id]?.let { group ->
                                             val at = group.indexOfFirst { it.conversationId == currentConversationId }
                                             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                                                TextButton(enabled = at > 0, onClick = {
+                                                TextAction(enabled = at > 0, onClick = {
                                                     val target = group[at - 1]
                                                     versionTarget = target
                                                     viewModel.switchToConversation(target.conversationId)
                                                 }) { Text(tr("上一版")) }
                                                 Text("${at + 1} / ${group.size}", style = MaterialTheme.typography.labelMedium)
-                                                TextButton(enabled = at < group.lastIndex, onClick = {
+                                                TextAction(enabled = at < group.lastIndex, onClick = {
                                                     val target = group[at + 1]
                                                     versionTarget = target
                                                     viewModel.switchToConversation(target.conversationId)
@@ -1543,7 +1552,7 @@ fun ChatScreen(
                     }
                     if (olderBefore != null) item(key = "load-older") {
                         LaunchedEffect(olderBefore) { viewModel.loadEarlier() }
-                        TextButton(onClick = { viewModel.loadEarlier() }) { Text(tr("显示更多")) }
+                        TextAction(onClick = { viewModel.loadEarlier() }) { Text(tr("显示更多")) }
                     }
                 }
                 val timelineScope = rememberCoroutineScope()
@@ -1621,16 +1630,16 @@ fun ChatScreen(
                 ) {
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(MochiRoundedRectangle(16.dp))
                             .border(
                                 1.dp,
                                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                RoundedCornerShape(16.dp),
+                                MochiRoundedRectangle(16.dp),
                             )
                             .background(
                                 MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
                             )
-                            .clickable {
+                            .pressAction {
                                 timelineScope.launch { viewport.latest() }
                             }
                             .padding(horizontal = 12.dp, vertical = 5.dp),
@@ -1670,10 +1679,10 @@ fun ChatScreen(
 
                 val otherRequests = pendingApprovals.size - if (pendingApproval == null) 0 else 1
                 if (otherRequests > 0) {
-                    androidx.compose.material3.TextButton(onClick = {
+                    TextAction(onClick = {
                         reviewApprovals = true
                         showCollaboration = true
-                    }) { Text("其他任务有 $otherRequests 项待确认 · 查看审批") }
+                    }) { Text("查看其他任务的 $otherRequests 项待审批请求") }
                 }
                 if (compactNotice?.running == true) {
                     CompactMarkerRow(compactNotice?.text ?: tr("正在压缩上下文"))
@@ -1703,7 +1712,8 @@ fun ChatScreen(
                 if (interrupted.isNotEmpty()) {
                     val task = interrupted.firstOrNull { it.id == currentConversationId } ?: interrupted.first()
                     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        Text(tr("任务中断") + " · " + task.title, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+                        Text(tr("任务中断"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                        Text(task.title, maxLines = 1, style = MaterialTheme.typography.titleSmall)
                         if (task.id == currentConversationId) {
                             Text(when {
                                 task.unclaimed -> tr("消息尚未确认接收，可放回队列后手动发送。")
@@ -1711,15 +1721,15 @@ fun ChatScreen(
                                 else -> tr("上次运行未完成，请核对最后一条消息。不会自动重试。")
                             }, style = MaterialTheme.typography.bodySmall)
                             Row {
-                                if (task.unclaimed) TextButton(enabled = !restoringConversation, onClick = {
+                                if (task.unclaimed) TextAction(enabled = !restoringConversation, onClick = {
                                     viewModel.resolveInterrupted(task.id, true)
                                 }) { Text(tr("放回队列")) }
-                                if (fileChanges.isNotEmpty()) TextButton(onClick = viewModel::openFileRewind) { Text(tr("查看改动")) }
-                                TextButton(enabled = !restoringConversation, onClick = {
+                                if (fileChanges.isNotEmpty()) TextAction(onClick = viewModel::openFileRewind) { Text(tr("查看改动")) }
+                                TextAction(enabled = !restoringConversation, onClick = {
                                     viewModel.resolveInterrupted(task.id, false)
                                 }) { Text(if (task.unclaimed) tr("丢弃未发送消息") else tr("已核对")) }
                             }
-                        } else TextButton(onClick = { viewModel.switchToConversation(task.id) }) {
+                        } else TextAction(onClick = { viewModel.switchToConversation(task.id) }) {
                             Text(tr("查看中断任务") + " (" + interrupted.size + ")")
                         }
                     }
@@ -1841,7 +1851,7 @@ fun ChatScreen(
                     Snackbar(
                         modifier = Modifier.padding(8.dp),
                         action = {
-                            androidx.compose.material3.TextButton(
+                            TextAction(
                                 onClick = { selectionError = null },
                             ) {
                                 Text(tr("知道了"))
@@ -1857,7 +1867,22 @@ fun ChatScreen(
                 ComposerBlock()
             }
             if (isEmpty) {
-                Spacer(Modifier.weight(1f))
+                val keyboard = LocalSoftwareKeyboardController.current
+                fun canSuggest() = draftOwner == currentConversationId && !hasDraft()
+
+                TaskSuggestions(
+                    modifier = Modifier.weight(1f),
+                    visible = canSuggest(),
+                    hasWorkspace = hostPath != null,
+                    hasChanges = gitInfo?.hasChanges == true,
+                    onSelect = { prompt ->
+                        if (canSuggest()) {
+                            inputText = prompt
+                            composerFocus.requestFocus()
+                            keyboard?.show()
+                        }
+                    },
+                )
             }
         } // end Column
 
@@ -1899,7 +1924,7 @@ fun ChatScreen(
                 exit = overlayMotion.overlayExit(),
             ) {
                 FilesScreen(
-                    modifier = Modifier.fillMaxSize().then(transitionBlur()).background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.fillMaxSize().then(transitionScale()).background(MaterialTheme.colorScheme.background),
                     initialPath = filesInitialPath,
                     review = fileReview,
                     conversationId = currentConversationId,
@@ -1912,7 +1937,7 @@ fun ChatScreen(
                 exit = overlayMotion.overlayExit(),
             ) {
                 SettingsScreen(
-                    modifier = Modifier.fillMaxSize().then(transitionBlur()).background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.fillMaxSize().then(transitionScale()).background(MaterialTheme.colorScheme.background),
                     onClose = {
                         showSettings = false
                         settingsInitialPage = SettingsPage.HOME
@@ -2120,7 +2145,7 @@ private fun FileDragOverlay(
         ) {
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(MochiCapsule)
                     .background(
                         if (overComposer) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surfaceContainerHigh
@@ -2129,7 +2154,7 @@ private fun FileDragOverlay(
                         1.dp,
                         if (overComposer) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(999.dp),
+                        MochiCapsule,
                     )
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2159,7 +2184,7 @@ private fun FileDragOverlay(
                 Modifier
                     .offset { IntOffset((pos.x - 44.dp.toPx()).roundToInt(), (pos.y - 20.dp.toPx()).roundToInt()) }
                     .size(width = 88.dp, height = 40.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(MochiRoundedRectangle(10.dp))
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
             )
         }

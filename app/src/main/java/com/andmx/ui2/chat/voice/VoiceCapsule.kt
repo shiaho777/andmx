@@ -1,5 +1,8 @@
 package com.andmx.ui2.chat.voice
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -9,7 +12,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,19 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,13 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.basic.MochiMorphBox
+import ui.feice.mochi.basic.MochiMorphBoxDefaults
+import ui.feice.mochi.basic.MochiTaskProgressCard
+import ui.feice.mochi.shape.MochiExpressiveShapes
 
 @Composable
 fun VoiceMicButton(state: VoiceCapsuleState) {
@@ -71,13 +73,13 @@ fun VoiceMicButton(state: VoiceCapsuleState) {
             title = { Text(tr("语音输入")) },
             text = { Text(tr("启用离线转写需下载模型")) },
             confirmButton = {
-                TextButton(onClick = {
+                TextAction(onClick = {
                     offerDownload = false
                     state.startModelDownload()
                 }) { Text(tr("下载离线模型（约75MB）")) }
             },
             dismissButton = {
-                TextButton(onClick = {
+                TextAction(onClick = {
                     offerDownload = false
                     useCurrentEngine = true
                     record()
@@ -85,7 +87,7 @@ fun VoiceMicButton(state: VoiceCapsuleState) {
             },
         )
     }
-    IconButton(
+    ActionIcon(
         onClick = {
             if (!useCurrentEngine && state.canOfferModelDownload()) offerDownload = true else record()
         },
@@ -107,8 +109,8 @@ fun VoiceCapsuleBar(state: VoiceCapsuleState) {
         if (state.phase == VoicePhase.RECORDING) state.previewOffline()
     }
     if (state.preview.isNotBlank()) {
-        val source = if (state.offlineRecording()) "离线预览 · 最近 12 秒" else "临时转写"
-        Text("$source · 首字 ${state.firstPreviewMs} ms\n${state.preview}",
+        val source = if (state.offlineRecording()) "最近 12 秒的离线预览" else "临时转写"
+        Text("$source（首字 ${state.firstPreviewMs} ms）\n${state.preview}",
             style = MaterialTheme.typography.bodySmall, maxLines = 5, modifier = Modifier.fillMaxWidth().padding(8.dp))
     }
     AnimatedVisibility(
@@ -146,7 +148,7 @@ fun VoiceCapsuleBar(state: VoiceCapsuleState) {
                 Modifier
                     .size(18.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = state::dismissMessage),
+                    .pressAction(onClick = state::dismissMessage),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Outlined.Close, tr("关闭提示"), Modifier.size(12.dp))
@@ -170,7 +172,7 @@ private fun RecordingCapsule(state: VoiceCapsuleState) {
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MochiRoundedRectangle(16.dp))
             .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -200,17 +202,15 @@ private fun RecordingCapsule(state: VoiceCapsuleState) {
             fontFamily = FontFamily.Monospace,
         )
         Spacer(Modifier.weight(1f))
-        TextButton(onClick = state::cancel) { Text("取消", color = error) }
-        FilledIconButton(
+        TextAction(onClick = state::cancel) { Text("取消", color = error) }
+        MochiMorphBox(
+            shape = MochiExpressiveShapes.Square,
+            pressedShape = MochiExpressiveShapes.Circle,
             onClick = state::stop,
-            modifier = Modifier.size(28.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = error),
+            modifier = Modifier.size(40.dp),
+            colors = MochiMorphBoxDefaults.colors(error, MaterialTheme.colorScheme.onError),
         ) {
-            Icon(
-                Icons.Outlined.Stop,
-                contentDescription = tr("停止录音"),
-                modifier = Modifier.size(16.dp),
-            )
+            Icon(Icons.Outlined.Stop, tr("停止录音"), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onError)
         }
     }
 }
@@ -218,56 +218,35 @@ private fun RecordingCapsule(state: VoiceCapsuleState) {
 @Composable
 private fun ModelDownloadCapsule(state: VoiceCapsuleState) {
     LaunchedEffect(state) { state.downloadModel() }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            tr("离线模型下载中") + " ${(state.downloadProgress * 100).toInt()}%",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    val fraction = state.downloadProgress.coerceIn(0f, 1f)
+    MochiTaskProgressCard(
+        title = tr("离线模型下载中"),
+        progress = fraction,
+        status = "${(fraction * 100).toInt()}%",
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
 }
 
 @Composable
 private fun TranscribingCapsule(state: VoiceCapsuleState) {
-    val motion = LocalMotion.current
-    val transition = rememberInfiniteTransition(label = "voiceShimmer")
-    val fraction by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = motion.shimmerSweep,
-        label = "voiceShimmerSweep",
-    )
-    val base = MaterialTheme.colorScheme.surfaceContainerHighest
-    val highlight = MaterialTheme.colorScheme.surfaceContainerLow
-    val brush = Brush.linearGradient(
-        0f to base,
-        fraction.coerceIn(0.01f, 0.99f) to highlight,
-        1f to base,
-    )
     Row(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(brush)
+            .clip(MochiRoundedRectangle(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp)
+        Spacer(Modifier.width(8.dp))
         Text(
             tr("转写中…"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = state::cancel) {
+        TextAction(onClick = state::cancel) {
             Text(tr("取消"), style = MaterialTheme.typography.labelMedium)
         }
     }

@@ -1,7 +1,6 @@
 package com.andmx.ui2.chat
 
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
@@ -24,16 +22,12 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,11 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.workspace.ProjectManager
+import com.andmx.ui2.theme.TonalAction
+import ui.feice.mochi.basic.MochiSearchBar
 
 @Composable
 fun EmptyWorkspaceHeader(
@@ -134,23 +129,14 @@ private fun WorkspacePill(
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 280.dp, max = 320.dp),
         ) {
-            TextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(tr("搜索工作区")) },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                textStyle = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+            MochiSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = tr("搜索工作区"),
+                cancelText = tr("取消"),
+                onCancel = { query = "" },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                height = 44.dp,
             )
             HorizontalDivider()
 
@@ -265,10 +251,9 @@ private fun PillButton(
     trailing: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    TextButton(
+    TonalAction(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Icon(

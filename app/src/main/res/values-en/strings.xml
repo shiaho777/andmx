@@ -1379,4 +1379,21 @@
     <string name="str_goal_resume_paused_only">"Only a paused goal can be resumed."</string>
     <string name="str_chat_reasoning">Reasoning</string>
     <string name="str_chat_continue">Continue this task…</string>
+    <string name="str_home_plan">Plan a feature</string>
+    <string name="str_home_robot">AndMX robot</string>
+    <string name="str_home_wink">Wink hello</string>
+    <string name="str_home_cheer">Jump for joy</string>
+    <string name="str_home_love">Send hearts</string>
+    <string name="str_home_left_eye">Winking left</string>
+    <string name="str_home_right_eye">Winking right</string>
+    <string name="str_home_heart_eyes">Heart eyes</string>
+    <string name="str_home_plan_prompt">Break the following requirements into implementation steps and list any questions we need to resolve first.</string>
+    <string name="str_home_news">Tech brief</string>
+    <string name="str_home_news_prompt">Search the web for three key AI and software development stories from the past 24 hours. For each, explain why it matters to developers and include the publication time and original source link. Say if you cannot verify a story.</string>
+    <string name="str_home_debug">Debug an error</string>
+    <string name="str_home_debug_prompt">Find the cause of the error below, suggest the smallest fix, and explain how to verify it.</string>
+    <string name="str_home_explore">Explore project</string>
+    <string name="str_home_explore_prompt">Explain what this project does, where the code starts, how the main modules fit together, and how to run and test it.</string>
+    <string name="str_home_review">Review changes</string>
+    <string name="str_home_review_prompt">Review the uncommitted changes in this project. List issues by severity with file names and line numbers, and flag missing tests.</string>
 </resources>

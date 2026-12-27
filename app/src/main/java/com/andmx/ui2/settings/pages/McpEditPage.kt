@@ -1,7 +1,6 @@
 package com.andmx.ui2.settings.pages
 
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,10 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -38,12 +34,14 @@ import com.andmx.ui2.settings.SettingsGroup
 import com.andmx.ui2.settings.StackedSettingRow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.OutlinedAction
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 data class McpEntry(
     val name: String,
@@ -229,12 +227,12 @@ fun McpEditPage(
             TopAppBar(
                 title = { Text(if (initial == null) tr("新建 MCP 服务器") else tr("编辑 MCP 服务器")) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    ActionIcon(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                     }
                 },
                 actions = {
-                    IconButton(
+                    ActionIcon(
                         onClick = {
                             try {
                                 val entry = if (editorMode == "json") {
@@ -308,7 +306,7 @@ fun McpEditPage(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = jsonDraft,
                         onValueChange = {
                             jsonDraft = it
@@ -322,7 +320,7 @@ fun McpEditPage(
             } else {
                 SettingsGroup(tr("基本信息")) {
                     StackedSettingRow(title = tr("名称"), description = tr("工具名前缀，如 filesystem")) {
-                        OutlinedTextField(
+                        M3OutlinedTextField(
                             value = name,
                             onValueChange = { name = it },
                             placeholder = { Text("filesystem") },
@@ -353,7 +351,7 @@ fun McpEditPage(
                     }
                     AdvancedSettings(initiallyOpen = timeoutText.isNotBlank() || protocolVersion.isNotBlank()) {
                         StackedSettingRow(title = tr("超时"), description = tr("毫秒。留空用 60 秒。")) {
-                            OutlinedTextField(
+                            M3OutlinedTextField(
                                 value = timeoutText,
                                 onValueChange = { timeoutText = it.filter { ch -> ch.isDigit() }.take(7) },
                                 placeholder = { Text("60000") },
@@ -384,7 +382,7 @@ fun McpEditPage(
                 SettingsGroup(if (remote) tr("端点") else tr("命令")) {
                     if (remote) {
                         StackedSettingRow(title = "URL", description = tr("服务器地址")) {
-                            OutlinedTextField(
+                            M3OutlinedTextField(
                                 value = target,
                                 onValueChange = { target = it },
                                 placeholder = { Text("https://mcp.example.com/mcp") },
@@ -394,7 +392,7 @@ fun McpEditPage(
                             )
                         }
                         StackedSettingRow(title = tr("请求头"), description = tr("JSON 对象，例如 Authorization。")) {
-                            OutlinedTextField(
+                            M3OutlinedTextField(
                                 value = headersText,
                                 onValueChange = { headersText = it },
                                 placeholder = { Text("{\"Authorization\": \"Bearer token\"}") },
@@ -405,7 +403,7 @@ fun McpEditPage(
                         }
                     } else {
                         StackedSettingRow(title = tr("命令"), description = tr("可执行文件，例如 npx")) {
-                            OutlinedTextField(
+                            M3OutlinedTextField(
                                 value = target,
                                 onValueChange = { target = it },
                                 placeholder = { Text("npx") },
@@ -415,7 +413,7 @@ fun McpEditPage(
                             )
                         }
                         StackedSettingRow(title = tr("参数"), description = tr("空格分隔，接在命令后面执行。")) {
-                            OutlinedTextField(
+                            M3OutlinedTextField(
                                 value = args,
                                 onValueChange = { args = it },
                                 placeholder = { Text("-y @modelcontextprotocol/server-filesystem /root") },
@@ -425,7 +423,7 @@ fun McpEditPage(
                             )
                         }
                         StackedSettingRow(title = tr("环境变量"), description = tr("JSON 对象，会加到进程环境上。")) {
-                            OutlinedTextField(
+                            M3OutlinedTextField(
                                 value = envText,
                                 onValueChange = { envText = it },
                                 placeholder = { Text("{\"MY_API_KEY\": \"your-key\"}") },
@@ -442,7 +440,7 @@ fun McpEditPage(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = oauthText,
                         onValueChange = { oauthText = it },
                         placeholder = {
@@ -452,7 +450,7 @@ fun McpEditPage(
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         minLines = 5,
                     )
-                    OutlinedButton(
+                    OutlinedAction(
                         onClick = {
                             val entry = runCatching { currentEntry().toConfig() }.getOrNull()
                             if (entry == null) {
@@ -487,7 +485,7 @@ fun McpEditPage(
                 }
             }
             if (onDelete != null) {
-                OutlinedButton(
+                OutlinedAction(
                     onClick = onDelete,
                     modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                 ) {

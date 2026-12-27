@@ -14,6 +14,9 @@ import com.andmx.data.AndmxDatabase
 import com.andmx.workspace.ProjectManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiWavyProgressBar
 
 @Composable
 internal fun DeliveryCenter(conversation: Long, dismiss: () -> Unit) {
@@ -105,14 +108,14 @@ internal fun DeliveryCenter(conversation: Long, dismiss: () -> Unit) {
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(!project, { project = false }, { Text("本次对话") })
-                    FilterChip(project, { project = true }, { Text("整个项目") })
+                    MochiChip(selected = !project, onClick = { project = false }, label = "本次对话")
+                    MochiChip(selected = project, onClick = { project = true }, label = "整个项目")
                 }
                 if (health != null && !health.export) {
                     Text(health.failure ?: if (health.checking) "正在检查远端导出能力…" else "远端缺少读取权限、realpath 或 cat")
-                    if (!health.checking) TextButton(onClick = { retry++ }) { Text("重新检查") }
+                    if (!health.checking) TextAction(onClick = { retry++ }) { Text("重新检查") }
                 }
-                if (busy || files == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy || files == null) MochiWavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
                 if (notice.isNotEmpty()) Text(notice)
                 val results = files.orEmpty().filter { project || it.first == conversation }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -124,8 +127,8 @@ internal fun DeliveryCenter(conversation: Long, dismiss: () -> Unit) {
                             Column(Modifier.padding(12.dp)) {
                                 Text(file.purpose, style = MaterialTheme.typography.titleSmall)
                                 Text(file.path)
-                                Text("对话 #$id · ${file.source.take(48)}", style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = {
+                                Text("对话 #$id\n${file.source.take(48)}", style = MaterialTheme.typography.bodySmall)
+                                TextAction(onClick = {
                                     saving = id to file
                                     save.launch(file.path.substringAfterLast('/'))
                                 }, enabled = !busy && health?.export != false) { Text("另存为") }
@@ -135,12 +138,12 @@ internal fun DeliveryCenter(conversation: Long, dismiss: () -> Unit) {
                     if (!project && links.isNotEmpty()) {
                         item { Text("最近消息中的文件引用", style = MaterialTheme.typography.titleSmall) }
                         items(links) { file ->
-                            TextButton(onClick = { open(conversation, file) }, enabled = !busy) { Text(file.path) }
+                            TextAction(onClick = { open(conversation, file) }, enabled = !busy) { Text(file.path) }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("关闭") } },
+        confirmButton = { TextAction(onClick = dismiss, enabled = !busy) { Text("关闭") } },
     )
 }

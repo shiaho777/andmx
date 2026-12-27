@@ -1,12 +1,15 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.effect.content.MochiCounterText
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.PageTransition
+import com.andmx.ui2.theme.FloatingAction
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -30,15 +32,12 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,7 +57,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.andmx.agent.plugins.PluginSystem
 import com.andmx.exec.files.GuestFs
 import com.andmx.mcp.McpManager
@@ -70,6 +68,7 @@ import com.andmx.ui2.settings.backAppBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.basic.MochiMorphIndicator
 
 private sealed class McpView {
     data object List : McpView()
@@ -202,7 +201,7 @@ private fun McpListView(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
+            FloatingAction(onClick = onAdd) {
                 Icon(Icons.Outlined.Add, tr("新建 MCP 服务器"))
             }
         }
@@ -236,7 +235,7 @@ private fun McpListView(
                             Modifier.fillMaxWidth().padding(vertical = 24.dp),
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+                            MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
                         }
                     }
                 }
@@ -250,7 +249,7 @@ private fun McpListView(
                     if (localFiltered.isEmpty() && q.isEmpty()) {
                         item {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MochiRoundedRectangle(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -343,7 +342,7 @@ private fun McpSearchField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MochiRoundedRectangle(12.dp)
     val border = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
     Row(
         modifier = Modifier
@@ -398,8 +397,8 @@ private fun McpSectionHeader(
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.width(8.dp))
-            Text(
-                count.toString(),
+            MochiCounterText(
+                value = count.toLong(),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -423,13 +422,13 @@ private fun McpCard(
     onToggle: () -> Unit,
     onTest: () -> Unit
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MochiRoundedRectangle(12.dp)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), shape)
-            .clickable(onClick = onEdit),
+            .pressAction(onClick = onEdit),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
         shape = shape,
     ) {
@@ -478,11 +477,11 @@ private fun McpCard(
                 val missing = remember(entry) {
                     runCatching { com.andmx.mcp.McpImport.missing(entry.toConfig()) }.getOrDefault(listOf("配置"))
                 }
-                TextButton(enabled = entry.enabled || missing.isEmpty(), onClick = onToggle) {
+                TextAction(enabled = entry.enabled || missing.isEmpty(), onClick = onToggle) {
                     Text(if (entry.enabled) "停用" else if (missing.isNotEmpty()) "请先填写变量" else "启用")
                 }
                 if (entry.enabled) when (state) {
-                    is ConnState.Testing -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    is ConnState.Testing -> MochiMorphIndicator(Modifier.size(16.dp), size = 16.dp)
                     is ConnState.Ok -> StatusPill(
                         buildString {
                             append(tr("已连接")).append(" · ").append(state.tools).append(" ").append(tr("工具"))
@@ -491,7 +490,7 @@ private fun McpCard(
                         },
                     )
                     is ConnState.Fail -> StatusPill(state.reason, error = true)
-                    ConnState.Idle -> TextButton(onClick = onTest) { Text(tr("测试连接")) }
+                    ConnState.Idle -> TextAction(onClick = onTest) { Text(tr("测试连接")) }
                 }
             }
         }
@@ -500,7 +499,7 @@ private fun McpCard(
 
 @Composable
 private fun PluginMcpCard(entry: PluginSystem.PluginMcpEntry) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MochiRoundedRectangle(12.dp)
     val (label, description) = pluginMcpStatus(entry)
     Surface(
         modifier = Modifier
@@ -602,9 +601,9 @@ private fun StatusPill(text: String, error: Boolean = false) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(MochiRoundedRectangle(6.dp))
             .background(bg)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), MochiRoundedRectangle(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,6 +33,7 @@ import com.andmx.android.hasAllFilesAccess
 import com.andmx.ui2.settings.SettingsPage
 import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.tr
+import com.andmx.ui2.theme.TextAction
 
 private data class ProductPermissionStatus(
     val files: Boolean,
@@ -133,7 +133,7 @@ internal fun ProductPrivacyPage(onBack: () -> Unit, navigate: (SettingsPage) -> 
                 actionLabel = "应用更新",
                 onClick = { navigate(SettingsPage.UPDATES) },
             )
-            TextButton(onClick = { openProductLink(context, "$PRODUCT_REPO/blob/main/PRIVACY.md") }) {
+            TextAction(onClick = { openProductLink(context, "$PRODUCT_REPO/blob/main/PRIVACY.md") }) {
                 Text(tr("查看完整隐私说明"))
             }
         }
@@ -155,7 +155,7 @@ private fun PrivacyItem(
         if (granted != null) {
             Text(tr(if (granted) "已启用" else "已关闭"), style = MaterialTheme.typography.labelMedium)
         }
-        TextButton(onClick = onClick) { Text(tr(actionLabel)) }
+        TextAction(onClick = onClick) { Text(tr(actionLabel)) }
     }
 }
 

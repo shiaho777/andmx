@@ -1,10 +1,11 @@
 package com.andmx.ui2.theme
 
+import ui.feice.mochi.effect.glow.mochiPressIndication
+import com.andmx.ui2.theme.pressAction
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
@@ -34,9 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -69,19 +68,19 @@ internal fun <T> PageTransition(
             }
         },
     ) { page ->
-        val blur = if (isRoot(page)) Modifier else transitionBlur()
+        val scale = if (isRoot(page)) Modifier else transitionScale()
         Box(
-            Modifier.fillMaxSize().then(blur).background(MaterialTheme.colorScheme.background)
+            Modifier.fillMaxSize().then(scale).background(MaterialTheme.colorScheme.background)
                 .then(if (page != targetState) Modifier.clearAndSetSemantics {} else Modifier),
         ) { content(page) }
     }
 }
 
 @Composable
-internal fun AnimatedVisibilityScope.transitionBlur(): Modifier {
+internal fun AnimatedVisibilityScope.transitionScale(): Modifier {
     val motion = LocalMotion.current
-    if (Build.VERSION.SDK_INT < 31 || motion.enterMs == 0) return Modifier
-    val amount = transition.animateFloat(transitionSpec = { motion.enter }, label = "pageBlur") {
+    if (motion.enterMs == 0) return Modifier
+    val amount = transition.animateFloat(transitionSpec = { motion.enter }, label = "pageScale") {
         if (it == EnterExitState.Visible) 0f else 1f
     }
     return Modifier.softTransition { amount.value }
@@ -109,10 +108,9 @@ private fun Modifier.softTransition(amount: () -> Float): Modifier {
     if (!active) return this
     return graphicsLayer {
         val progress = amount()
-        val px = 7.dp.toPx() * progress
-        scaleX = 1f - .015f * progress
+        alpha = 1f - .25f * progress
+        scaleX = 1f - .045f * progress
         scaleY = scaleX
-        renderEffect = if (Build.VERSION.SDK_INT >= 31 && px > .5f) BlurEffect(px, px, TileMode.Clamp) else null
         clip = true
     }
 }
@@ -129,10 +127,9 @@ internal fun Modifier.modalDepth(sheetOpen: Boolean, drawerFraction: () -> Float
     if (!visible) return this
     return graphicsLayer {
         val fraction = depth.value
-        scaleX = 1f - .015f * fraction
+        scaleX = 1f - .035f * fraction
         scaleY = scaleX
-        val px = 5.dp.toPx() * fraction
-        renderEffect = if (Build.VERSION.SDK_INT >= 31 && px > .5f) BlurEffect(px, px, TileMode.Clamp) else null
+        shape = Chrome.sheet
         clip = true
     }
 }
@@ -169,8 +166,19 @@ internal fun Modifier.controlFeedback(source: MutableInteractionSource, pressedS
 }
 
 @Composable
-internal fun Modifier.pressAction(pressedScale: Float = .97f, onClick: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    return controlFeedback(source, pressedScale)
-        .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+internal fun Modifier.pressAction(
+    pressedScale: Float? = null,
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    onClick: () -> Unit,
+): Modifier {
+    val source = if (pressedScale != null) remember { MutableInteractionSource() } else null
+    val target = if (source != null && pressedScale != null) controlFeedback(source, pressedScale) else this
+    return target.clickable(
+        interactionSource = source,
+        indication = if (source == null) mochiPressIndication() else null,
+        enabled = enabled,
+        role = role,
+        onClick = onClick,
+    )
 }

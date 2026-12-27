@@ -10,21 +10,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.andmx.ui2.theme.ActionIcon
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.navigation.MochiTitleBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun settingsTopBarColors() = TopAppBarDefaults.topAppBarColors(
-    containerColor = MaterialTheme.colorScheme.surface,
-    scrolledContainerColor = MaterialTheme.colorScheme.surface,
+    containerColor = MaterialTheme.colorScheme.background,
+    scrolledContainerColor = MaterialTheme.colorScheme.background,
     navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
     titleContentColor = MaterialTheme.colorScheme.onSurface,
     actionIconContentColor = MaterialTheme.colorScheme.onSurface,
@@ -33,14 +33,15 @@ fun settingsTopBarColors() = TopAppBarDefaults.topAppBarColors(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun backAppBar(title: String, onBack: () -> Unit) {
-    TopAppBar(
-        title = { Text(tr(title)) },
+    MochiTitleBar(
+        title = tr(title),
+        background = MaterialTheme.colorScheme.background,
+        barHeight = 60.dp,
         navigationIcon = {
-            IconButton(onClick = onBack) {
+            ActionIcon(onClick = onBack, style = MochiButtonStyle.Tonal) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
             }
         },
-        colors = settingsTopBarColors(),
     )
 }
 
@@ -53,19 +54,9 @@ fun SettingsScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        topBar = {
-            TopAppBar(
-                title = { Text(tr(title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
-                    }
-                },
-                colors = settingsTopBarColors(),
-            )
-        },
+        topBar = { backAppBar(title, onBack) },
     ) { padding ->
         if (scrollable) {
             Column(

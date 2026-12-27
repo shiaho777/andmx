@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings
 
+import ui.feice.mochi.effect.content.MochiCounterText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -28,11 +29,15 @@ import com.andmx.settings.ProviderSettings
 import com.andmx.ui2.theme.AppFonts
 import com.andmx.ui2.theme.LocalReadingFont
 import com.andmx.ui2.theme.rememberFont
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.TextAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import ui.feice.mochi.m3.M3Slider
+import ui.feice.mochi.utils.MochiHapticProfile
 
 @Composable
 internal fun FontSettings(prefs: ProviderSettings, save: SaveAppearance) {
@@ -73,7 +78,7 @@ internal fun FontSettings(prefs: ProviderSettings, save: SaveAppearance) {
         }
     }
     AppearanceCard("界面字体", Icons.Outlined.TextFields, action = {
-        TextButton(enabled = !busy, onClick = { launcher.launch(arrayOf("*/*")) }) {
+        TextAction(enabled = !busy, onClick = { launcher.launch(arrayOf("*/*")) }) {
             Text(tr(if (busy) "导入中…" else "导入字体"))
         }
     }) {
@@ -99,19 +104,25 @@ internal fun FontSettings(prefs: ProviderSettings, save: SaveAppearance) {
             val title = tr("界面字号")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Text(value.roundToInt().toString(), color = c.primary)
+                MochiCounterText(value.roundToInt().toLong(), color = c.primary, style = MaterialTheme.typography.labelLarge)
             }
-            Slider(value, { size = it }, Modifier.fillMaxWidth().semantics { contentDescription = title },
-                valueRange = 12f..20f, steps = 7,
+            M3Slider(
+                value,
+                { size = it },
+                Modifier.fillMaxWidth().semantics { contentDescription = title },
+                valueRange = 12f..20f,
+                steps = 7,
                 onValueChangeFinished = {
                     val selected = size?.roundToInt()
                     if (selected != null) save { it.copy(uiFontSizePx = selected) }
                     size = null
-                })
+                },
+                hapticProfile = MochiHapticProfile.Rich,
+            )
             HorizontalDivider(color = c.outlineVariant.copy(alpha = .5f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("阅读字体"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { picker = "reading" }, modifier = Modifier.fillMaxWidth(.58f)) {
+                TextAction(onClick = { picker = "reading" }, modifier = Modifier.fillMaxWidth(.58f)) {
                     Text(label(prefs.readingFont), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -138,23 +149,23 @@ internal fun FontSettings(prefs: ProviderSettings, save: SaveAppearance) {
                                     fontFamily = rememberFont(if (id == "inherit") prefs.uiFont else id))
                                 if (id == selected) Icon(Icons.Outlined.Check, null, tint = c.primary)
                             }
-                            if (id in imports) IconButton(onClick = { removing = id }) {
+                            if (id in imports) ActionIcon(onClick = { removing = id }) {
                                 Icon(Icons.Outlined.Delete, tr("删除字体") + " " + label(id))
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { picker = null }) { Text(tr("关闭")) } },
+            confirmButton = { TextAction(onClick = { picker = null }) { Text(tr("关闭")) } },
         )
         removing?.let { id ->
             AlertDialog(
                 onDismissRequest = { removing = null },
                 title = { Text(tr("删除字体")) },
                 text = { Text(label(id) + "\n" + tr("仅删除应用内的副本。正在使用此字体的选项将恢复默认。")) },
-                dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("取消")) } },
+                dismissButton = { TextAction(onClick = { removing = null }) { Text(tr("取消")) } },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextAction(onClick = {
                         removing = null
                         scope.launch {
                             val deleted = withContext(Dispatchers.IO) { AppFonts.delete(context, id) }

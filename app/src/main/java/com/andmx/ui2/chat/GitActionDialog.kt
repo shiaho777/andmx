@@ -1,8 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
-
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,12 +20,9 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.workspace.GitBaseline
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 enum class GitActionMode { MENU, COMMIT, PUSH, IDENTITY, GRAPH }
 
@@ -143,7 +142,7 @@ fun GitActionDialog(
                         modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
                     )
                     if (hasConflicts) {
-                        TextButton(
+                        TextAction(
                             enabled = !busy,
                             onClick = { onResolveConflicts() },
                             modifier = Modifier.fillMaxWidth(),
@@ -161,7 +160,7 @@ fun GitActionDialog(
                             )
                         }
                     }
-                    TextButton(
+                    TextAction(
                         enabled = gitInfo.hasChanges,
                         onClick = {
                             message = null
@@ -172,7 +171,7 @@ fun GitActionDialog(
                         Icon(Icons.Outlined.Commit, null, Modifier.size(18.dp))
                         Text(tr("提交更改"), Modifier.padding(start = 8.dp))
                     }
-                    TextButton(
+                    TextAction(
                         enabled = gitInfo.needsPush || gitInfo.ahead > 0 || !gitInfo.hasUpstream,
                         onClick = {
                             message = null
@@ -183,7 +182,7 @@ fun GitActionDialog(
                         Icon(Icons.Outlined.CloudUpload, null, Modifier.size(18.dp))
                         Text(tr("推送"), Modifier.padding(start = 8.dp))
                     }
-                    TextButton(
+                    TextAction(
                         enabled = !busy && gitInfo.isRepo,
                         onClick = {
                             busy = true
@@ -199,7 +198,7 @@ fun GitActionDialog(
                         Icon(Icons.Outlined.CloudDownload, null, Modifier.size(18.dp))
                         Text(tr("获取远程更新"), Modifier.padding(start = 8.dp))
                     }
-                    TextButton(
+                    TextAction(
                         enabled = !busy && gitInfo.hasUpstream,
                         onClick = {
                             busy = true
@@ -215,7 +214,7 @@ fun GitActionDialog(
                         Icon(Icons.Outlined.Sync, null, Modifier.size(18.dp))
                         Text(tr("拉取（快进）"), Modifier.padding(start = 8.dp))
                     }
-                    TextButton(
+                    TextAction(
                         enabled = !busy && gitInfo.isRepo,
                         onClick = {
                             onPickBranch()
@@ -226,7 +225,7 @@ fun GitActionDialog(
                         Icon(Icons.Outlined.AccountTree, null, Modifier.size(18.dp))
                         Text(tr("切换分支"), Modifier.padding(start = 8.dp))
                     }
-                    TextButton(
+                    TextAction(
                         enabled = !busy && gitInfo.isRepo,
                         onClick = {
                             message = null
@@ -238,7 +237,7 @@ fun GitActionDialog(
                         Text(tr("提交图"), Modifier.padding(start = 8.dp))
                     }
                     if (!gitInfo.hasIdentity) {
-                        TextButton(
+                        TextAction(
                             enabled = !busy,
                             onClick = {
                                 message = null
@@ -270,7 +269,7 @@ fun GitActionDialog(
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = onDismiss) { Text(tr("关闭")) } },
+            dismissButton = { TextAction(onClick = onDismiss) { Text(tr("关闭")) } },
         )
 
         GitActionMode.COMMIT -> AlertDialog(
@@ -303,12 +302,12 @@ fun GitActionDialog(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { diffTarget = f.path }
+                                    .pressAction { diffTarget = f.path }
                                     .padding(vertical = 2.dp),
                             )
                         }
                     }
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = commitMessage,
                         onValueChange = { commitMessage = it },
                         label = { Text(tr("提交消息")) },
@@ -317,7 +316,7 @@ fun GitActionDialog(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         supportingText = { Text(tr("生成会先填充提交消息，再由你确认提交。")) },
                     )
-                    TextButton(
+                    TextAction(
                         enabled = !busy && gitInfo.hasIdentity,
                         onClick = {
                             busy = true
@@ -343,14 +342,14 @@ fun GitActionDialog(
                     }
                     if (busy) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp)
                         }
                     }
                 }
             },
             confirmButton = {
                 Column {
-                    TextButton(
+                    TextAction(
                         enabled = !busy && gitInfo.hasIdentity && gitInfo.hasChanges,
                         onClick = {
                             busy = true
@@ -378,7 +377,7 @@ fun GitActionDialog(
                             }
                         },
                     ) { Text(tr("提交")) }
-                    TextButton(
+                    TextAction(
                         enabled = !busy && gitInfo.hasIdentity && gitInfo.hasChanges,
                         onClick = {
                             busy = true
@@ -414,7 +413,7 @@ fun GitActionDialog(
                 }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { mode = GitActionMode.MENU }) { Text(tr("返回")) }
+                TextAction(enabled = !busy, onClick = { mode = GitActionMode.MENU }) { Text(tr("返回")) }
             },
         )
 
@@ -461,13 +460,13 @@ fun GitActionDialog(
                     }
                     if (busy) {
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(
+                TextAction(
                     enabled = !busy && (gitInfo.ahead > 0 || !gitInfo.hasUpstream),
                     onClick = {
                         busy = true
@@ -481,7 +480,7 @@ fun GitActionDialog(
                 ) { Text(tr("推送")) }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { mode = GitActionMode.MENU }) { Text(tr("返回")) }
+                TextAction(enabled = !busy, onClick = { mode = GitActionMode.MENU }) { Text(tr("返回")) }
             },
         )
 
@@ -495,7 +494,7 @@ fun GitActionDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = identityName,
                         onValueChange = { identityName = it },
                         label = { Text(tr("user.name")) },
@@ -503,7 +502,7 @@ fun GitActionDialog(
                         enabled = !identityBusy,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
-                    OutlinedTextField(
+                    M3OutlinedTextField(
                         value = identityEmail,
                         onValueChange = { identityEmail = it },
                         label = { Text(tr("user.email")) },
@@ -521,13 +520,13 @@ fun GitActionDialog(
                     }
                     if (identityBusy) {
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(
+                TextAction(
                     enabled = !identityBusy && identityName.isNotBlank() && identityEmail.isNotBlank(),
                     onClick = {
                         identityBusy = true
@@ -540,7 +539,7 @@ fun GitActionDialog(
                 ) { Text(tr("保存身份")) }
             },
             dismissButton = {
-                TextButton(
+                TextAction(
                     enabled = !identityBusy,
                     onClick = { mode = GitActionMode.MENU },
                 ) { Text(tr("返回")) }
@@ -593,7 +592,7 @@ fun GitActionDialog(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { mode = GitActionMode.MENU }) { Text(tr("返回")) }
+                TextAction(onClick = { mode = GitActionMode.MENU }) { Text(tr("返回")) }
             },
         )
     }
@@ -619,7 +618,7 @@ private fun FileDiffDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                "${tr("文件差异")} · $path",
+                "${tr("文件差异")} $path",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -629,7 +628,7 @@ private fun FileDiffDialog(
                 loading -> Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
-                ) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
                 diff.isBlank() -> Text(tr("没有可显示的差异。"))
                 else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
                     items(diff.lineSequence().toList()) { line ->
@@ -652,6 +651,6 @@ private fun FileDiffDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("关闭")) } },
+        confirmButton = { TextAction(onClick = onDismiss) { Text(tr("关闭")) } },
     )
 }

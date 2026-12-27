@@ -1,10 +1,9 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.PageTransition
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import com.andmx.ui2.theme.FloatingAction
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,11 +13,9 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +34,7 @@ import com.andmx.settings.CustomCommand
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.settings.backAppBar
 import kotlinx.coroutines.launch
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 private sealed class CmdView {
     data object List : CmdView()
@@ -107,14 +105,14 @@ private fun CommandListView(
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = { backAppBar(tr("命令"), onBack) },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
+            FloatingAction(onClick = onAdd) {
                 Icon(Icons.Outlined.Add, tr("新建命令"))
             }
         }
     ) { padding ->
         LazyColumn(Modifier.padding(padding)) {
             item {
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(tr("搜索命令...")) },
@@ -140,7 +138,7 @@ private fun CommandListView(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onEdit(cmd) }
+                            .pressAction { onEdit(cmd) }
                     )
                 }
             }

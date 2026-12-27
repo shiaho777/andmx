@@ -1,7 +1,6 @@
 package com.andmx.ui2.settings.pages
 
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,11 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +35,10 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import com.andmx.ui2.settings.SettingsGroup
 import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.m3.M3OutlinedTextField
+import ui.feice.mochi.m3.M3Switch
+import ui.feice.mochi.utils.MochiHapticProfile
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,12 +73,16 @@ fun PluginDetailPage(
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Text(
-                            "v${m.version}" + if (m.author.isNotBlank()) " · ${m.author}" else "",
+                            "v${m.version}" + if (m.author.isNotBlank()) "  (${m.author})" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = plugin.enabled, onCheckedChange = onToggleEnabled)
+                    M3Switch(
+                        checked = plugin.enabled,
+                        onCheckedChange = onToggleEnabled,
+                        hapticProfile = MochiHapticProfile.Rich,
+                    )
                 }
                 AssistChip(
                     onClick = {}, enabled = false,
@@ -126,7 +130,7 @@ fun PluginDetailPage(
 
             if (onUninstall != null) {
                 SettingsGroup(tr("危险操作")) {
-                    TextButton(onClick = { confirmUninstall = true }) {
+                    TextAction(onClick = { confirmUninstall = true }) {
                         Icon(Icons.Outlined.Delete, null)
                         Text(tr(" 卸载插件"), color = MaterialTheme.colorScheme.error)
                     }
@@ -141,7 +145,7 @@ fun PluginDetailPage(
             title = { Text(tr("卸载 ${m.name}？")) },
             text = { Text(tr("将删除 ${plugin.dir}，此操作不可撤销。")) },
             confirmButton = {
-                TextButton(
+                TextAction(
                     onClick = {
                         confirmUninstall = false
                         onUninstall()
@@ -149,7 +153,7 @@ fun PluginDetailPage(
                 ) { Text(tr("卸载")) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmUninstall = false }) { Text(tr("取消")) }
+                TextAction(onClick = { confirmUninstall = false }) { Text(tr("取消")) }
             },
         )
     }
@@ -239,14 +243,14 @@ private fun PluginSettings(id: String) {
     LaunchedEffect(id) { load(false) }
     if (base?.fields.isNullOrEmpty() && status.isEmpty()) return
     SettingsGroup("用户配置") {
-        Text("版本 ${base?.revision ?: "—"} · 普通字段请勿填写密钥")
+        Text("版本 ${base?.revision ?: "—"}\n普通字段请勿填写密钥")
         base?.fields?.forEach { field ->
             val hint = when (field.type) {
                 "credential" -> "凭据名称，仅引用本插件已保存的凭据"
                 "choice" -> field.choices.joinToString(" / ")
                 else -> field.key
             }
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = drafts[field.key].orEmpty(),
                 onValueChange = {
                     drafts[field.key] = it
@@ -263,9 +267,9 @@ private fun PluginSettings(id: String) {
         }
         if (status.isNotBlank()) Text(status)
         Row {
-            TextButton(enabled = !busy && base != null && drafts.toMap() != base?.values,
+            TextAction(enabled = !busy && base != null && drafts.toMap() != base?.values,
                 onClick = { scope.launch { load(true) } }) { Text("保存") }
-            TextButton(enabled = !busy, onClick = { scope.launch { load(false) } }) { Text("重新加载并丢弃草稿") }
+            TextAction(enabled = !busy, onClick = { scope.launch { load(false) } }) { Text("重新加载并丢弃草稿") }
         }
     }
 }

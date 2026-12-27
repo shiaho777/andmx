@@ -10,6 +10,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.andmx.ui2.theme.TextAction
 
 @Composable
 internal fun DraftEditor(
@@ -25,7 +26,7 @@ internal fun DraftEditor(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text("编辑草稿", style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = close) { Text("完成") }
+                    TextAction(onClick = close) { Text("完成") }
                 }
                 Text("仅保存文字，$attachments 个附件仅本次保留。最近 ${DraftStore.MAX_DRAFTS} 份草稿，每份最多 ${DraftStore.MAX_CHARS} 字符。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

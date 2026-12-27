@@ -128,7 +128,7 @@ class DesignLintScriptTest {
         val compose = """
             Text(
                 style = TextStyle(fontSize = 19.sp),
-                modifier = Modifier.padding(10.dp).clip(RoundedCornerShape(15.dp)),
+                modifier = Modifier.padding(10.dp).clip(MochiRoundedRectangle(15.dp)),
                 color = Color(0xFF123456),
             )
             tween(durationMillis = 250)

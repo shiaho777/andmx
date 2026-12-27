@@ -1,9 +1,9 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import com.andmx.ui2.theme.Chrome
-
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +35,7 @@ fun PendingCommandRecoveryBanner(
         modifier
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 2.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MochiRoundedRectangle(12.dp))
             .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f))
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
@@ -54,12 +52,12 @@ fun PendingCommandRecoveryBanner(
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onRecover) { Text(tr("恢复")) }
-            TextButton(onClick = onDiscard) { Text(tr("丢弃")) }
+            TextAction(onClick = onRecover) { Text(tr("恢复")) }
+            TextAction(onClick = onDiscard) { Text(tr("丢弃")) }
         }
-        items.take(3).forEach {
+        items.take(3).forEachIndexed { index, item ->
             Text(
-                "· ${it.lineSequence().firstOrNull().orEmpty().take(60)}",
+                "${index + 1}. ${item.lineSequence().firstOrNull().orEmpty().take(60)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

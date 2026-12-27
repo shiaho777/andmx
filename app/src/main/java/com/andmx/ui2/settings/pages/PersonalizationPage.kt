@@ -7,11 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +29,9 @@ import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
 fun PersonalizationPage(onBack: () -> Unit) {
@@ -69,21 +69,21 @@ fun PersonalizationPage(onBack: () -> Unit) {
             Text(tr("应用到本机 Agent 的后续会话；远程设备需单独配置。"),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (original != null) {
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = draft.language,
                     onValueChange = { draft = draft.copy(language = it.take(64)) },
                     label = { Text(tr("模型回复语言")) },
                     placeholder = { Text(tr("留空时由模型根据对话决定")) },
                     singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = draft.style,
                     onValueChange = { draft = draft.copy(style = it) },
                     label = { Text(tr("回复风格")) },
                     placeholder = { Text(tr("例如：回答保持简洁，先给结论，再给理由。")) },
                     minLines = 3, enabled = !saving, modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                M3OutlinedTextField(
                     value = draft.instructions,
                     onValueChange = { draft = draft.copy(instructions = it) },
                     label = { Text(tr("全局指令")) },
@@ -98,7 +98,7 @@ fun PersonalizationPage(onBack: () -> Unit) {
                     isError = tooLarge, modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    PrimaryAction(
                         enabled = dirty && !tooLarge && !saving,
                         onClick = {
                             saving = true
@@ -117,7 +117,7 @@ fun PersonalizationPage(onBack: () -> Unit) {
                             }
                         },
                     ) { Text(tr(if (dirty) "保存" else "已保存")) }
-                    if (dirty) TextButton(enabled = !saving, onClick = {
+                    if (dirty) TextAction(enabled = !saving, onClick = {
                         draft = original.combined
                         error = null
                     }) { Text(tr("取消")) }
@@ -129,7 +129,7 @@ fun PersonalizationPage(onBack: () -> Unit) {
     if (discard) AlertDialog(
         onDismissRequest = { discard = false },
         title = { Text(tr("放弃未保存的修改？")) },
-        dismissButton = { TextButton(onClick = { discard = false }) { Text(tr("继续编辑")) } },
-        confirmButton = { TextButton(onClick = onBack) { Text(tr("放弃修改")) } },
+        dismissButton = { TextAction(onClick = { discard = false }) { Text(tr("继续编辑")) } },
+        confirmButton = { TextAction(onClick = onBack) { Text(tr("放弃修改")) } },
     )
 }

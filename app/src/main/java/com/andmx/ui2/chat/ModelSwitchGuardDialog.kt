@@ -1,17 +1,16 @@
 package com.andmx.ui2.chat
 
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.andmx.ui2.theme.TextAction
 
 @Composable
 fun ModelSwitchGuardDialog(
@@ -45,15 +44,15 @@ fun ModelSwitchGuardDialog(
         },
         confirmButton = {
             if (!guard.running) {
-                TextButton(onClick = onCompressAndSwitch) { Text(tr("先压缩再切换")) }
+                TextAction(onClick = onCompressAndSwitch) { Text(tr("先压缩再切换")) }
             }
         },
         dismissButton = {
             androidx.compose.foundation.layout.Row {
                 if (!guard.running) {
-                    TextButton(onClick = onForceSwitch) { Text(tr("仍然切换")) }
+                    TextAction(onClick = onForceSwitch) { Text(tr("仍然切换")) }
                 }
-                TextButton(onClick = onCancel) { Text(if (guard.running) tr("知道了") else tr("取消")) }
+                TextAction(onClick = onCancel) { Text(if (guard.running) tr("知道了") else tr("取消")) }
             }
         },
     )

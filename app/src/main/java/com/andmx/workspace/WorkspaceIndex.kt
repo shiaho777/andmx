@@ -408,7 +408,7 @@ class WorkspaceIndex private constructor(context: Context) {
                 for (entry in collected) {
                     db.execSQL(
                         "INSERT OR REPLACE INTO files(path,size,mtime) VALUES(?,?,?)",
-                        arrayOf(entry.path, entry.size, entry.mtime),
+                        arrayOf<Any>(entry.path, entry.size, entry.mtime),
                     )
                     if (settings.instantGrep && shouldIndexContent(entry)) {
                         val abs = File(root, entry.path)

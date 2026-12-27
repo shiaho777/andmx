@@ -1,9 +1,9 @@
 package com.andmx.ui2.files
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.workspace.CommitNode
-
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -41,6 +38,7 @@ import com.andmx.ui2.settings.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import ui.feice.mochi.basic.MochiMorphIndicator
 
 @Composable
 fun CommitGraphView(
@@ -53,7 +51,7 @@ fun CommitGraphView(
             modifier.fillMaxWidth().padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp)
         }
         return
     }
@@ -160,7 +158,7 @@ fun CommitGraphView(
                         Modifier
                             .fillMaxWidth()
                             .height(rowHeight)
-                            .clickable { selected = if (selected == node) null else node }
+                            .pressAction { selected = if (selected == node) null else node }
                             .padding(end = 8.dp),
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -173,7 +171,7 @@ fun CommitGraphView(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${node.shortHash} · ${node.author}",
+                            "${node.author} (${node.shortHash})",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -193,7 +191,7 @@ private fun CommitDetailCard(
     onDismiss: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MochiRoundedRectangle(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         onClick = onDismiss,
@@ -205,7 +203,7 @@ private fun CommitDetailCard(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                "${node.shortHash} · ${node.author} · ${formatCommitTime(node.timestamp)}",
+                "${node.author} (${node.shortHash})\n${formatCommitTime(node.timestamp)}",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -213,7 +211,7 @@ private fun CommitDetailCard(
             )
             if (node.isMerge) {
                 Text(
-                    tr("合并提交") + " · " + node.parents.joinToString(" ") { it.take(7) },
+                    tr("合并提交") + " " + node.parents.joinToString(" ") { it.take(7) },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.padding(top = 2.dp),

@@ -84,7 +84,7 @@ internal object MessageIndex {
             ORDER BY candidate.id DESC LIMIT 1
         )
         WHERE EXISTS (SELECT 1 FROM dense) AND c.archived=?1
-        """, arrayOf(scope, term, query(term)))
+        """, arrayOf<Any>(scope, term, query(term)))
     }
 
     suspend fun drain(db: AndmxDatabase) {
@@ -97,7 +97,7 @@ internal object MessageIndex {
                 for ((row, tokens) in batch) {
                     if (dao.completeDocument(row.id, row.content) == 1) {
                         db.openHelper.writableDatabase.execSQL(
-                            "INSERT OR REPLACE INTO message_terms(rowid,terms) VALUES(?,?)", arrayOf(row.id, tokens),
+                            "INSERT OR REPLACE INTO message_terms(rowid,terms) VALUES(?,?)", arrayOf<Any>(row.id, tokens),
                         )
                     }
                 }

@@ -10,7 +10,7 @@ runs:
     - uses: actions/setup-java@v4
       with:
         distribution: temurin
-        java-version: '17'
+        java-version: '21'
     - uses: gradle/actions/setup-gradle@v4
     - uses: actions/setup-python@v5
       with:
@@ -23,7 +23,7 @@ runs:
       with:
         packages: platform-tools
     - shell: bash
-      run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
     - uses: actions/setup-go@v5
       if: inputs.runtime == 'true'
       with:

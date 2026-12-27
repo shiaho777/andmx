@@ -2,12 +2,14 @@
 
 AndMX 界面与视觉产出的设计体系文档。唯一数值事实来源是 `runtime/tokens.json`，与 `com.andmx.ui2.theme` 的 `Type.kt`（AndMXType）、`Motion.kt`、`Theme.kt` 色板、`Chrome.kt` 保持一致。本文说明原则与用法；精确数值以 tokens.json 与工具输出为准。
 
-Android 界面使用 Jetpack Compose 实现。设计参考与许可见项目的 THIRD_PARTY.md。
+Android 界面使用 Jetpack Compose 与 Mochi Compose 的 Material 3 Expressive 外观。设计参考与许可见项目的 THIRD_PARTY.md。
 
 ## 1. 设计语言
 
 - 中性、克制、内容优先：大面积用中性底色，强调色只出现在动作与状态上。
 - 主操作使用高对比度中性色，蓝色用于链接，语义色用于状态。
+- 选择控件使用 mochi-m3。设置入口使用 MochiListSection 和 MochiListRow，列表内使用分离卡片。
+- 发送按钮通过形状区分待输入和可发送状态。加载中使用 MochiMorphIndicator，进度已知时使用 MochiWavyProgressBar。
 - 层级靠字号 + 字重 + 间距表达，不靠颜色堆叠；一屏最多 3 个字号层级。
 
 ## 2. 配色
@@ -43,7 +45,7 @@ Android 界面使用 Jetpack Compose 实现。设计参考与许可见项目的 
 | statLarge | 18/24 | semibold | 大指标 |
 | input | 14/21 | normal | 输入框 |
 
-Material 标题阶（AndMXTypography）：titleLarge 20/26 semibold、titleMedium 16/22 semibold、titleSmall 14/20 medium；页面级标题使用 headlineMedium 28/35 或 headlineLarge 32/40。
+Material 标题阶（AndMXTypography）：titleLarge 21/28 bold、titleMedium 16/22 semibold、titleSmall 15/21 semibold。页面级标题使用 headlineMedium 30/38 或 headlineLarge 34/42。
 
 规则：
 - 行高随字号给定，不另行压缩；中文正文不小于 13sp。
@@ -66,8 +68,8 @@ Material 标题阶（AndMXTypography）：titleLarge 20/26 semibold、titleMediu
 | sm | 8 | 代码块、输入附件、列表项 |
 | md | 12 | 卡片、弹层容器（ThemeCard/SelectionToolbar） |
 | bubble | 20 | 聊天气泡（Chrome.bubble） |
-| panel | 20 | 输入或内容面板（Chrome.panel） |
-| sheet | 26 | 底部弹层顶部圆角（Chrome.sheet） |
+| panel | 24 | 输入或内容面板（Chrome.panel） |
+| sheet | 28 | 底部弹层顶部圆角（Chrome.sheet） |
 
 规则：同级元素间距一致；组间距大于组内距；不出现 5/7/10/18 这类网格外值（既有历史代码除外，新产出一律取 token）。
 
@@ -84,7 +86,7 @@ Material 标题阶（AndMXTypography）：titleLarge 20/26 semibold、titleMediu
 ## 6. 动效（对齐 Motion）
 
 - 时长四档：fast 120ms（微反馈）、base 160ms（常规过渡）、enter 200ms（进场）、ink 320ms（强调/涟漪）。
-- 缓动统一 `cubic-bezier(0.4, 0, 0.2, 1)`；弹簧 damping 0.78、stiffness 420。展开和页面位移使用弹簧，按压快速收紧，松手轻微回弹。
+- 缓动统一 `cubic-bezier(0.4, 0, 0.2, 1)`；弹簧 damping 0.8、stiffness 380。展开和页面位移使用弹簧，按压快速收紧，松手轻微回弹。
 - 无限循环动画：录音状态脉冲 480ms、加载占位 1300ms（LinearEasing）。
 - 系统动画缩放为 0 时全部动效退化为瞬时（Motion.Reduced）；CSS 产出必须带 `@media (prefers-reduced-motion: reduce)` 降级。
 - 动画只服务于状态变化（进/出场、展开、反馈），不做纯装饰性持续动画。

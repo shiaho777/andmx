@@ -17,6 +17,8 @@ import com.andmx.settings.ProviderSettings
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.theme.*
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.list.MochiListSection
 
 internal typealias SaveAppearance = ((ProviderSettings) -> ProviderSettings) -> Unit
 
@@ -45,7 +47,7 @@ internal fun AppearancePage(onBack: () -> Unit, onCodePreview: () -> Unit) {
                     }
                 }
                 FontSettings(prefs, save)
-                AppearanceCard { SettingsLink(SettingsPage.CODE_PREVIEW, onCodePreview) }
+                MochiListSection { SettingsLink(SettingsPage.CODE_PREVIEW, onCodePreview) }
             }
         }
     }
@@ -59,18 +61,20 @@ internal fun AppearanceCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().background(colors.surface, Chrome.panel).padding(10.dp)) {
-        if (title != null) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = colors.primary)
-                Text(tr(title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                action()
+    MochiSurface(Modifier.fillMaxWidth(), shape = Chrome.panel, color = colors.surface) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            if (title != null) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = colors.primary)
+                    Text(tr(title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    action()
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 6.dp).padding(bottom = 10.dp),
+                    color = colors.outlineVariant.copy(alpha = .5f))
             }
-            HorizontalDivider(Modifier.padding(horizontal = 6.dp).padding(bottom = 10.dp),
-                color = colors.outlineVariant.copy(alpha = .5f))
+            content()
         }
-        content()
     }
 }
 

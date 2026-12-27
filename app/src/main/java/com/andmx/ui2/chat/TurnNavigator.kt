@@ -1,7 +1,8 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -61,7 +61,7 @@ fun TurnNavigator(
                 Modifier
                     .padding(bottom = 6.dp)
                     .widthIn(max = 280.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MochiRoundedRectangle(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f))
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState())
@@ -71,7 +71,7 @@ fun TurnNavigator(
                     val current = entry.number == turn
                     Row(
                         Modifier
-                            .clickable {
+                            .pressAction {
                                 expanded = false
                                 onJumpToTurn(entry.number)
                             }
@@ -108,7 +108,7 @@ fun TurnNavigator(
         }
         Row(
             Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .clip(MochiRoundedRectangle(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f))
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -116,7 +116,7 @@ fun TurnNavigator(
             Icon(
                 Icons.Outlined.KeyboardArrowUp,
                 tr("上一回合"),
-                Modifier.size(18.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onPrev).padding(1.dp),
+                Modifier.size(18.dp).clip(MochiRoundedRectangle(8.dp)).pressAction(onClick = onPrev).padding(1.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (turn > 1) 0.9f else 0.3f),
             )
             Text(
@@ -124,14 +124,14 @@ fun TurnNavigator(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = turns.isNotEmpty()) { expanded = !expanded }
+                    .clip(MochiRoundedRectangle(8.dp))
+                    .pressAction(enabled = turns.isNotEmpty()) { expanded = !expanded }
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
             Icon(
                 Icons.Outlined.KeyboardArrowDown,
                 tr("下一回合"),
-                Modifier.size(18.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onNext).padding(1.dp),
+                Modifier.size(18.dp).clip(MochiRoundedRectangle(8.dp)).pressAction(onClick = onNext).padding(1.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (turn < total) 0.9f else 0.3f),
             )
         }

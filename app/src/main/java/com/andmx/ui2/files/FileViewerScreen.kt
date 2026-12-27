@@ -1,9 +1,10 @@
 package com.andmx.ui2.files
 
+import androidx.compose.material.icons.outlined.MusicNote
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.theme.settleContent
 import com.andmx.ui2.theme.SlidingChoices
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,13 +25,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.WrapText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -59,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.runtime.collectAsState
 import com.andmx.ui2.ext.ExtensionSlotWebView
 import com.andmx.ui2.ext.visibleExtensionSlots
 import com.andmx.ui2.ext.fileViewerDeclaration
@@ -67,6 +65,7 @@ import com.andmx.ui2.markdown.CodeBlockThemed
 import com.andmx.ui2.markdown.LocalCodePreviewConfig
 import com.andmx.ui2.markdown.MarkdownView
 import com.andmx.ui2.theme.AndMXType
+import com.andmx.ui2.theme.ActionIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -266,21 +265,21 @@ fun FileViewerScreen(path: String, onBack: () -> Unit, review: FileReviewAnchor?
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回")) }
+                    ActionIcon(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回")) }
                 },
                 actions = {
                     if (file.extension.lowercase() in setOf("html", "htm")) {
-                        IconButton(onClick = { showingHtml = true }) {
+                        ActionIcon(onClick = { showingHtml = true }) {
                             Icon(Icons.Outlined.OpenInNew, tr("预览网页"))
                         }
                     }
                     if (kind == FileKind.OFFICE) {
-                        IconButton(onClick = { openFileExternally(context, file) }) {
+                        ActionIcon(onClick = { openFileExternally(context, file) }) {
                             Icon(Icons.Outlined.OpenInNew, tr("用其他应用打开"))
                         }
                     }
                     if (kind == FileKind.TEXT || kind == FileKind.MARKDOWN) {
-                        IconButton(onClick = { wrap = !wrap }) {
+                        ActionIcon(onClick = { wrap = !wrap }) {
                             Icon(
                                 Icons.Outlined.WrapText, tr("自动换行"),
                                 tint = if (wrap) MaterialTheme.colorScheme.primary
@@ -288,14 +287,14 @@ fun FileViewerScreen(path: String, onBack: () -> Unit, review: FileReviewAnchor?
                             )
                         }
                         if (editing) {
-                            IconButton(onClick = {
+                            ActionIcon(onClick = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) { runCatching { file.writeText(draft) } }
                                     editing = false
                                 }
                             }) { Icon(Icons.Outlined.Check, tr("保存")) }
                         } else {
-                            IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, tr("编辑")) }
+                            ActionIcon(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, tr("编辑")) }
                         }
                     }
                 }
@@ -443,11 +442,14 @@ private fun MediaPreview(file: File, audio: Boolean) {
             return@Column
         }
         if (audio) {
-            Text(
-                "🎵 ${file.name}",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Outlined.MusicNote, null, tint = MaterialTheme.colorScheme.primary)
+                Text(file.name, style = MaterialTheme.typography.titleSmall)
+            }
         }
         AndroidView(
             factory = { ctx ->
@@ -486,7 +488,7 @@ private fun ChunkBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        IconButton(onClick = onPrev, enabled = hasPrev) {
+        ActionIcon(onClick = onPrev, enabled = hasPrev) {
             Text("‹", style = MaterialTheme.typography.titleLarge)
         }
         Text(tr("已显示 $shownStart - $shownEnd / $total 行"),
@@ -494,7 +496,7 @@ private fun ChunkBar(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
-        IconButton(onClick = onNext, enabled = hasNext) {
+        ActionIcon(onClick = onNext, enabled = hasNext) {
             Text("›", style = MaterialTheme.typography.titleLarge)
         }
     }
@@ -539,7 +541,7 @@ private fun CodeView(
 
 @Composable
 private fun ReviewAnnotationCard(review: FileReviewAnchor) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val shape = MochiRoundedRectangle(12.dp)
     Column(
         Modifier
             .fillMaxWidth()
@@ -562,7 +564,7 @@ private fun ReviewAnnotationCard(review: FileReviewAnchor) {
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = color,
                     modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                        .clip(MochiRoundedRectangle(4.dp))
                         .background(color.copy(alpha = 0.12f))
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                 )

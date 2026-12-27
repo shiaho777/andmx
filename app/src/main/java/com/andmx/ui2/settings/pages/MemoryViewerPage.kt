@@ -1,9 +1,9 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,15 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,6 +48,9 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.TextAction
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 private data class MemoryFileEntry(
     val name: String,
@@ -165,7 +164,7 @@ fun MemoryViewerPage(onBack: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MochiRoundedRectangle(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -186,7 +185,7 @@ fun MemoryViewerPage(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(
+                OutlinedAction(
                     onClick = {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
@@ -197,7 +196,7 @@ fun MemoryViewerPage(onBack: () -> Unit) {
                         }
                     },
                 ) { Text(tr("巩固记忆")) }
-                OutlinedButton(
+                OutlinedAction(
                     onClick = {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
@@ -223,7 +222,7 @@ fun MemoryViewerPage(onBack: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(4.dp))
-            OutlinedTextField(
+            M3OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -245,9 +244,9 @@ fun MemoryViewerPage(onBack: () -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MochiRoundedRectangle(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable { selected = entry }
+                        .pressAction { selected = entry }
                         .padding(14.dp),
                 ) {
                     Text(
@@ -302,7 +301,7 @@ fun MemoryViewerPage(onBack: () -> Unit) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            TextButton(
+                            TextAction(
                                 onClick = {
                                     scope.launch {
                                         withContext(Dispatchers.IO) {

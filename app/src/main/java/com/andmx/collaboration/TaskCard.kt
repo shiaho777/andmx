@@ -1,6 +1,7 @@
 package com.andmx.collaboration
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.Alignment
+import ui.feice.mochi.list.MochiListStatusChip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -9,7 +10,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.andmx.ui2.theme.TextAction
+import com.andmx.ui2.theme.TonalAction
 import java.util.UUID
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
 internal fun TaskCard(
@@ -33,20 +39,23 @@ internal fun TaskCard(
                 task.accepted -> "已采纳"
                 else -> phases[state.phase] ?: state.phase
             }
-            Text("${task.role} · $status", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(task.role, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                MochiListStatusChip(status)
+            }
             Text(target.label, style = MaterialTheme.typography.titleMedium)
             Detail(state.path.ifBlank { target.project })
             if (task.isolated) Detail("独立工作树 · 从 HEAD 开始")
             if (target.resume.isNotEmpty()) Detail("续接会话 ${target.resume}")
             if (warning != null) Text(warning, color = MaterialTheme.colorScheme.error)
             if (state.note.isNotEmpty()) Detail(state.note)
-            if (task.question.isNotBlank()) Text("待确认 · ${task.question}")
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (task.question.isNotBlank()) Text("待确认问题：${task.question}")
+            if (busy) MochiWavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
             if (!task.started || state.phase == "ready") {
-                OutlinedTextField(prompt, { prompt = it }, label = { Text("待发送内容") },
+                M3OutlinedTextField(prompt, { prompt = it }, label = { Text("待发送内容") },
                     modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 9, enabled = enabled)
                 group.firstOrNull { it.id == task.after && it.snapshot.phase == "done" }?.let { prior ->
-                    TextButton(enabled = enabled, onClick = { prompt = task.prompt + "\n\n" + prior.handoff() }) {
+                    TextAction(enabled = enabled, onClick = { prompt = task.prompt + "\n\n" + prior.handoff() }) {
                         Text("填入执行成果与来源")
                     }
                 }
@@ -57,9 +66,12 @@ internal fun TaskCard(
                     Detail(option.name)
                     Strip {
                         option.choices.forEach { choice ->
-                            FilterChip(option.value == choice.id, {
-                                board.act(task, "configure", choice.id, option.id)
-                            }, { Text(choice.name) }, enabled = enabled && state.approvals.isEmpty())
+                            MochiChip(
+                                selected = option.value == choice.id,
+                                onClick = { board.act(task, "configure", choice.id, option.id) },
+                                label = choice.name,
+                                enabled = enabled && state.approvals.isEmpty(),
+                            )
                         }
                     }
                 }
@@ -67,57 +79,57 @@ internal fun TaskCard(
                     Detail("同目录历史 · 选择后创建续接草稿")
                     Strip {
                         state.history.forEach { entry ->
-                            TextButton(onClick = { selected = entry.id; action = "resume" }) { Text(entry.name.take(42)) }
+                            TextAction(onClick = { selected = entry.id; action = "resume" }) { Text(entry.name.take(42)) }
                         }
                     }
                 }
             }
             state.approvals.forEach { approval ->
                 HorizontalDivider()
-                Text("远端请求审批 · 仅本次", style = MaterialTheme.typography.titleSmall)
+                Text("本次远端请求审批", style = MaterialTheme.typography.titleSmall)
                 SelectionContainer { Text(approval.title, style = MaterialTheme.typography.bodySmall) }
                 approval.choices.forEach { choice ->
                     val allow = choice.kind == "allow_once"
-                    TextButton(enabled = enabled, onClick = {
+                    TextAction(enabled = enabled, onClick = {
                         if (allow) { selected = approval.id; allowOption = choice.id; action = "allow" }
                         else board.act(task, "answer", choice.id, approval.id)
-                    }) { Text((if (allow) "允许一次 · " else "拒绝 · ") + choice.name) }
+                    }) { Text((if (allow) "允许一次：" else "拒绝：") + choice.name) }
                 }
-                TextButton(enabled = enabled, onClick = { board.act(task, "answer", "", approval.id) }) { Text("取消请求") }
+                TextAction(enabled = enabled, onClick = { board.act(task, "answer", "", approval.id) }) { Text("取消请求") }
             }
             Strip {
                 if (!task.started || state.phase == "ready") {
-                    FilledTonalButton(enabled = enabled && prompt.isNotBlank() && state.approvals.isEmpty(), onClick = {
+                    TonalAction(enabled = enabled && prompt.isNotBlank() && state.approvals.isEmpty(), onClick = {
                         action = if (!task.started) "prepare" else "send"
                     }) { Text(if (target.local) "本机运行" else if (!task.started) "准备远端会话" else "发送给 ${target.backend}") }
                 }
                 if (state.phase == "connecting" && warning != null) {
-                    TextButton(enabled = !busy, onClick = { action = "prepare" }) { Text("重新核对并准备") }
+                    TextAction(enabled = !busy, onClick = { action = "prepare" }) { Text("重新核对并准备") }
                 }
-                if (task.conversation > 0) TextButton(onClick = { open(task.conversation) }) { Text("打开对话") }
+                if (task.conversation > 0) TextAction(onClick = { open(task.conversation) }) { Text("打开对话") }
                 if (task.started && !state.finished) {
-                    TextButton(enabled = !busy, onClick = { board.refresh(task.id) }) { Text("刷新") }
-                    TextButton(enabled = !busy, onClick = { action = "stop" }) { Text("停止") }
+                    TextAction(enabled = !busy, onClick = { board.refresh(task.id) }) { Text("刷新") }
+                    TextAction(enabled = !busy, onClick = { action = "stop" }) { Text("停止") }
                 }
                 if (state.finished && state.canLoad && state.session.isNotBlank() && !task.isolated) {
-                    TextButton(onClick = { selected = state.session; action = "resume" }) { Text("继续会话") }
+                    TextAction(onClick = { selected = state.session; action = "resume" }) { Text("继续会话") }
                 }
-                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "详情") }
+                TextAction(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "详情") }
             }
             if (expanded) {
                 Detail("任务 ${task.id}")
                 if (state.historyText.isNotBlank()) Detail("历史\n${state.historyText.takeLast(4000)}")
                 if (state.tools.isNotEmpty()) SelectionContainer { Detail(state.tools.joinToString("\n")) }
-                OutlinedTextField(question, { question = it }, label = { Text("待确认问题 · 本机记录") }, modifier = Modifier.fillMaxWidth())
-                if (question != task.question) TextButton(onClick = { board.question(task.id, question.trim()) }) { Text("保存问题") }
-                if (task.question.isNotEmpty()) TextButton(onClick = { board.question(task.id, "") }) { Text("已解决") }
+                M3OutlinedTextField(question, { question = it }, label = { Text("待确认问题（仅记录在本机）") }, modifier = Modifier.fillMaxWidth())
+                if (question != task.question) TextAction(onClick = { board.question(task.id, question.trim()) }) { Text("保存问题") }
+                if (task.question.isNotEmpty()) TextAction(onClick = { board.question(task.id, "") }) { Text("已解决") }
             }
             if (state.text.isNotBlank()) {
                 HorizontalDivider()
                 SelectionContainer { Text(if (expanded) state.text else state.text.takeLast(800)) }
                 if (state.finished) Strip {
-                    TextButton(onClick = { handoff(task.handoff()) }) { Text("编辑并交接") }
-                    if (state.phase == "done") TextButton(enabled = task.question.isBlank(), onClick = { board.accept(task) }) {
+                    TextAction(onClick = { handoff(task.handoff()) }) { Text("编辑并交接") }
+                    if (state.phase == "done") TextAction(enabled = task.question.isBlank(), onClick = { board.accept(task) }) {
                         Text(if (task.accepted) "撤销采纳" else "采纳成果")
                     }
                 }
@@ -154,7 +166,7 @@ internal fun TaskCard(
                 }
             }
         }, confirmButton = {
-            TextButton(enabled = !busy && (action != "allow" || approval != null), onClick = {
+            TextAction(enabled = !busy && (action != "allow" || approval != null), onClick = {
                 when (action) {
                     "resume" -> board.add(listOf(Assignment(target.copy(resume = selected), "", UUID.randomUUID().toString(), "续接")))
                     "allow" -> approval?.choices?.firstOrNull { it.id == allowOption && it.kind == "allow_once" }?.let {
@@ -164,6 +176,6 @@ internal fun TaskCard(
                 }
                 action = ""
             }) { Text("确认") }
-        }, dismissButton = { TextButton(onClick = { action = "" }) { Text("取消") } })
+        }, dismissButton = { TextAction(onClick = { action = "" }) { Text("取消") } })
     }
 }

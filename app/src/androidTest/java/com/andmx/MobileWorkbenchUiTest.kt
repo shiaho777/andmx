@@ -91,7 +91,7 @@ class MobileWorkbenchUiTest {
         compose.onAllNodes(isToggleable())[0].performClick()
         compose.onNodeWithText("已完成 1 / 2").assertExists()
         compose.runOnIdle { spec = InteractiveCardSpec("统计", kind = "chart", items = listOf("通过"), values = listOf(3.0)) }
-        compose.onNodeWithText("通过 · 3.0").assertExists()
+        compose.onNode(hasText("通过") and hasText("3.0")).assertExists()
         compose.onAllNodes(hasClickAction()).assertCountEquals(0)
         compose.runOnIdle { spec = InteractiveCardSpec("表格", kind = "table", columns = listOf("结果"), rows = listOf(listOf("成功"))) }
         compose.onNodeWithText("成功").assertExists()

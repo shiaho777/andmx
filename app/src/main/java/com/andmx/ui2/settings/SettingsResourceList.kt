@@ -1,15 +1,9 @@
 package com.andmx.ui2.settings
 
-import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.pressAction
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.ui.graphics.Color
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,8 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
@@ -41,10 +35,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.andmx.ui2.theme.ActionIcon
+import com.andmx.ui2.theme.Chrome
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.list.MochiListIconTile
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListStatusChip
+import ui.feice.mochi.m3.M3OutlinedTextField
+import ui.feice.mochi.m3.M3OutlinedTextFieldDefaults
 
 @Composable
 fun ResourcePageDescription(text: String, modifier: Modifier = Modifier) {
@@ -64,27 +68,26 @@ fun ResourceSearchField(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    OutlinedTextField(
+    M3OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         shape = CircleShape,
-        textStyle = MaterialTheme.typography.bodyMedium,
-        placeholder = { Text(tr(placeholder), style = MaterialTheme.typography.bodyMedium) },
-        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
+        placeholder = { Text(tr(placeholder), style = MaterialTheme.typography.bodyLarge) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(22.dp)) },
         trailingIcon = if (value.isEmpty()) null else {
             {
-                IconButton(onClick = { onValueChange("") }) {
+                ActionIcon(onClick = { onValueChange("") }) {
                     Icon(Icons.Outlined.Close, tr("清除"), Modifier.size(18.dp))
                 }
             }
         },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.surface,
-            unfocusedContainerColor = colors.surfaceContainer,
-            unfocusedBorderColor = Color.Transparent,
-            focusedBorderColor = colors.primary.copy(alpha = .55f),
+        colors = M3OutlinedTextFieldDefaults.colors(
+            focusedContainer = colors.surface,
+            unfocusedContainer = colors.surfaceContainer,
+            focusedIndicator = colors.primary.copy(alpha = .55f),
+            unfocusedIndicator = Color.Transparent,
         ),
     )
 }
@@ -98,7 +101,7 @@ fun ResourceFilterDropdown(
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MochiRoundedRectangle(12.dp)
     Box(modifier) {
         Surface(
             shape = shape,
@@ -106,7 +109,7 @@ fun ResourceFilterDropdown(
             modifier = Modifier
                 .clip(shape)
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), shape)
-                .clickable { open = true }
+                .pressAction { open = true }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,7 +176,7 @@ fun ResourceCardGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
+    MochiSurface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
         shape = Chrome.panel,
@@ -193,19 +196,9 @@ fun ResourceRowDivider() {
 
 @Composable
 fun ResourceRowIcon(icon: ImageVector, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .size(32.dp)
-            .clip(Chrome.control)
-            .background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            null,
-            Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+    val colors = MaterialTheme.colorScheme
+    MochiListIconTile(colors.primaryContainer, modifier, colors.onPrimaryContainer, 36.dp, 12.dp) {
+        Icon(icon, null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
     }
 }
 
@@ -214,21 +207,11 @@ fun ResourceBadge(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        tr(text),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
-                RoundedCornerShape(6.dp),
-            )
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+    MochiListStatusChip(
+        text = tr(text),
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .7f),
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -241,38 +224,16 @@ fun ResourceListRow(
     onClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    val base = Modifier
-        .fillMaxWidth()
-        .then(if (onClick != null) Modifier.pressAction(onClick = onClick) else Modifier)
-        .padding(horizontal = 14.dp, vertical = 12.dp)
-        .then(modifier)
-    Row(base, verticalAlignment = Alignment.CenterVertically) {
-        ResourceRowIcon(icon)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                tr(title),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    tr(subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        if (trailing != null) {
-            Spacer(Modifier.width(8.dp))
-            trailing()
-        }
-    }
+    MochiListRow(
+        title = tr(title),
+        subtitle = subtitle.takeIf { it.isNotBlank() }?.let { tr(it) },
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        leadingStyle = MochiListLeadingStyle.Tile,
+        leadingSize = 36.dp,
+        leading = { ResourceRowIcon(icon) },
+        trailing = trailing,
+    )
 }
 
 @Composable
@@ -322,8 +283,8 @@ fun ResourceStatusBanner(message: String, onDismiss: () -> Unit, modifier: Modif
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onDismiss),
-        shape = RoundedCornerShape(10.dp),
+            .pressAction(onClick = onDismiss),
+        shape = MochiRoundedRectangle(10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
     ) {
         Text(

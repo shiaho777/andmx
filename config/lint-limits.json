@@ -1,5 +1,4 @@
 {
-  "AndroidGradlePluginVersion:com.android.application:8.5.2": 1,
   "AppBundleLocaleChanges": 1,
   "ApplySharedPref": 2,
   "ChromeOsAbiSupport": 1,
@@ -11,7 +10,7 @@
   "ModifierFactoryExtensionFunction": 1,
   "ModifierParameter": 17,
   "ObsoleteLintCustomCheck": 3,
-  "ObsoleteSdkInt": 11,
+  "ObsoleteSdkInt": 10,
   "OldTargetApi": 1,
   "QueryPermissionsNeeded": 1,
   "SdCardPath": 6,
@@ -19,5 +18,6 @@
   "StaticFieldLeak": 5,
   "TypographyEllipsis": 25,
   "UsableSpace": 3,
+  "UseKtx": 74,
   "UseTomlInstead": 3
 }

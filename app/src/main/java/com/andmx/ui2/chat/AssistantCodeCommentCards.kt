@@ -1,11 +1,12 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -50,7 +50,7 @@ fun AssistantCodeCommentCards(
         animationSpec = motion.defaultEffects,
         label = "codeCommentChevron",
     )
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MochiRoundedRectangle(12.dp)
     Column(
         modifier
             .fillMaxWidth()
@@ -61,7 +61,7 @@ fun AssistantCodeCommentCards(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable { expanded = !expanded }
+                .pressAction { expanded = !expanded }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -87,7 +87,7 @@ fun AssistantCodeCommentCards(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { ChatActionBus.openCodeReview(comment) }
+                            .pressAction { ChatActionBus.openCodeReview(comment) }
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -131,7 +131,7 @@ private fun PriorityBadge(priority: Int) {
         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
         color = color,
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(MochiRoundedRectangle(4.dp))
             .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 5.dp, vertical = 2.dp),
     )

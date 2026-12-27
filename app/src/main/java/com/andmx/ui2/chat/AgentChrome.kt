@@ -1,7 +1,11 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.effect.content.MochiCounterText
+import ui.feice.mochi.list.MochiListStatusChip
+import com.andmx.ui2.theme.pressAction
+import ui.feice.mochi.shape.MochiCapsule
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -10,12 +14,14 @@ import androidx.compose.animation.AnimatedVisibility
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.OutlinedAction
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +36,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,14 +46,10 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,9 +58,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.andmx.agent.ToolArgs
 import com.andmx.agent.UpdatePlanTool
+import ui.feice.mochi.basic.MochiWavyProgressBar
 
 private val genericApprovalReasons = setOf(
     "High risk tools require explicit approval",
@@ -123,13 +124,13 @@ fun ApprovalBanner(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (request.arguments.isNotBlank()) {
-                    TextButton(onClick = { showInput = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    TextAction(onClick = { showInput = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                         Text(tr("完整参数"))
                     }
                 }
                 if (canSetRule || suggestions.isNotEmpty()) {
                     Box {
-                        TextButton(onClick = { showRules = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        TextAction(onClick = { showRules = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                             Text(tr("授权范围"))
                         }
                         DropdownMenu(expanded = showRules, onDismissRequest = { showRules = false }) {
@@ -163,8 +164,8 @@ fun ApprovalBanner(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                OutlinedButton(onClick = onDeny) { Text(tr("拒绝")) }
-                Button(onClick = onAllow) { Text(tr("仅本次允许")) }
+                OutlinedAction(onClick = onDeny) { Text(tr("拒绝")) }
+                PrimaryAction(onClick = onAllow) { Text(tr("仅本次允许")) }
             }
         }
     }
@@ -183,7 +184,7 @@ fun ApprovalBanner(
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showInput = false }) { Text(tr("返回")) } },
+            confirmButton = { TextAction(onClick = { showInput = false }) { Text(tr("返回")) } },
         )
     }
 }
@@ -198,7 +199,7 @@ fun PlanStrip(
         modifier
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MochiRoundedRectangle(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -254,7 +255,7 @@ fun SubAgentStrip(
         modifier
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MochiRoundedRectangle(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -323,8 +324,9 @@ fun ApprovalTimelineCard(item: ApprovalItem, modifier: Modifier = Modifier) {
             tint = if (item.status == "pending") MaterialTheme.colorScheme.tertiary
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        MochiListStatusChip(label)
         Text(
-            "$label · ${item.toolName}",
+            item.toolName,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -361,11 +363,11 @@ fun SubAgentTimelineCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 3.dp)
-            .clickable {
+            .pressAction {
                 userToggled = true
                 expanded = !expanded
             },
-        shape = RoundedCornerShape(12.dp),
+        shape = MochiRoundedRectangle(12.dp),
         color = when {
             failed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f)
             running -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
@@ -461,7 +463,7 @@ fun McpStatusStrip(
         modifier
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MochiRoundedRectangle(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -475,16 +477,17 @@ fun McpStatusStrip(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         servers.forEach { s ->
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+            Row(
+                Modifier.clip(MochiCapsule).background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 12.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    "${s.name} · ${s.tools.size}",
+                Text(s.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                MochiCounterText(
+                    value = s.tools.size.toLong(),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
-                    maxLines = 1,
                 )
             }
         }
@@ -517,23 +520,23 @@ fun ContextUsageBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (lastTurnTokens > 0) "上下文 · 上轮 $lastTurnTokens" else tr("上下文"),
+                if (lastTurnTokens > 0) tr("上轮使用 $lastTurnTokens") else tr("上下文"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "~$tokens / $window · ${pct}%",
+                "~$tokens / $window (${pct}%)",
                 style = MaterialTheme.typography.labelSmall,
                 color = color,
             )
         }
-        LinearProgressIndicator(
-            progress = { ratio },
+        MochiWavyProgressBar(
+            progress = ratio,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp)
                 .height(3.dp)
-                .clip(RoundedCornerShape(999.dp)),
+                .clip(MochiCapsule),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
@@ -550,7 +553,7 @@ fun GoalStrip(
         modifier
             .fillMaxWidth()
             .padding(horizontal = Chrome.gutter, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MochiRoundedRectangle(12.dp))
             .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {

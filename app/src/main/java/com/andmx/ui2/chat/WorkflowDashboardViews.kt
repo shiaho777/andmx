@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -113,7 +113,7 @@ fun WorkflowMetricsView(
         metrics.forEach { metric ->
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(10.dp),
+                shape = MochiRoundedRectangle(10.dp),
                 tonalElevation = 1.dp,
             ) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -159,7 +159,7 @@ fun WorkflowBoardView(
             Column(Modifier.width(136.dp)) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MochiRoundedRectangle(10.dp),
                     tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -187,7 +187,7 @@ fun WorkflowBoardView(
                 lane.cards.forEach { card ->
                     Surface(
                         color = cardContainer(card.status),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MochiRoundedRectangle(8.dp),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                     ) {
                         Text(
