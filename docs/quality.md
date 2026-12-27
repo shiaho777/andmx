@@ -31,7 +31,7 @@ git status --short -- app/schemas
 
 Lint 错误必须清零。`config/lint-limits.json` 按规则记录已有警告上限，未列出的规则上限为零。AppStrings 通过反射加载的 `str_*` 资源单独统计，要求默认与英文资源键完全一致，其他新增未使用资源会失败。清理后同步降低相应数字。该门禁按数量比较，同一规则下新旧警告相互抵消时需要结合 HTML 报告审查。
 
-Lint 可能对版本目录中同一处 Android Gradle 插件声明重复提示有新版本。质量报告按文件、行、列和提示内容去重，升级 Android Gradle 插件时需核对并删除旧版本的限额。
+联网运行 Lint 时，Gradle、Android Gradle 插件和依赖库的更新提示可能比离线检查更多。对 `AndroidGradlePluginVersion` 和 `NewerVersionAvailable`，质量报告按规则、文件、行、列和提示内容去重。每个已核对的声明只允许一条更新提示，限额绑定声明文件、组件名和当前版本。升级时删除旧版本的限额，新增提示须单独核对。
 
 升级至 AGP 8.13.2 后，Lint 开始报告 74 处既有 `UseKtx` 建议，涉及偏好存储、URI、位图和数据库等调用。按规则保留该数量为上限。后续迁移时需保留同步提交结果检查及事务语义，并同步降低上限。Mochi 的组件和交互规则保持零警告。
 
@@ -59,6 +59,8 @@ python3 -B tools/device_tests.py "$SERIAL" --page-size 4096 upgrade arm64 smoke 
 | consent | 需要人工响应系统录屏授权。按提示允许两次重新启动，旋转用例在测试运行期间启用 AndMX 无障碍服务并选择整个屏幕，结束后关闭服务 |
 
 新增设备用例时维护 `tools/device_tests.py` 中的分组。清单检查拒绝重复或遗漏。脚本校验 AndroidJUnitRunner 的原始状态码、开始与完成数和最终结果，假设跳过也会失败。
+
+设备任务分别在独立的 Gradle 进程内编译旧版和候选版，编译完成后释放 JVM 再启动模拟器。若 ADB 中途断开或超时，`device.log` 会保留中断前已收到的测试输出。设备任务失败时还会记录宿主机内存、磁盘、可用的内存事件和相关内核日志，便于区分模拟器退出与应用进程退出。
 
 ### 排查 WebView 测试进程退出
 

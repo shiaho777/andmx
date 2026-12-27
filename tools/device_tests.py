@@ -71,8 +71,11 @@ def run_instrumentation(adb, names, count, flags, diagnostics):
                      "com.andmx.test/androidx.test.runner.AndroidJUnitRunner", timeout=900)
         print(result, flush=True)
         check_result(result, count)
-    except (RuntimeError, subprocess.SubprocessError):
+    except (RuntimeError, subprocess.SubprocessError) as failure:
         if diagnostics:
+            partial = getattr(failure, "output", None)
+            if partial:
+                print(partial.decode(errors="replace") if isinstance(partial, bytes) else partial, flush=True)
             for command in [
                 ("logcat", "-d", "-b", "crash", "-t", "200"),
                 ("logcat", "-d", "-b", "main", "-b", "system", "-t", "3000", "AndroidRuntime:E",

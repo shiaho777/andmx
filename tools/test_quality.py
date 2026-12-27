@@ -1,5 +1,6 @@
 import json
 import struct
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -72,6 +73,26 @@ class QualityChecks(unittest.TestCase):
             with self.subTest(after=after), self.assertRaises(ValueError):
                 lint_counts(report, limits)
 
+    def test_online_update_limits_do_not_cover_other_pins_or_files(self):
+        report = self.root / "lint.xml"
+        for rule, path, name, version in (
+            ("AndroidGradlePluginVersion", "gradle/wrapper/gradle-wrapper.properties", "Gradle", "8.14.3"),
+            ("NewerVersionAvailable", "app/build.gradle.kts", "org.tomlj:tomlj", "1.1.1"),
+            ("NewerVersionAvailable", "gradle/libs.versions.toml", "org.jetbrains.kotlin.android", "2.3.21"),
+        ):
+            prefix = f"{rule}:{path}" if rule == "NewerVersionAvailable" else rule
+            limits = {f"{prefix}:{name}:{version}": 1}
+            warning = (f'<issue severity="Warning" id="{rule}" '
+                       f'message="A newer version of {name} than {version} is available: 10.0">'
+                       f'<location file="/ci/{path}" line="3" column="7"/></issue>')
+            report.write_text(f"<issues>{warning * 2}</issues>")
+            self.assertEqual(lint_counts(report, limits), limits)
+            for before, after in [(version, "0.1"), (path, "core/build.gradle.kts"), ('line="3"', 'line="4"'),
+                                  (f"of {name} ", "of other "), ("Warning", "Error")]:
+                report.write_text(f"<issues>{warning}{warning.replace(before, after)}</issues>")
+                with self.subTest(rule=rule, after=after), self.assertRaises(ValueError):
+                    lint_counts(report, limits)
+
     def test_signed_metadata_must_match_apk_and_commit(self):
         name, code = versions(self.root)[-1]
         apk = self.root / f"andmx.{name}.APK"
@@ -131,6 +152,17 @@ class QualityChecks(unittest.TestCase):
                 check_result(bad, 1)
         with self.assertRaises(RuntimeError):
             check_result(output, 2)
+
+    def test_device_disconnect_retains_the_last_test_and_fails_without_retry(self):
+        partial = "INSTRUMENTATION_STATUS: test=launch\nINSTRUMENTATION_STATUS_CODE: 1"
+        for failure in (subprocess.CalledProcessError(255, "adb", output=partial),
+                        subprocess.TimeoutExpired("adb", 900, output=partial.encode())):
+            adb = Mock(side_effect=[failure, OSError(), OSError(), OSError(), OSError()])
+            with patch("builtins.print") as log, self.assertRaises(type(failure)) as raised:
+                run_instrumentation(adb, "com.andmx.SmokeTest", 1, [], True)
+            self.assertIs(raised.exception, failure)
+            self.assertEqual(1, sum("instrument" in call.args for call in adb.call_args_list))
+            log.assert_any_call(partial, flush=True)
 
     def test_crash_preserves_evidence_and_fails_without_retry(self):
         crash = "INSTRUMENTATION_RESULT: shortMsg=Process crashed.\nINSTRUMENTATION_CODE: 0"

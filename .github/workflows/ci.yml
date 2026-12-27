@@ -108,8 +108,9 @@ jobs:
       - name: Build previous tag and candidate with one debug signer
         run: |
           python -m pip install -r tools/requirements-device.txt
-          tools/build-upgrade-base.sh x86_64
-          ./gradlew --build-cache --stacktrace -PtestAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
+          build_args=(--no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process)
+          tools/build-upgrade-base.sh x86_64 "${build_args[@]}"
+          ./gradlew "${build_args[@]}" --build-cache --stacktrace -PtestAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -126,6 +127,15 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash -o pipefail -c 'python tools/device_tests.py emulator-5554 upgrade smoke ui ssh | tee device.log'
+      - name: Capture host diagnostics on device failure
+        if: failure()
+        run: |
+          {
+            free -h
+            df -h /
+            if [[ -r /sys/fs/cgroup/memory.events ]]; then cat /sys/fs/cgroup/memory.events; fi
+            sudo dmesg --ctime | grep -Ei 'out of memory|oom-kill|killed process|qemu-system|emulator.*segfault' | tail -n 40 || true
+          } | tee -a device.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

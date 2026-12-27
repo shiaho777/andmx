@@ -22,21 +22,27 @@ def translation_keys():
 
 def lint_counts(report, limits, translations=()):
     warnings = Counter()
-    plugin_updates = set()
+    seen_updates = set()
     for issue in ET.parse(report).getroot():
         require(issue.get("severity") not in {"Error", "Fatal"}, f"Lint error: {issue.get('message')}")
         if issue.get("severity") == "Warning":
             rule = issue.attrib["id"]
-            if rule == "AndroidGradlePluginVersion":
+            if rule in {"AndroidGradlePluginVersion", "NewerVersionAvailable"}:
                 location = issue.find("location")
                 message = issue.get("message", "")
                 update = re.fullmatch(r"A newer version of (\S+) than (\S+) is available: \S+", message)
-                if update and location is not None and Path(location.get("file", "")).match("gradle/libs.versions.toml"):
-                    rule = f"{rule}:{update[1]}:{update[2]}"
-                    key = (location.get("file"), location.get("line"), location.get("column"), message)
-                    if key in plugin_updates:
+                if update and location is not None:
+                    path = Path(location.get("file", ""))
+                    if rule == "NewerVersionAvailable":
+                        declaration = "/".join(path.parts[-2:])
+                        rule = f"{rule}:{declaration}:{update[1]}:{update[2]}"
+                    elif path.match("gradle/wrapper/gradle-wrapper.properties" if update[1] == "Gradle"
+                                    else "gradle/libs.versions.toml"):
+                        rule = f"{rule}:{update[1]}:{update[2]}"
+                    key = (rule, path, location.get("line"), location.get("column"), message)
+                    if key in seen_updates:
                         continue
-                    plugin_updates.add(key)
+                    seen_updates.add(key)
             if rule == "UnusedResources":
                 match = re.search(r"R\.string\.(str_\w+)\b", issue.get("message", ""))
                 if match and match[1] in translations:
