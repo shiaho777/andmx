@@ -190,6 +190,22 @@ dependencies {
     debugImplementation(libs.androidx.ui.test.manifest)
 }
 
+val robolectricSdks = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7").map { version ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$version")
+    ).apply { isTransitive = false }
+}
+val robolectricDir = layout.buildDirectory.dir("robolectric")
+val prepareRobolectricSdks by tasks.registering(Sync::class) {
+    from(robolectricSdks)
+    into(robolectricDir)
+}
+
+tasks.withType<Test>().configureEach {
+    inputs.files(prepareRobolectricSdks).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+}
+
 val checkRuntimeDependencies by tasks.registering {
     val sources = fileTree("src/main/java/com/andmx") {
         include("agent/**/*.kt", "data/**/*.kt", "exec/**/*.kt", "llm/**/*.kt", "workspace/**/*.kt", "mcp/**/*.kt",

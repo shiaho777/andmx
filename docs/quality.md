@@ -25,6 +25,8 @@ python3 -B tools/quality.py --jvm
 git status --short -- app/schemas
 ```
 
+首次运行 JVM 测试时，Gradle 会准备 Robolectric 的 Android 14 测试环境和 Android 15 编译资源。可以先联网执行 `./gradlew :app:prepareRobolectricSdks`。测试进程只从 `app/build/robolectric` 读取这两个 SDK。升级 Robolectric 或变更测试 API 时，同步核对 `app/build.gradle.kts` 的 `robolectricSdks`。
+
 `build/quality/quality.md` 和 `quality.json` 分开列出 JVM 实测结果和设备用例清单。带 `--tests` 的局部运行会覆盖 Gradle 报告，生成正式报告前运行完整任务。所有模块必须产出结果，失败、跳过或缺少迁移用例都会被拦截。新增 Room 版本保留旧 JSON，补齐迁移注册和旧数据回归，提交 KSP 新生成的快照。需要核对提交历史时，加 `--base <基线提交的完整 SHA>`。
 
 Lint 错误必须清零。`config/lint-limits.json` 按规则记录已有警告上限，未列出的规则上限为零。AppStrings 通过反射加载的 `str_*` 资源单独统计，要求默认与英文资源键完全一致，其他新增未使用资源会失败。清理后同步降低相应数字。该门禁按数量比较，同一规则下新旧警告相互抵消时需要结合 HTML 报告审查。
@@ -56,9 +58,11 @@ python3 -B tools/device_tests.py "$SERIAL" --page-size 4096 upgrade arm64 smoke 
 
 新增设备用例时维护 `tools/device_tests.py` 中的分组。清单检查拒绝重复或遗漏。脚本校验 AndroidJUnitRunner 的原始状态码、开始与完成数和最终结果，假设跳过也会失败。
 
-### 排查 WebView 进程退出
+### 排查 WebView 测试进程退出
 
 GitHub Actions 的模拟器自动采集失败诊断。测试失败时，下载 `quality-device` 中的 `device.log`，找到最后一个开始但未完成的测试。按时间和进程号核对 Android 的 `exit-info`、崩溃堆栈、Chromium 日志和 WebView 版本。单独出现 `Renderer process ... crash detected` 也可能是最后一个 WebView 被释放。若同一进程紧接着记录 `killing application`，再核对应用退出信号和关联 WebView 的退出回调。诊断不会重试或改写失败结果。本地仅在专用测试设备上加 `--diagnostics`，日志可能包含其他进程信息。
+
+若 `exit-info` 显示 `DEPENDENCY DIED`，在 ActivityManager 的 `Killing ... depends on provider` 记录中查找服务名。Google Play 服务重启时，依赖其 `FontsProvider` 的应用可能被系统一起终止。Debug 包使用系统表情字体，在合并清单时只移除 EmojiCompat 的自动初始化。Release 包仍保留该初始化器。
 
 `rendererExitPausesRunAndResumesOnlyTheUnfinishedAsk` 在第二次请求挂起时主动终止渲染进程，要求应用继续存活、工作流暂停、运行记录保留。显式恢复后，已完成的第一步只能执行一次。
 

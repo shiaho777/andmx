@@ -15,7 +15,7 @@
   "OldTargetApi": 1,
   "QueryPermissionsNeeded": 1,
   "SdCardPath": 6,
-  "SetJavaScriptEnabled": 8,
+  "SetJavaScriptEnabled": 7,
   "StaticFieldLeak": 5,
   "TypographyEllipsis": 25,
   "UsableSpace": 3,
