@@ -58,11 +58,21 @@ def verify_library(name, elf):
     require(loads, f"No load segment in {name}")
 
 
+def verify_startup(manifest):
+    require("androidx.emoji2.text.EmojiCompatInitializer" not in manifest,
+            "Release must not auto-load emoji fonts from an external provider")
+    for initializer in ("androidx.lifecycle.ProcessLifecycleInitializer",
+                        "androidx.profileinstaller.ProfileInstallerInitializer"):
+        require(initializer in manifest, f"Missing startup initializer: {initializer}")
+
+
 def verify_apk(apk, tools, name, code):
     metadata = subprocess.check_output([tools / "aapt", "dump", "badging", apk], text=True)
     require(metadata.startswith(f"package: name='com.andmx' versionCode='{code}' versionName='{name}'")
             and "sdkVersion:'26'" in metadata and "targetSdkVersion:'34'" in metadata
             and "application-debuggable" not in metadata, "Release metadata mismatch")
+    verify_startup(subprocess.check_output(
+        [tools / "aapt", "dump", "xmltree", apk, "AndroidManifest.xml"], text=True))
     subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", apk], check=True)
     with ZipFile(apk) as archive:
         files = archive.namelist()

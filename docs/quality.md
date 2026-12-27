@@ -62,7 +62,7 @@ python3 -B tools/device_tests.py "$SERIAL" --page-size 4096 upgrade arm64 smoke 
 
 GitHub Actions 的模拟器自动采集失败诊断。测试失败时，下载 `quality-device` 中的 `device.log`，找到最后一个开始但未完成的测试。按时间和进程号核对 Android 的 `exit-info`、崩溃堆栈、Chromium 日志和 WebView 版本。单独出现 `Renderer process ... crash detected` 也可能是最后一个 WebView 被释放。若同一进程紧接着记录 `killing application`，再核对应用退出信号和关联 WebView 的退出回调。诊断不会重试或改写失败结果。本地仅在专用测试设备上加 `--diagnostics`，日志可能包含其他进程信息。
 
-若 `exit-info` 显示 `DEPENDENCY DIED`，在 ActivityManager 的 `Killing ... depends on provider` 记录中查找服务名。Google Play 服务重启时，依赖其 `FontsProvider` 的应用可能被系统一起终止。Debug 包使用系统表情字体，在合并清单时只移除 EmojiCompat 的自动初始化。Release 包仍保留该初始化器。
+若 `exit-info` 显示 `DEPENDENCY DIED`，在 ActivityManager 的 `Killing ... depends on provider` 记录中查找服务名。Google Play 服务重启时，依赖其 `FontsProvider` 的应用可能被系统一起终止。Debug 和 Release 都使用系统表情字体，旧系统能显示的表情取决于设备字体。打包后，`tools/verify_release.py` 检查 APK 内的清单，确认没有注册 EmojiCompat 的自动下载入口，同时保留进程生命周期和性能配置初始化器。
 
 `rendererExitPausesRunAndResumesOnlyTheUnfinishedAsk` 在第二次请求挂起时主动终止渲染进程，要求应用继续存活、工作流暂停、运行记录保留。显式恢复后，已完成的第一步只能执行一次。
 

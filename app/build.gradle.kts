@@ -145,7 +145,7 @@ dependencies {
     implementation("com.github.mwiede:jsch:2.28.9")
     implementation("org.bouncycastle:bcprov-jdk18on:1.86")
     implementation(libs.androidx.core.ktx)
-    debugImplementation(libs.androidx.startup.runtime)
+    implementation(libs.androidx.startup.runtime)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)

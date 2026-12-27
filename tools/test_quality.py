@@ -8,7 +8,7 @@ from pathlib import Path
 from agent_evals import evaluate
 from device_tests import check_result, run_instrumentation, test_inventory
 from quality import history_metrics, lint_counts
-from verify_release import NOTES, ROOT, verify_library, verify_manifest, versions
+from verify_release import NOTES, ROOT, verify_library, verify_manifest, verify_startup, versions
 
 
 class QualityChecks(unittest.TestCase):
@@ -87,6 +87,17 @@ class QualityChecks(unittest.TestCase):
                 path.write_text(json.dumps({**metadata, field: "incorrect"}))
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     verify_manifest(apk, self.root, name, code, digest, cert, None)
+
+    def test_release_excludes_only_downloadable_emoji_startup(self):
+        lifecycle = "androidx.lifecycle.ProcessLifecycleInitializer"
+        profile = "androidx.profileinstaller.ProfileInstallerInitializer"
+        manifest = f"{lifecycle}\n{profile}"
+        verify_startup(manifest)
+        with self.assertRaisesRegex(ValueError, "external provider"):
+            verify_startup(manifest + "\nandroidx.emoji2.text.EmojiCompatInitializer")
+        for missing in (lifecycle, profile):
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Missing startup"):
+                verify_startup(manifest.replace(missing, ""))
 
     def test_release_requires_16k_load_segments(self):
         elf = bytearray(120)
