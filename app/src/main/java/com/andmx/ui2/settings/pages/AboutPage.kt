@@ -97,7 +97,6 @@ fun AboutPage(onBack: () -> Unit) {
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             InfoRow(tr("项目许可证"), "Apache-2.0")
-            AlpineRecoverySection()
             SettingsItem(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 title = tr("离线使用指南"),

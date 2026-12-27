@@ -158,7 +158,7 @@ fun MemoryViewerPage(onBack: () -> Unit) {
                 description = tr("在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。"),
                 checked = settings.memoryEnabled,
                 onCheckedChange = { enabled ->
-                    scope.launch { store.update(settings.copy(memoryEnabled = enabled)) }
+                    scope.launch { store.update { it.copy(memoryEnabled = enabled) } }
                 },
             )
             Spacer(Modifier.height(8.dp))

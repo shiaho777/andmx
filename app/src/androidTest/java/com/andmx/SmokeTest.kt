@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -191,13 +193,56 @@ class SmokeTest {
             .performTextInput("settings")
         compose.onNodeWithText("打开应用设置").assertIsDisplayed().performClick()
         compose.onNodeWithText("常规").assertIsDisplayed()
-        compose.onNodeWithText("代码预览").assertIsDisplayed()
+        compose.onNodeWithText("代码预览").assertDoesNotExist()
+        compose.onNodeWithText("外观").performClick()
+        compose.onNodeWithText("代码预览").performScrollTo().performClick()
+        compose.onNodeWithText("实时预览").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("代码预览").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithContentDescription("切换侧边栏").assertIsDisplayed().performClick()
         compose.onNodeWithText("设置").performClick()
         compose.onNodeWithText("常规").assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithContentDescription("切换侧边栏").assertIsDisplayed()
+    }
+
+    @Test
+    fun nestedSettingsAndWorkflowSwitchSurviveNavigation() {
+        val store = SettingsStore(compose.activity)
+        fun enabled() = runBlocking { store.settings.first().dynamicWorkflowToolsEnabled }
+        val before = enabled()
+        fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
+        fun back() = compose.onNodeWithContentDescription("返回").performClick()
+        try {
+            compose.onNodeWithContentDescription("切换侧边栏").performClick()
+            compose.onNodeWithText("设置").performClick()
+            tap("扩展管理")
+            compose.onNodeWithText("MCP 服务器").assertIsDisplayed()
+            back()
+            tap("工作区与运行环境")
+            compose.onNodeWithText("运行环境").performScrollTo().assertIsDisplayed()
+            back()
+            tap("工具与权限")
+            tap("浏览器控制")
+            compose.onNodeWithText("忽略证书校验").assertDoesNotExist()
+            back()
+            back()
+            repeat(2) { step ->
+                tap("自动化")
+                val label = "启用动态工作流工具"
+                compose.waitUntil(5_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+                val row = compose.onNodeWithText(label).performScrollTo()
+                val current = if (step == 0) before else !before
+                if (current) row.assertIsOn() else row.assertIsOff()
+                row.performClick()
+                compose.waitUntil(5_000) { enabled() != current }
+                back()
+            }
+        } finally {
+            runBlocking { store.update { it.copy(dynamicWorkflowToolsEnabled = before) } }
+        }
     }
 
     private fun openNewTask() {

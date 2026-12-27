@@ -22,7 +22,7 @@ internal typealias SaveAppearance = ((ProviderSettings) -> ProviderSettings) -> 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AppearancePage(onBack: () -> Unit) {
+internal fun AppearancePage(onBack: () -> Unit, onCodePreview: () -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = null)
@@ -45,6 +45,7 @@ internal fun AppearancePage(onBack: () -> Unit) {
                     }
                 }
                 FontSettings(prefs, save)
+                AppearanceCard { SettingsLink(SettingsPage.CODE_PREVIEW, onCodePreview) }
             }
         }
     }

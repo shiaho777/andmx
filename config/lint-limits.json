@@ -5,7 +5,6 @@
   "ChromeOsAbiSupport": 1,
   "ClickableViewAccessibility": 2,
   "ComposableNaming": 1,
-  "CustomX509TrustManager": 1,
   "DefaultLocale": 4,
   "DiscouragedApi": 1,
   "GradleDependency": 72,

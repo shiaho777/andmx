@@ -1,6 +1,9 @@
 package com.andmx.ui2.settings
 
+import com.andmx.settings.ProviderSettings
+import com.andmx.ui2.settings.pages.ToolDisplay
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsSearchTest {
@@ -51,5 +54,43 @@ class SettingsSearchTest {
     @Test
     fun noMatchReturnsEmpty() {
         assertEquals(emptyList<Pair<String, List<SettingsPage>>>(), filterSettingsGroups("nope", groups, descriptions) { it })
+    }
+
+    @Test
+    fun homeHasTwelveDestinationsAndSearchFindsAllAvailablePages() {
+        for (slim in listOf(false, true)) {
+            fun matches(query: String) = findSettings(query, slim) { it }.flatMap { it.second }
+            val home = matches(" ")
+            assertEquals(
+                listOf("常规", "外观", "模型设置", "个性化", "记忆", "子智能体", "扩展管理", "自动化",
+                    "工作区与运行环境", "工具与权限", "使用统计与诊断", "关于与更新"),
+                home.map { it.title },
+            )
+            val nested = home.flatMap { page -> settingsSections(page, slim).flatMap { it.second } }
+            val hidden = if (slim) listOf(SettingsPage.PLUGIN, SettingsPage.SKILLS) else emptyList()
+            val available = SettingsPage.entries - SettingsPage.HOME - hidden
+            assertEquals(available.sortedBy { it.name }, (home + nested).sortedBy { it.name })
+            available.forEach { assertTrue(it in matches(it.title)) }
+            hidden.forEach { assertTrue(it !in matches(it.title)) }
+            assertEquals(listOf(SettingsPage.PERSONALIZATION), matches("AGENTS.md"))
+            assertEquals(listOf(SettingsPage.AUTOMATIONS), matches("动态工作流"))
+            assertEquals(listOf(SettingsPage.WORKSPACE), matches("Alpine"))
+        }
+    }
+
+    @Test
+    fun onlyMatchingLegacyCombinationsSelectAPreset() {
+        val combinations = (0..7).map { bits ->
+            ProviderSettings(toolGroupingExplore = bits and 4 != 0,
+                toolGroupingTerminal = bits and 2 != 0, toolGroupingChanges = bits and 1 != 0)
+        }
+        assertEquals(listOf(ToolDisplay.DETAILED, null, null, null, null, null,
+            ToolDisplay.STANDARD, ToolDisplay.COMPACT), combinations.map(ToolDisplay::from))
+        for (preset in ToolDisplay.entries) {
+            val before = ProviderSettings(customInstructions = "Keep", dynamicWorkflowToolsEnabled = true)
+            val after = preset.applyTo(before)
+            assertEquals(preset, ToolDisplay.from(after))
+            assertEquals(before, ToolDisplay.STANDARD.applyTo(after))
+        }
     }
 }

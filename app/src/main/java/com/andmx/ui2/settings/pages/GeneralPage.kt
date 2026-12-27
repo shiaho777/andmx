@@ -2,22 +2,23 @@ package com.andmx.ui2.settings.pages
 
 import com.andmx.android.Capacity
 import com.andmx.android.Workbench
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.ui.graphics.Color
-import com.andmx.ui2.theme.Chrome
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.TextButton
+import com.andmx.ui2.settings.SettingsPage
+import com.andmx.ui2.settings.SettingsLink
+import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.tr
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,13 +40,13 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GeneralPage(onBack: () -> Unit) {
+fun GeneralPage(onBack: () -> Unit, open: (SettingsPage) -> Unit) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
-    val s by store.settings.collectAsState(initial = ProviderSettings())
+    val s = store.settings.collectAsState(initial = null).value ?: return
     val scope = rememberCoroutineScope()
-    fun save(u: ProviderSettings) {
-        scope.launch { store.update(u) }
+    fun save(change: (ProviderSettings) -> ProviderSettings) {
+        scope.launch { store.update(change) }
     }
     val localeValue = when (s.locale) {
         "zh", "zh-CN" -> "zh-CN"
@@ -77,7 +78,7 @@ fun GeneralPage(onBack: () -> Unit) {
                             "en-US" to "English",
                         ),
                         selected = localeValue,
-                        onSelect = { save(s.copy(locale = it)) },
+                        onSelect = { value -> save { it.copy(locale = value) } },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -87,7 +88,7 @@ fun GeneralPage(onBack: () -> Unit) {
             SettingsPanel("移动工作台") {
                 SwitchRow(
                     title = "精简模式",
-                    description = "隐藏技能、插件、扩展入口和语音按钮，收起相关搜索与提示。保留配置，已启动的任务与审批仍可处理。",
+                    description = "隐藏技能、插件和语音入口，保留已有配置。进行中的任务和审批仍可处理。",
                     checked = options.slim,
                     onCheckedChange = { Workbench.update(context, options.copy(slim = it)) },
                 )
@@ -98,9 +99,18 @@ fun GeneralPage(onBack: () -> Unit) {
                     onCheckedChange = { Workbench.update(context, options.copy(offlineVoice = it)) },
                 )
                 val budget = options.effective
+                val files = options.fileLimit(s.indexFileLimit)
+                val english = com.andmx.ui2.settings.UiLang.tag == "en"
+                val reason = if (english && options.manual == null && !options.lowRam && options.ramMiB > 0) {
+                    "${options.ramMiB} MiB RAM"
+                } else tr(options.reason)
                 StackedSettingRow(
-                    title = "资源用量 · ${budget.label}",
-                    description = "${options.reason}。缓存会话上限 ${budget.sessions}，索引上限 ${options.fileLimit(s.indexFileLimit)} 个文件，最多 ${budget.tools} 个工具并行。下次调度和索引时生效，活动任务不会被清理。",
+                    title = "${tr("资源用量")} · ${tr(budget.label)}",
+                    description = if (english) {
+                        "$reason. Cache up to ${budget.sessions} sessions, index $files files and run ${budget.tools} tools in parallel. Changes apply on the next dispatch or index build. Active tasks are kept."
+                    } else {
+                        "$reason。缓存会话上限 ${budget.sessions}，索引上限 $files 个文件，最多 ${budget.tools} 个工具并行。下次调度和索引时生效，活动任务不会被清理。"
+                    },
                 ) {
                     SegmentedRow(
                         options = listOf("auto" to "自动") + Capacity.entries.map { it.name to it.label },
@@ -111,104 +121,28 @@ fun GeneralPage(onBack: () -> Unit) {
                 }
             }
 
-            SettingsPanel(tr("回复语言")) {
-                OutlinedTextField(
-                    value = s.replyLanguage,
-                    onValueChange = { save(s.copy(replyLanguage = it.take(64))) },
-                    label = { Text(tr("模型回复语言")) },
-                    shape = Chrome.inset,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = .55f),
-                    ),
-                    placeholder = { Text(tr("留空时由模型根据对话决定")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            SettingsPanel(tr("消息流")) {
-                SwitchRow(
-                    title = tr("显示思考过程"),
-                    description = tr("在消息流中展示完整的模型思考内容；关闭时每轮仍展示第一次思考。"),
-                    checked = s.showReasoning,
-                    onCheckedChange = { save(s.copy(showReasoning = it)) },
-                )
-                PanelDivider()
-                SwitchRow(
-                    title = tr("显示待办"),
-                    description = tr("在消息流中展示 Todo 工具卡片。"),
-                    checked = s.showTodos,
-                    onCheckedChange = { save(s.copy(showTodos = it)) },
-                )
-                PanelDivider()
-                SwitchRow(
-                    title = tr("分组探索工具"),
-                    description = tr("将连续的读取和搜索工具聚合为 Explore 分组。"),
-                    checked = s.toolGroupingExplore,
-                    onCheckedChange = { save(s.copy(toolGroupingExplore = it)) },
-                )
-                PanelDivider()
-                SwitchRow(
-                    title = tr("分组显示 Agent 命令"),
-                    description = tr("将 Agent 连续执行的非只读命令合并显示。"),
-                    checked = s.toolGroupingTerminal,
-                    onCheckedChange = { save(s.copy(toolGroupingTerminal = it)) },
-                )
-                PanelDivider()
-                SwitchRow(
-                    title = tr("分组文件更改"),
-                    description = tr("将连续的 Write、Edit 和 ApplyPatch 调用聚合为 Changes 分组。"),
-                    checked = s.toolGroupingChanges,
-                    onCheckedChange = { save(s.copy(toolGroupingChanges = it)) },
-                )
-                PanelDivider()
-                SwitchRow(
-                    title = tr("提问自动继续"),
-                    description = tr("开启后，Agent 提问 5 分钟未回答会自动继续；关闭后，当前和后续提问会一直等待你的回答。"),
-                    checked = s.askAutoResolve,
-                    onCheckedChange = { save(s.copy(askAutoResolve = it)) },
-                )
-                PanelDivider()
+            SettingsPanel("输入与交互") {
                 StackedSettingRow(
                     title = tr("交互行为"),
                     description = tr("任务运行时，可将新消息加入队列，或让 Agent 在下一轮工具调用后处理。"),
                 ) {
                     SegmentedRow(
-                        options = listOf(
-                            "queue" to tr("队列"),
-                            "guide" to tr("引导"),
-                        ),
+                        options = listOf("queue" to tr("队列"), "guide" to tr("引导")),
                         selected = s.interactionBehavior,
-                        onSelect = { save(s.copy(interactionBehavior = it)) },
-                        modifier = Modifier.fillMaxWidth(),
+                        onSelect = { value -> save { it.copy(interactionBehavior = value) } },
                     )
                 }
                 PanelDivider()
-                StackedSettingRow(
-                    title = tr("状态面板展开策略"),
-                    description = tr("对话底部状态胶囊与面板的展开方式。"),
-                ) {
-                    SegmentedRow(
-                        options = listOf(
-                            "auto" to tr("自动展开"),
-                            "expanded" to tr("始终展开"),
-                            "collapsed" to tr("始终收起"),
-                        ),
-                        selected = s.summaryPanelDisplayMode,
-                        onSelect = { save(s.copy(summaryPanelDisplayMode = it)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            SettingsPanel(tr("动态工作流")) {
                 SwitchRow(
-                    title = tr("启用动态工作流工具"),
-                    description = tr("开放 CreateWorkflow、AmendWorkflow、EvalWorkflowSnippet 等 11 个工作流工具。实验能力：脚本在设备内的 WebView 沙箱执行；切换后空闲会话会重建工具面。"),
-                    checked = s.dynamicWorkflowToolsEnabled,
-                    onCheckedChange = { save(s.copy(dynamicWorkflowToolsEnabled = it)) },
+                    title = tr("提问自动继续"),
+                    description = tr("开启后，Agent 提问 5 分钟未回答会自动继续；关闭后，当前和后续提问会一直等待你的回答。"),
+                    checked = s.askAutoResolve,
+                    onCheckedChange = { value -> save { it.copy(askAutoResolve = value) } },
                 )
+                PanelDivider()
+                SettingsLink(SettingsPage.CHAT) { open(SettingsPage.CHAT) }
+                PanelDivider()
+                SettingsLink(SettingsPage.SHORTCUTS) { open(SettingsPage.SHORTCUTS) }
             }
 
             SettingsPanel(tr("通知")) {
@@ -216,14 +150,14 @@ fun GeneralPage(onBack: () -> Unit) {
                     title = tr("任务通知"),
                     description = tr("任务完成、失败或需要确认时发送系统通知。"),
                     checked = s.notification,
-                    onCheckedChange = { save(s.copy(notification = it)) },
+                    onCheckedChange = { value -> save { it.copy(notification = value) } },
                 )
                 PanelDivider()
                 SwitchRow(
                     title = tr("通知声音"),
                     description = tr("通知开启后，可单独关闭任务通知提示音。"),
                     checked = s.notificationSound,
-                    onCheckedChange = { save(s.copy(notificationSound = it)) },
+                    onCheckedChange = { value -> save { it.copy(notificationSound = value) } },
                     enabled = s.notification,
                 )
             }
@@ -233,7 +167,7 @@ fun GeneralPage(onBack: () -> Unit) {
                     title = tr("自动归档旧任务"),
                     description = tr("定时扫描最近打开过的工作区，将已完成、无未读、未置顶且超过保留期的任务自动归档。"),
                     checked = s.taskAutoArchive,
-                    onCheckedChange = { save(s.copy(taskAutoArchive = it)) },
+                    onCheckedChange = { value -> save { it.copy(taskAutoArchive = value) } },
                 )
                 PanelDivider()
                 StackedSettingRow(
@@ -249,79 +183,143 @@ fun GeneralPage(onBack: () -> Unit) {
                         ),
                         selected = s.taskAutoArchiveDays.toString(),
                         enabled = s.taskAutoArchive,
-                        onSelect = { save(s.copy(taskAutoArchiveDays = it.toInt())) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                PanelDivider()
-                StackedSettingRow(
-                    title = tr("闲时窗口"),
-                    description = tr("OffPeak 任务排入每日该时刻启动的闲时窗口（本地时间）。"),
-                ) {
-                    SegmentedRow(
-                        options = listOf(
-                            "0" to "0:00",
-                            "2" to "2:00",
-                            "4" to "4:00",
-                            "6" to "6:00",
-                            "22" to "22:00",
-                        ),
-                        selected = s.offPeakStartHour.toString(),
-                        onSelect = { save(s.copy(offPeakStartHour = it.toInt())) },
+                        onSelect = { value -> save { it.copy(taskAutoArchiveDays = value.toInt()) } },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-
-            SettingsPanel(tr("输出风格")) {
-                Text(tr("写进动态系统提示。名称为空时用 custom。正文为空则不注入。"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                OutlinedTextField(
-                    value = s.outputStyleName,
-                    onValueChange = { save(s.copy(outputStyleName = it)) },
-                    placeholder = { Text(tr("风格名称")) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = s.outputStylePrompt,
-                    onValueChange = { save(s.copy(outputStylePrompt = it)) },
-                    placeholder = { Text(tr("风格要求")) },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                )
-            }
-
-            SettingsPanel(tr("自定义指令")) {
-                Text(tr("追加到系统提示的额外指令，会在所有新任务中生效。"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                OutlinedTextField(
-                    value = s.customInstructions,
-                    onValueChange = { save(s.copy(customInstructions = it)) },
-                    placeholder = { Text(tr("追加到系统提示的额外指令…")) },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                )
-            }
-
-            ApprovalRulesSection()
         }
     }
 }
 
-/**
- * 「始终允许本项目」持久规则管理：
- * 展示当前项目的已授权规则，可单独移除或全部清空。
- */
 @Composable
-private fun ApprovalRulesSection() {
+internal fun AutomationOptions() {
+    val context = LocalContext.current
+    val store = remember { SettingsStore(context) }
+    val s = store.settings.collectAsState(initial = null).value ?: return
+    val scope = rememberCoroutineScope()
+    fun save(change: (ProviderSettings) -> ProviderSettings) {
+        scope.launch { store.update(change) }
+    }
+    StackedSettingRow(
+        title = tr("闲时窗口"),
+        description = tr("OffPeak 任务排入每日该时刻启动的闲时窗口（本地时间）。"),
+    ) {
+        SegmentedRow(
+            options = listOf(
+                "0" to "0:00",
+                "2" to "2:00",
+                "4" to "4:00",
+                "6" to "6:00",
+                "22" to "22:00",
+            ),
+            selected = s.offPeakStartHour.toString(),
+            onSelect = { value -> save { it.copy(offPeakStartHour = value.toInt()) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    PanelDivider()
+    SettingsPanel("实验功能") {
+        SwitchRow(
+            title = tr("启用动态工作流工具"),
+            description = tr("允许 Agent 创建和运行工作流脚本。在下一轮对话生效，正在执行的任务不受影响。"),
+            checked = s.dynamicWorkflowToolsEnabled,
+            onCheckedChange = { value -> save { it.copy(dynamicWorkflowToolsEnabled = value) } },
+        )
+    }
+}
+
+internal enum class ToolDisplay(val label: String, val explore: Boolean, val terminal: Boolean, val changes: Boolean) {
+    COMPACT("精简", true, true, true),
+    STANDARD("标准", true, true, false),
+    DETAILED("详细", false, false, false);
+
+    fun applyTo(settings: ProviderSettings) = settings.copy(
+        toolGroupingExplore = explore,
+        toolGroupingTerminal = terminal,
+        toolGroupingChanges = changes,
+    )
+
+    companion object {
+        fun from(settings: ProviderSettings) = entries.firstOrNull {
+            it.explore == settings.toolGroupingExplore && it.terminal == settings.toolGroupingTerminal &&
+                it.changes == settings.toolGroupingChanges
+        }
+    }
+}
+
+@Composable
+internal fun ChatDisplayPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val store = remember { SettingsStore(context) }
+    val s = store.settings.collectAsState(initial = null).value ?: return
+    val scope = rememberCoroutineScope()
+    fun save(change: (ProviderSettings) -> ProviderSettings) {
+        scope.launch { store.update(change) }
+    }
+    SettingsScaffold("对话显示", onBack) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            SettingsPanel(tr("消息流")) {
+                SwitchRow(
+                    title = tr("显示思考过程"),
+                    description = tr("在消息流中展示完整的模型思考内容；关闭时每轮仍展示第一次思考。"),
+                    checked = s.showReasoning,
+                    onCheckedChange = { value -> save { it.copy(showReasoning = value) } },
+                )
+                PanelDivider()
+                SwitchRow(
+                    title = tr("显示待办"),
+                    description = tr("在消息流中展示 Todo 工具卡片。"),
+                    checked = s.showTodos,
+                    onCheckedChange = { value -> save { it.copy(showTodos = value) } },
+                )
+                PanelDivider()
+                val display = ToolDisplay.from(s)
+                StackedSettingRow(
+                    title = tr("工具调用显示方式"),
+                    description = tr(if (display == null) "正在沿用原有分组，选择下方选项后才会更改。"
+                        else "精简合并同类操作，标准单列文件更改，详细逐条显示。"),
+                ) {
+                    SegmentedRow(
+                        options = ToolDisplay.entries.map { it.name to tr(it.label) },
+                        selected = display?.name.orEmpty(),
+                        onSelect = { id -> save(ToolDisplay.valueOf(id)::applyTo) },
+                    )
+                }
+                PanelDivider()
+                AdvancedSettings {
+                    StackedSettingRow(
+                        title = tr("状态面板展开策略"),
+                        description = tr("对话底部状态胶囊与面板的展开方式。"),
+                    ) {
+                        SegmentedRow(
+                            options = listOf(
+                                "auto" to tr("自动展开"),
+                                "expanded" to tr("始终展开"),
+                                "collapsed" to tr("始终收起"),
+                            ),
+                            selected = s.summaryPanelDisplayMode,
+                            onSelect = { value -> save { it.copy(summaryPanelDisplayMode = value) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AdvancedSettings(initiallyOpen: Boolean = false, content: @Composable () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(initiallyOpen) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(tr(if (expanded) "收起高级选项" else "展开高级选项"))
+    }
+    if (expanded) content()
+}
+
+@Composable
+internal fun ApprovalRulesSection() {
     val context = LocalContext.current
     val store = remember { com.andmx.agent.ApprovalRuleStore(context) }
     val rules by store.rules.collectAsState()
@@ -332,9 +330,12 @@ private fun ApprovalRulesSection() {
         )
     }
     val current = rules[projectKey].orEmpty()
-    if (current.isEmpty()) return
 
     SettingsPanel(tr("项目权限规则")) {
+        if (current.isEmpty()) {
+            Text(tr("当前项目没有已保存的权限规则。"), modifier = Modifier.padding(vertical = 12.dp))
+            return@SettingsPanel
+        }
         Text(tr("本项目内的持久规则：始终允许 / 每次询问 / 始终拒绝。移除后对应操作回到按模式判定。"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

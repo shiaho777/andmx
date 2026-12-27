@@ -90,6 +90,75 @@ class TaskComposerTest {
     }
 
     @Test
+    fun workflowSwitchChangesToolsOnTheNextTurnOfTheSameConversation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ConversationRepository(context)
+        val providers = ProviderStore(context)
+        val settings = SettingsStore(context)
+        val before = settings.settings.first()
+        val controller = ChatController.get(context)
+        val provider = "andmx-workflow-fixture"
+        val id = repo.createConversation(selectedProject(context), "Workflow tools")
+        val server = MockWebServer()
+        val results = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val names = listOf("CreateWorkflow", "AmendWorkflow", "ListWorkflowRuns")
+        server.dispatcher = object : Dispatcher() {
+            private var pendingCall: String? = null
+
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = JSONObject(request.body.readUtf8())
+                if (!body.has("tools")) return MockResponse().setResponseCode(400)
+                val callId = pendingCall
+                val event = if (callId == null) {
+                    pendingCall = "lookup_${results.size}"
+                    val args = JSONObject.quote("""{"query":"select:${names.joinToString(",")}","max_results":3}""")
+                    """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"$pendingCall","type":"function","function":{"name":"ToolSearch","arguments":$args}}]}}]}""" +
+                        "\n\n" + """data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"""
+                } else {
+                    val messages = body.getJSONArray("messages")
+                    val result = (0 until messages.length()).map { messages.getJSONObject(it) }
+                        .firstOrNull { it.optString("tool_call_id") == callId }
+                    results.add(result?.optString("content").orEmpty())
+                    pendingCall = null
+                    """data: {"choices":[{"delta":{"content":"Done"}}]}""" +
+                        "\n\n" + """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"""
+                }
+                return MockResponse().setHeader("Content-Type", "text/event-stream").setBody("$event\n\ndata: [DONE]\n\n")
+            }
+        }
+        try {
+            server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+            providers.upsert(ProviderDefinition(
+                id = provider, name = provider, kind = ProviderKind.OPENAI,
+                baseUrl = server.url("/v1").toString(), apiKey = "fixture",
+                models = mapOf("fixture" to ModelDefinition(contextWindow = 64000)),
+                requestMaxRetries = 0, streamMaxRetries = 0,
+            ))
+            repo.addMessage(id, "user", "Prior message")
+            repo.addMessage(id, "assistant", "Prior answer")
+            listOf(false, true, false).forEachIndexed { index, enabled ->
+                settings.update {
+                    it.copy(activeProviderId = provider, model = "fixture", dynamicWorkflowToolsEnabled = enabled)
+                }
+                withTimeout(30000) { controller.launchTurn(id, "Turn $index").join() }
+                assertEquals(index + 1, results.size)
+                val result = results.last()
+                if (enabled) {
+                    names.forEach { assertTrue("Missing $it in ${result.take(120)}", it in result) }
+                    assertTrue("parameters" in result)
+                } else {
+                    assertTrue(result.take(120), "No matching deferred tools found" in result)
+                }
+            }
+        } finally {
+            settings.update(before)
+            providers.delete(provider)
+            repo.delete(id)
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun newTaskUsesFullAccessBeforeAndAfterPlanning() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = ConversationRepository(context)

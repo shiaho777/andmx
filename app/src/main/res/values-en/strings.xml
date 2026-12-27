@@ -11,12 +11,9 @@
     <string name="str_0008">"Mark as unread"</string>
     <string name="str_0009">"Mark as read"</string>
     <string name="str_0010">"Enable dynamic workflow tools"</string>
-    <string name="str_0011">"Expose the eleven workflow tools, including CreateWorkflow, AmendWorkflow, and EvalWorkflowSnippet. Experimental: scripts run in the on-device WebView sandbox. Toggling rebuilds the tool surface for idle chats."</string>
-    <string name="str_0012">"Consecutive Write, Edit, and ApplyPatch calls are grouped as Changes."</string>
     <string name="str_0013">"Save long-term context in the workspace. New chats pick it up. This can add model calls and token cost."</string>
     <string name="str_0014">"Accessibility taps, swipes, and reads the current screen. Screen capture lasts for this run and must be allowed again after the process exits."</string>
     <string name="str_0015">"Saved rules for this project: always allow, ask each time, or always deny. Removing one sends that action back to the current mode."</string>
-    <string name="str_0016">"When on, page fetch and search skip HTTPS certificate checks. Only those two are affected."</string>
     <string name="str_0017">"Manage project and user skills. After enabling, use $skill-name in chat."</string>
     <string name="str_0018">"Manage Markdown files for custom subagents."</string>
     <string name="str_0020">"Periodically scan recent workspaces and archive tasks that are done, read, not pinned, and past the keep window."</string>
@@ -30,8 +27,6 @@
     <string name="str_0028">"Index the repo to speed up file mentions and search. Everything stays on this device."</string>
     <string name="str_0029">"Fetch the provider\'s /models list, then search and check the ones to add."</string>
     <string name="str_0031">"Git URL of a repo that contains SKILL.md. It is cloned into the skills folder."</string>
-    <string name="str_0032">"Written into the dynamic system prompt. An empty name becomes custom. Empty text is not injected."</string>
-    <string name="str_0033">"Group consecutive non-read-only commands run by the agent."</string>
     <string name="str_0034">"The plugin declares this MCP server, but it did not load. Check the plugin diagnostics."</string>
     <string name="str_0036">"Off-peak tasks wait for the daily window that starts at this local time."</string>
     <string name="str_0037">"Show the full thinking trace. When this is off, each turn still shows the first thought."</string>
@@ -50,18 +45,15 @@
     <string name="str_0050">"This skill folder has no SKILL.md, so it may not load."</string>
     <string name="str_0051">"A task can be archived only after it has been quiet for this long."</string>
     <string name="str_0052">"Open a local project from chat or files, then index it here."</string>
-    <string name="str_0053">"Consecutive reads and searches are grouped as Explore."</string>
     <string name="str_0054">"JSON object, for example Authorization."</string>
     <string name="str_0055">"After you send a message, each model call shows up here, newest first."</string>
     <string name="str_0056">"This MCP server ships with a plugin and loads when that plugin is on."</string>
     <string name="str_0057">"The runtime starts it by this name (subagent_type)"</string>
     <string name="str_0058">"See whether accessibility and screen capture are on, and open system settings."</string>
     <string name="str_0059">"Text size for the app. Icons and layout stay the same."</string>
-    <string name="str_0060">"Extra system-prompt instructions. They apply to new tasks."</string>
     <string name="str_0061">"Importing Chrome sign-in only works on desktop."</string>
     <string name="str_0062">"No models yet. Fetch the list, or type an ID."</string>
     <string name="str_0063">"Android SDK root. Empty means detect it."</string>
-    <string name="str_0064">"Pick the model used for each Claude slot"</string>
     <string name="str_0065">"Copy a whole directory inside Alpine and use it as a plugin."</string>
     <string name="str_0066">"Put the workspace instructions into this subagent when it starts."</string>
     <string name="str_0067">"Reading local chat history. This can take a moment."</string>
@@ -76,7 +68,6 @@
     <string name="str_0076">"Consolidated long-term memory (phase 2)"</string>
     <string name="str_0077">"Role, limits, and rules for this subagent..."</string>
     <string name="str_0078">"No closer catalog rule. Filled the default context"</string>
-    <string name="str_0079">"Page fetching, certificate checks and cache"</string>
     <string name="str_0080">"This memory file is over the 5 MiB preview limit."</string>
     <string name="str_0081">"When notifications are on, the sound can be turned off on its own."</string>
     <string name="str_0082">"SSE uses the same HTTP client."</string>
@@ -124,7 +115,6 @@
     <string name="str_0124">"Hooks declared by enabled plugins."</string>
     <string name="str_0125">"This plugin has nothing to show."</string>
     <string name="str_0126">"Enter a base URL first"</string>
-    <string name="str_0127">"Extra instructions appended to the system prompt…"</string>
     <string name="str_0128">"Wrap code when a line is too long."</string>
     <string name="str_0129">"Executable, for example npx"</string>
     <string name="str_0130">"Use 3–50 characters"</string>
@@ -136,7 +126,6 @@
     <string name="str_0136">"Create a skill with the agent"</string>
     <string name="str_0137">"Use the current client version."</string>
     <string name="str_0138">"Default API level"</string>
-    <string name="str_0139">"Claude model mapping"</string>
     <string name="str_0140">"That JSON can\'t be turned back into the form"</string>
     <string name="str_0141">"Edit one server at a time."</string>
     <string name="str_0142">"Context window must be a positive integer"</string>
@@ -225,9 +214,6 @@
     <string name="str_0225">"Select all results"</string>
     <string name="str_0226">"Built-in subagents"</string>
     <string name="str_0227">"Couldn\'t save the credential"</string>
-    <string name="str_0228">"Group explore tools"</string>
-    <string name="str_0229">"Group file changes"</string>
-    <string name="str_0230">"Group agent commands"</string>
     <string name="str_0232">"Cycle thinking level"</string>
     <string name="str_0233">"Thought level"</string>
     <string name="str_0234">"Delete subagent"</string>
@@ -237,17 +223,13 @@
     <string name="str_0238">"Nothing in the marketplace"</string>
     <string name="str_0239">"Enable page fetch"</string>
     <string name="str_0240">"Keep tasks for"</string>
-    <string name="str_0241">"Current streak"</string>
     <string name="str_0242">"must be a string"</string>
-    <string name="str_0243">"Ignore certificate checks"</string>
     <string name="str_0244">"Description (optional)"</string>
     <string name="str_0245">"Continue if a question waits"</string>
     <string name="str_0246">"Plugin subagents"</string>
     <string name="str_0247">"New subagent"</string>
     <string name="str_0248">"Show thinking"</string>
     <string name="str_0249">"No model calls yet"</string>
-    <string name="str_0250">"Longest chat"</string>
-    <string name="str_0251">"Longest streak"</string>
     <string name="str_0252">"Model calls"</string>
     <string name="str_0253">"No skills available"</string>
     <string name="str_0254">"Add automation"</string>
@@ -418,7 +400,6 @@
     <string name="str_0420">"Light model"</string>
     <string name="str_0421">"Input types"</string>
     <string name="str_0422">"Output types"</string>
-    <string name="str_0423">"Output style"</string>
     <string name="str_0424">"Remote mode"</string>
     <string name="str_0425">"Connection failed"</string>
     <string name="str_0426">"Connection test"</string>
@@ -426,8 +407,6 @@
     <string name="str_0428">"Reload"</string>
     <string name="str_0429">"Off-peak window"</string>
     <string name="str_0430">"Color"</string>
-    <string name="str_0431">"Style name"</string>
-    <string name="str_0432">"Style instructions"</string>
     <string name="str_0433">"Default permission"</string>
     <string name="str_0434">"Default level"</string>
     <string name="str_0435">"At least"</string>
@@ -550,7 +529,6 @@
     <string name="str_0552">"Cache"</string>
     <string name="str_0553">"Build"</string>
     <string name="str_0554">"Personalization"</string>
-    <string name="str_0555">"Write global instructions for this device\'s agent in later chats."</string>
     <string name="str_0556">"Applies to this device\'s agent in later chats. Remote devices need their own setup."</string>
     <string name="str_0557">"For example: keep answers concise; give the conclusion first, then the reasoning."</string>
     <string name="str_0558">"Unsaved changes"</string>
@@ -620,7 +598,7 @@
     <string name="str_0629">"Connect to a remote workspace over SSH, then pick a directory in this window."</string>
     <string name="str_0630">"Write a cancellable debounce function in Kotlin and explain it line by line"</string>
     <string name="str_0631">"The first push publishes this branch and sets its upstream."</string>
-    <string name="str_0632">"No MCP servers yet. Add them in Settings → MCP."</string>
+    <string name="str_0632">"No MCP servers yet. Add them in Settings → Extensions → MCP servers."</string>
     <string name="str_0633">"Usage: /expert resume &lt;runId&gt;"</string>
     <string name="str_0634">"Host or IP, for example 192.168.1.100"</string>
     <string name="str_0635">"Usage: /mcp connect &lt;server&gt;"</string>
@@ -631,7 +609,7 @@
     <string name="str_0640">"File changes after that point are restored too. This can\'t be undone."</string>
     <string name="str_0641">"Compact the context before switching so the next model doesn\'t overflow immediately."</string>
     <string name="str_0642">"No goal yet. Usage: /goal &lt;text&gt;"</string>
-    <string name="str_0643">"No skills installed. Add them in Settings → Skills."</string>
+    <string name="str_0643">"No skills installed. Add them in Settings → Extensions → Skills."</string>
     <string name="str_0644">"Usage: /dwf resume &lt;runId&gt;"</string>
     <string name="str_0645">"Files changed outside are skipped. This can\'t be undone."</string>
     <string name="str_0646">"Can\'t compact while a task is running. Wait, then switch."</string>

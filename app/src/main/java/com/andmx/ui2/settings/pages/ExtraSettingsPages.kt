@@ -103,6 +103,7 @@ fun AutomationsPage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            AutomationOptions()
             Text(tr("新建"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
             OutlinedTextField(
                 value = title,
@@ -509,7 +510,7 @@ fun ComputerUsePage(onBack: () -> Unit) {
                 checked = settings.androidUseEnabled,
                 onCheckedChange = { on ->
                     if (!on) ScreenCaptureService.stop(context)
-                    scope.launch { store.update(settings.copy(androidUseEnabled = on)) }
+                    scope.launch { store.update { it.copy(androidUseEnabled = on) } }
                 },
             )
             val control by com.andmx.computeruse.ScreenControl.changes.collectAsState()
@@ -579,9 +580,6 @@ fun BrowserSettingsPage(onBack: () -> Unit) {
     val s by store.settings.collectAsState(initial = ProviderSettings())
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
-    fun save(next: ProviderSettings) {
-        scope.launch { store.update(next) }
-    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = { backAppBar(tr("浏览器控制"), onBack) },
@@ -594,15 +592,7 @@ fun BrowserSettingsPage(onBack: () -> Unit) {
                     title = tr("开启网页抓取"),
                     description = tr("关闭后，新会话不再提供 WebFetch 和网页搜索。"),
                     checked = s.browserControlEnabled,
-                    onCheckedChange = { save(s.copy(browserControlEnabled = it)) },
-                )
-            }
-            SettingsGroup(tr("安全")) {
-                SwitchRow(
-                    title = tr("忽略证书校验"),
-                    description = tr("开启后，网页抓取和搜索不再校验 HTTPS 证书。只影响这两项，不影响系统浏览器。"),
-                    checked = s.allowInsecureCertificates,
-                    onCheckedChange = { save(s.copy(allowInsecureCertificates = it)) },
+                    onCheckedChange = { on -> scope.launch { store.update { it.copy(browserControlEnabled = on) } } },
                 )
             }
             SettingsGroup(tr("浏览器数据")) {
@@ -650,7 +640,7 @@ fun ShortcutsPage(onBack: () -> Unit) {
             binding.contains(query, ignoreCase = true)
     }
     fun save(next: Map<String, String>) {
-        scope.launch { store.update(settings.copy(shortcutBindings = SessionShortcuts.serialize(next))) }
+        scope.launch { store.update { it.copy(shortcutBindings = SessionShortcuts.serialize(next)) } }
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,

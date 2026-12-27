@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.andmx.agent.ext.ExtensionHost
 import com.andmx.exec.alpine.*
+import com.andmx.ui2.settings.tr
 import org.andmx.runtime.LinuxRuntime
 import kotlinx.coroutines.*
 
@@ -52,9 +53,9 @@ internal fun AlpineRecoverySection() {
             "新会话使用新配置。请重新启动应用以释放已加载的工具。"
         }
     }
-    OutlinedButton(onClick = { open = true; preflight = ""; run { "" } }) { Text(if (safe) "Alpine · 安全模式已开启" else "Alpine 启动与救援") }
+    OutlinedButton(onClick = { open = true; preflight = ""; run { "" } }) { Text(tr(if (safe) "Alpine · 安全模式已开启" else "Alpine 启动与救援")) }
     if (!open) return
-    AlertDialog(onDismissRequest = { if (!busy) open = false }, title = { Text("Alpine 启动与救援") },
+    AlertDialog(onDismissRequest = { if (!busy) open = false }, title = { Text(tr("Alpine 启动与救援")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recovery.issue(context)?.let { Text(it.advice, color = MaterialTheme.colorScheme.error) }

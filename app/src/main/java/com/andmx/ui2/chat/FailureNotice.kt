@@ -60,7 +60,7 @@ internal fun FailureNotice(message: String, close: () -> Unit, settings: (Settin
                 close()
                 when (action) {
                     RecoveryAction.MODEL -> settings(SettingsPage.MODEL)
-                    RecoveryAction.ALPINE -> settings(SettingsPage.ABOUT)
+                    RecoveryAction.ALPINE -> settings(SettingsPage.WORKSPACE)
                     RecoveryAction.COMPACT -> compact()
                 }
             }) { Text(action.label) }

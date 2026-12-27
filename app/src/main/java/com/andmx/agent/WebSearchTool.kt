@@ -117,7 +117,6 @@ class HttpWebSearchApiClient : WebSearchApiClient {
             setRequestProperty("User-Agent", "Mozilla/5.0 (Android) AndMX")
             setRequestProperty("Accept", "application/json")
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
-            WebFetchPolicy.apply(this)
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
@@ -214,7 +213,6 @@ class HttpWebSearchClient : WebSearchClient {
             connectTimeout = 15_000
             readTimeout = 20_000
             setRequestProperty("User-Agent", "Mozilla/5.0 (Android) AndMX")
-            WebFetchPolicy.apply(this)
         }
         return conn.inputStream.bufferedReader().use(BufferedReader::readText).also { conn.disconnect() }
     }

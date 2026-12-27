@@ -49,10 +49,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import com.andmx.ui2.product.LocalOpenProductIntro
 import com.andmx.ui2.product.PreviewUpdatePage
 import com.andmx.ui2.product.ProductPrivacyPage
+import com.andmx.ui2.settings.pages.AlpineRecoverySection
+import com.andmx.ui2.settings.pages.ApprovalRulesSection
+import com.andmx.ui2.settings.pages.ChatDisplayPage
 import com.andmx.ui2.settings.pages.AboutPage
 import com.andmx.ui2.settings.pages.CodePreviewPage
 import com.andmx.ui2.settings.pages.CommandPage
@@ -86,6 +87,12 @@ enum class SettingsPage(val title: String, val icon: ImageVector) {
     HOME("设置", Icons.Outlined.Tune),
     APPEARANCE("外观", Icons.Outlined.Palette),
     GENERAL("常规", Icons.Outlined.Tune),
+    CHAT("对话显示", Icons.AutoMirrored.Outlined.List),
+    EXTENSIONS("扩展管理", Icons.Outlined.Extension),
+    WORKSPACE("工作区与运行环境", Icons.Outlined.Terminal),
+    TOOLS("工具与权限", Icons.Outlined.Security),
+    INSIGHTS("使用统计与诊断", Icons.Outlined.QueryStats),
+    HELP("关于与更新", Icons.Outlined.Info),
     PERSONALIZATION("个性化", Icons.Outlined.Person),
     CODE_PREVIEW("代码预览", Icons.Outlined.Code),
     MODEL("模型设置", Icons.Outlined.Dns),
@@ -116,57 +123,90 @@ fun SettingsScreen(
     onClose: () -> Unit = {},
     initialPage: SettingsPage = SettingsPage.HOME,
 ) {
-    var page by remember { mutableStateOf(initialPage) }
-    LaunchedEffect(initialPage) {
-        page = initialPage
-    }
-    val backFromPage = {
-        if (page == SettingsPage.MODEL && initialPage == SettingsPage.MODEL) onClose()
-        else page = SettingsPage.HOME
-    }
-    BackHandler(enabled = true) {
-        if (page != SettingsPage.HOME) backFromPage() else onClose()
-    }
-
+    var stack by rememberSaveable(initialPage) { mutableStateOf(listOf(initialPage.name)) }
+    val page = SettingsPage.valueOf(stack.last())
     val openIntro = LocalOpenProductIntro.current
-    val home = rememberSaveableStateHolder()
+    val state = rememberSaveableStateHolder()
+    val open: (SettingsPage) -> Unit = { next ->
+        if (next == SettingsPage.QUICK_START) openIntro()
+        else if (next != page) stack = stack + next.name
+    }
+    val backFromPage: () -> Unit = {
+        if (stack.size == 1) onClose()
+        else {
+            state.removeState(stack.last())
+            stack = stack.dropLast(1)
+        }
+    }
+    BackHandler(onBack = backFromPage)
+
     PageTransition(
         targetState = page,
         isRoot = { it == SettingsPage.HOME },
         label = "settingsPage",
         modifier = modifier.fillMaxSize(),
     ) { target ->
-        when (target) {
-            SettingsPage.HOME -> home.SaveableStateProvider("home") {
-                SettingsHome(onOpen = { selection ->
-                    if (selection == SettingsPage.QUICK_START) openIntro() else page = selection
-                }, onClose = onClose)
-            }
-            SettingsPage.APPEARANCE -> AppearancePage(backFromPage)
-            SettingsPage.GENERAL -> GeneralPage(backFromPage)
-            SettingsPage.PERSONALIZATION -> PersonalizationPage(backFromPage)
-            SettingsPage.CODE_PREVIEW -> CodePreviewPage(backFromPage)
-            SettingsPage.MODEL -> ModelPage(backFromPage)
-            SettingsPage.SKILLS -> SkillsPage(onBack = backFromPage, onCloseSettings = onClose)
-            SettingsPage.SUBAGENT -> SubAgentPage(backFromPage)
-            SettingsPage.MCP -> McpPage(backFromPage)
-            SettingsPage.PLUGIN -> PluginPage(backFromPage)
-            SettingsPage.COMMAND -> CommandPage(backFromPage)
-            SettingsPage.AUTOMATIONS -> AutomationsPage(backFromPage)
-            SettingsPage.HOOKS -> HooksPage(backFromPage)
-            SettingsPage.BROWSER -> BrowserSettingsPage(backFromPage)
-            SettingsPage.COMPUTER -> ComputerUsePage(backFromPage)
-            SettingsPage.SHORTCUTS -> ShortcutsPage(backFromPage)
-            SettingsPage.WORKSPACE_SEARCH -> WorkspaceIgnorePage(backFromPage)
-            SettingsPage.INDEX -> IndexPage(backFromPage)
-            SettingsPage.USAGE -> UsagePage(backFromPage)
-            SettingsPage.MODEL_TRAJECTORY -> ModelTrajectoryPage(backFromPage)
-            SettingsPage.MEMORY -> MemoryViewerPage(backFromPage)
-            SettingsPage.QUICK_START -> Unit
-            SettingsPage.PRIVACY -> ProductPrivacyPage(backFromPage, navigate = { page = it })
-            SettingsPage.UPDATES -> PreviewUpdatePage(backFromPage)
-            SettingsPage.ABOUT -> AboutPage(backFromPage)
+        state.SaveableStateProvider(target.name) {
+            SettingsContent(target, open, backFromPage, onClose)
         }
+    }
+}
+
+@Composable
+private fun SettingsContent(
+    target: SettingsPage,
+    open: (SettingsPage) -> Unit,
+    backFromPage: () -> Unit,
+    onClose: () -> Unit,
+) {
+    when (target) {
+        SettingsPage.HOME -> SettingsHome(onOpen = open, onClose = onClose)
+        SettingsPage.GENERAL -> GeneralPage(backFromPage, open)
+        SettingsPage.CHAT -> ChatDisplayPage(backFromPage)
+        SettingsPage.APPEARANCE -> AppearancePage(backFromPage) { open(SettingsPage.CODE_PREVIEW) }
+        SettingsPage.EXTENSIONS, SettingsPage.WORKSPACE, SettingsPage.TOOLS,
+        SettingsPage.INSIGHTS, SettingsPage.HELP -> {
+            SettingsScaffold(target.title, backFromPage) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Column(
+                        Modifier.widthIn(max = Chrome.maxReadingWidth)
+                            .fillMaxWidth().padding(vertical = 12.dp),
+                    ) {
+                        SettingsList(settingsSections(target, com.andmx.android.Workbench.read().slim), open)
+                        if (target == SettingsPage.WORKSPACE) {
+                            Column(Modifier.padding(horizontal = Chrome.gutter)) {
+                                SettingsGroup("运行环境") { AlpineRecoverySection() }
+                            }
+                        }
+                        if (target == SettingsPage.TOOLS) {
+                            Column(Modifier.padding(horizontal = Chrome.gutter)) { ApprovalRulesSection() }
+                        }
+                    }
+                }
+            }
+        }
+        SettingsPage.PERSONALIZATION -> PersonalizationPage(backFromPage)
+        SettingsPage.CODE_PREVIEW -> CodePreviewPage(backFromPage)
+        SettingsPage.MODEL -> ModelPage(backFromPage)
+        SettingsPage.SKILLS -> SkillsPage(onBack = backFromPage, onCloseSettings = onClose)
+        SettingsPage.SUBAGENT -> SubAgentPage(backFromPage)
+        SettingsPage.MCP -> McpPage(backFromPage)
+        SettingsPage.PLUGIN -> PluginPage(backFromPage)
+        SettingsPage.COMMAND -> CommandPage(backFromPage)
+        SettingsPage.AUTOMATIONS -> AutomationsPage(backFromPage)
+        SettingsPage.HOOKS -> HooksPage(backFromPage)
+        SettingsPage.BROWSER -> BrowserSettingsPage(backFromPage)
+        SettingsPage.COMPUTER -> ComputerUsePage(backFromPage)
+        SettingsPage.SHORTCUTS -> ShortcutsPage(backFromPage)
+        SettingsPage.WORKSPACE_SEARCH -> WorkspaceIgnorePage(backFromPage)
+        SettingsPage.INDEX -> IndexPage(backFromPage)
+        SettingsPage.USAGE -> UsagePage(backFromPage)
+        SettingsPage.MODEL_TRAJECTORY -> ModelTrajectoryPage(backFromPage)
+        SettingsPage.MEMORY -> MemoryViewerPage(backFromPage)
+        SettingsPage.QUICK_START -> Unit
+        SettingsPage.PRIVACY -> ProductPrivacyPage(backFromPage, navigate = open)
+        SettingsPage.UPDATES -> PreviewUpdatePage(backFromPage)
+        SettingsPage.ABOUT -> AboutPage(backFromPage)
     }
 }
 
@@ -177,52 +217,8 @@ private fun SettingsHome(
     onClose: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val groups = listOf(
-        tr("基础设置") to listOf(
-            SettingsPage.GENERAL, SettingsPage.APPEARANCE, SettingsPage.CODE_PREVIEW, SettingsPage.MODEL,
-            SettingsPage.BROWSER, SettingsPage.COMPUTER, SettingsPage.SHORTCUTS,
-            SettingsPage.WORKSPACE_SEARCH,
-        ),
-        tr("Agent 能力") to listOf(
-            SettingsPage.PERSONALIZATION, SettingsPage.MEMORY, SettingsPage.SUBAGENT, SettingsPage.PLUGIN,
-            SettingsPage.MCP, SettingsPage.SKILLS, SettingsPage.COMMAND,
-            SettingsPage.AUTOMATIONS, SettingsPage.HOOKS,
-        ),
-        tr("数据与统计") to listOf(
-            SettingsPage.INDEX, SettingsPage.USAGE, SettingsPage.MODEL_TRAJECTORY,
-        ),
-        tr("帮助与支持") to listOf(SettingsPage.QUICK_START, SettingsPage.PRIVACY, SettingsPage.UPDATES, SettingsPage.ABOUT),
-    )
-    val descriptions = mapOf(
-        SettingsPage.APPEARANCE to tr("明暗模式、字体与字号"),
-        SettingsPage.GENERAL to tr("语言、精简模式、离线语音与用量"),
-        SettingsPage.PERSONALIZATION to tr("写一段全局指令，应用到本机 Agent 的后续会话。"),
-        SettingsPage.CODE_PREVIEW to tr("独立的代码主题、字号与显示方式"),
-        SettingsPage.MODEL to tr("模型供应商与默认模型"),
-        SettingsPage.SKILLS to "管理项目级与用户级技能。启用后可在聊天里通过 \$skill-name 使用。",
-        SettingsPage.SUBAGENT to tr("管理自定义子智能体的 Markdown 文件。"),
-        SettingsPage.MCP to tr("管理 AndMX Agent 使用的 MCP 服务器配置。"),
-        SettingsPage.PLUGIN to tr("启用或停用已安装的插件。插件可打包技能、命令、Hooks 和 MCP 服务器。"),
-        SettingsPage.COMMAND to tr("管理 AndMX 的 Markdown 命令文件。在聊天中输入 /命令名 即可调用。"),
-        SettingsPage.AUTOMATIONS to tr("查看、开关和删除已保存的定时任务。"),
-        SettingsPage.HOOKS to tr("查看已启用插件声明的钩子。"),
-        SettingsPage.BROWSER to tr("网页抓取、证书校验与缓存"),
-        SettingsPage.COMPUTER to tr("查看无障碍和屏幕录制是否已打开，并前往系统设置。"),
-        SettingsPage.SHORTCUTS to tr("外接键盘在输入框里实际生效的快捷键。"),
-        SettingsPage.WORKSPACE_SEARCH to tr("编辑当前工作区的 .andmxignore。"),
-        SettingsPage.INDEX to tr("工作区索引与搜索"),
-        SettingsPage.USAGE to tr("查看会话活跃度与模型用量的粗略统计。"),
-        SettingsPage.MODEL_TRAJECTORY to tr("逐次模型调用的来源、Token 与输入输出"),
-        SettingsPage.MEMORY to tr("在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。"),
-        SettingsPage.QUICK_START to tr("重播离线样例或使用你自己的文件"),
-        SettingsPage.PRIVACY to tr("检查授权、数据去向和各项功能的开关"),
-        SettingsPage.UPDATES to tr("检查签名更新、设置更新偏好并查看版本记录"),
-        SettingsPage.ABOUT to tr("版本、构建与诊断信息"),
-    )
-    val visibleGroups = if (com.andmx.android.Workbench.read().slim) groups.map { (title, entries) ->
-        title to entries.filterNot { it in setOf(SettingsPage.SKILLS, SettingsPage.PLUGIN) }
-    } else groups
-    val filtered = filterSettingsGroups(query, visibleGroups, descriptions)
+    val slim = com.andmx.android.Workbench.read().slim
+    val filtered = findSettings(query, slim)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -261,31 +257,44 @@ private fun SettingsHome(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
                     )
                 } else {
-                    filtered.forEach { (title, items) ->
-                        Text(
-                            tr(title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
-                        )
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = Chrome.gutter)
-                                .clip(Chrome.panel).background(MaterialTheme.colorScheme.surface),
-                        ) {
-                            items.forEachIndexed { index, item ->
-                                if (index > 0) HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-                                SettingsItem(
-                                    icon = item.icon,
-                                    title = item.title,
-                                    subtitle = descriptions[item],
-                                    onClick = { onOpen(item) },
-                                )
-                            }
-                        }
-                    }
+                    SettingsList(filtered, onOpen)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SettingsList(groups: List<Pair<String, List<SettingsPage>>>, onOpen: (SettingsPage) -> Unit) {
+    groups.forEach { (title, items) ->
+        if (title.isNotBlank()) {
+            Text(
+                tr(title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = Chrome.gutter)
+                .clip(Chrome.panel).background(MaterialTheme.colorScheme.surface),
+        ) {
+            items.forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(Modifier.padding(start = 66.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
+                SettingsLink(item) { onOpen(item) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsLink(page: SettingsPage, open: () -> Unit) {
+    val slim = com.andmx.android.Workbench.read().slim
+    SettingsItem(
+        icon = page.icon,
+        title = page.title,
+        subtitle = settingsDescription(page, slim),
+        onClick = open,
+    )
 }

@@ -47,16 +47,16 @@ import java.util.Locale
 fun IndexPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
-    val s by store.settings.collectAsState(initial = ProviderSettings())
+    val s = store.settings.collectAsState(initial = null).value ?: return
     val scope = rememberCoroutineScope()
     val projectManager = remember { ProjectManager(context) }
     val hostPath by projectManager.hostPath.collectAsState()
     val index = remember { WorkspaceIndex.get(context) }
     val status by index.status.collectAsState()
 
-    fun save(u: ProviderSettings) {
+    fun save(change: (ProviderSettings) -> ProviderSettings) {
         scope.launch {
-            store.update(u)
+            store.update(change)
             val path = hostPath
             if (path != null) {
                 index.onProjectSelected(path)
@@ -93,12 +93,7 @@ fun IndexPage(onBack: () -> Unit) {
                     description = "自动索引文件数少于 ${com.andmx.android.Workbench.read().fileLimit(s.indexFileLimit)} 的新文件夹。",
                     checked = indexFoldersChecked,
                     onCheckedChange = {
-                        save(
-                            s.copy(
-                                indexNewFolders = it,
-                                indexNewFoldersUserConfigured = true,
-                            ),
-                        )
+                        save { current -> current.copy(indexNewFolders = it, indexNewFoldersUserConfigured = true) }
                     },
                 )
                 HorizontalDivider()
@@ -106,7 +101,7 @@ fun IndexPage(onBack: () -> Unit) {
                     title = tr("索引存储库以实现即时搜索（测试版）"),
                     description = tr("自动对仓库进行索引，加快文件联想与文件搜索。所有数据均存储在本地。"),
                     checked = s.instantGrep,
-                    onCheckedChange = { save(s.copy(instantGrep = it)) },
+                    onCheckedChange = { save { current -> current.copy(instantGrep = it) } },
                 )
             }
 

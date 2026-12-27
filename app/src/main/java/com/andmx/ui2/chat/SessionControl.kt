@@ -594,6 +594,7 @@ internal class Session(
     var lastUserText: String = "",
     var lastAssistantText: String = "",
     var lastAssistantTurnId: String? = null,
+    val workflowToolsEnabled: Boolean = false,
 ) {
     val interactionLock = Mutex()
 }

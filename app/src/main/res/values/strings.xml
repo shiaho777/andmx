@@ -11,12 +11,9 @@
     <string name="str_0008">"标记为未读"</string>
     <string name="str_0009">"标记为已读"</string>
     <string name="str_0010">"启用动态工作流工具"</string>
-    <string name="str_0011">"开放 CreateWorkflow、AmendWorkflow、EvalWorkflowSnippet 等 11 个工作流工具。实验能力：脚本在设备内的 WebView 沙箱执行；切换后空闲会话会重建工具面。"</string>
-    <string name="str_0012">"将连续的 Write、Edit 和 ApplyPatch 调用聚合为 Changes 分组。"</string>
     <string name="str_0013">"在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。"</string>
     <string name="str_0014">"无障碍用来点击、滑动和读取当前界面。屏幕录制只在这次运行里有效，进程退出后需要重新允许。"</string>
     <string name="str_0015">"本项目内的持久规则：始终允许 / 每次询问 / 始终拒绝。移除后对应操作回到按模式判定。"</string>
-    <string name="str_0016">"开启后，网页抓取和搜索不再校验 HTTPS 证书。只影响这两项，不影响系统浏览器。"</string>
     <string name="str_0017">"管理项目级与用户级技能。启用后可在聊天里通过 $skill-name 使用。"</string>
     <string name="str_0018">"管理自定义子智能体的 Markdown 文件。"</string>
     <string name="str_0020">"定时扫描最近打开过的工作区，将已完成、无未读、未置顶且超过保留期的任务自动归档。"</string>
@@ -30,8 +27,6 @@
     <string name="str_0028">"自动对仓库进行索引，加快文件联想与文件搜索。所有数据均存储在本地。"</string>
     <string name="str_0029">"拉取供应商 /models 目录，搜索后勾选即可添加，无需手填 ID"</string>
     <string name="str_0031">"输入包含 SKILL.md 的 Git 仓库地址，将克隆到技能目录。"</string>
-    <string name="str_0032">"写进动态系统提示。名称为空时用 custom。正文为空则不注入。"</string>
-    <string name="str_0033">"将 Agent 连续执行的非只读命令合并显示。"</string>
     <string name="str_0034">"插件声明了该 MCP 服务器，但当前未成功加载，请查看插件诊断。"</string>
     <string name="str_0036">"OffPeak 任务排入每日该时刻启动的闲时窗口（本地时间）。"</string>
     <string name="str_0037">"在消息流中展示完整的模型思考内容；关闭时每轮仍展示第一次思考。"</string>
@@ -50,18 +45,15 @@
     <string name="str_0050">"该技能目录缺少 SKILL.md，可能无法被正确加载。"</string>
     <string name="str_0051">"任务最后更新时间早于该时长后，才会进入自动归档候选。"</string>
     <string name="str_0052">"在对话页或文件页打开一个本地项目后，可在此建立索引。"</string>
-    <string name="str_0053">"将连续的读取和搜索工具聚合为 Explore 分组。"</string>
     <string name="str_0054">"JSON 对象，例如 Authorization。"</string>
     <string name="str_0055">"发送一条消息后，这里会按时间倒序展示每次模型调用。"</string>
     <string name="str_0056">"该 MCP 服务器内置在插件中，启用插件后会加载。"</string>
     <string name="str_0057">"运行时通过该名称调度（subagent_type）"</string>
     <string name="str_0058">"查看无障碍和屏幕录制是否已打开，并前往系统设置。"</string>
     <string name="str_0059">"调整应用界面的文字大小，图标和布局尺寸不受影响。"</string>
-    <string name="str_0060">"追加到系统提示的额外指令，会在所有新任务中生效。"</string>
     <string name="str_0061">"导入 Chrome 登录状态只能在桌面端进行。"</string>
     <string name="str_0062">"尚未添加模型，可拉取列表勾选，或手动输入 ID"</string>
     <string name="str_0063">"Android SDK 根目录，空则自动探测"</string>
-    <string name="str_0064">"为 Claude 的各模型槽位选择对应的模型"</string>
     <string name="str_0065">"从 Alpine 内路径复制整个目录作为插件。"</string>
     <string name="str_0066">"启动时把工作区说明写进这个子智能体的上下文。"</string>
     <string name="str_0067">"正在读取本地应用会话历史，可能需要一点时间。"</string>
@@ -76,7 +68,6 @@
     <string name="str_0076">"已巩固的长期记忆（Phase 2 产物）"</string>
     <string name="str_0077">"描述这个子智能体的角色、边界和规则..."</string>
     <string name="str_0078">"目录里没有更具体的规则，已填入默认上下文"</string>
-    <string name="str_0079">"网页抓取、证书校验与缓存"</string>
     <string name="str_0080">"该记忆文件超过 5 MiB 预览上限。"</string>
     <string name="str_0081">"通知开启后，可单独关闭任务通知提示音。"</string>
     <string name="str_0082">"SSE 走同一套 HTTP 客户端。"</string>
@@ -124,7 +115,6 @@
     <string name="str_0124">"查看已启用插件声明的钩子。"</string>
     <string name="str_0125">"该插件未声明可展示的组件。"</string>
     <string name="str_0126">"请先填写 Base URL"</string>
-    <string name="str_0127">"追加到系统提示的额外指令…"</string>
     <string name="str_0128">"代码内容过长时自动换行。"</string>
     <string name="str_0129">"可执行文件，例如 npx"</string>
     <string name="str_0130">"名称需 3–50 个字符"</string>
@@ -136,7 +126,6 @@
     <string name="str_0136">"用 Agent 创建技能"</string>
     <string name="str_0137">"自动使用当前客户端版本。"</string>
     <string name="str_0138">"默认 API level"</string>
-    <string name="str_0139">"Claude 模型映射"</string>
     <string name="str_0140">"JSON 无法转回表单"</string>
     <string name="str_0141">"一次只编辑一个服务器。"</string>
     <string name="str_0142">"上下文窗口必须是正整数"</string>
@@ -225,9 +214,6 @@
     <string name="str_0225">"全选当前结果"</string>
     <string name="str_0226">"内置子智能体"</string>
     <string name="str_0227">"凭据保存失败"</string>
-    <string name="str_0228">"分组探索工具"</string>
-    <string name="str_0229">"分组文件更改"</string>
-    <string name="str_0230">"分组显示 Agent 命令"</string>
     <string name="str_0232">"切换思考级别"</string>
     <string name="str_0233">"思考级别"</string>
     <string name="str_0234">"删除子智能体"</string>
@@ -237,17 +223,13 @@
     <string name="str_0238">"市场暂无结果"</string>
     <string name="str_0239">"开启网页抓取"</string>
     <string name="str_0240">"归档保留时长"</string>
-    <string name="str_0241">"当前连续天数"</string>
     <string name="str_0242">"必须是字符串"</string>
-    <string name="str_0243">"忽略证书校验"</string>
     <string name="str_0244">"描述（可选）"</string>
     <string name="str_0245">"提问自动继续"</string>
     <string name="str_0246">"插件子智能体"</string>
     <string name="str_0247">"新建子智能体"</string>
     <string name="str_0248">"显示思考过程"</string>
     <string name="str_0249">"暂无调用记录"</string>
-    <string name="str_0250">"最长聊天时长"</string>
-    <string name="str_0251">"最长连续天数"</string>
     <string name="str_0252">"模型调用轨迹"</string>
     <string name="str_0253">"没有可用技能"</string>
     <string name="str_0254">"添加定时任务"</string>
@@ -418,7 +400,6 @@
     <string name="str_0420">"轻量模型"</string>
     <string name="str_0421">"输入类型"</string>
     <string name="str_0422">"输出类型"</string>
-    <string name="str_0423">"输出风格"</string>
     <string name="str_0424">"远程方式"</string>
     <string name="str_0425">"连接失败"</string>
     <string name="str_0426">"连接测试"</string>
@@ -426,8 +407,6 @@
     <string name="str_0428">"重新获取"</string>
     <string name="str_0429">"闲时窗口"</string>
     <string name="str_0430">"颜色标记"</string>
-    <string name="str_0431">"风格名称"</string>
-    <string name="str_0432">"风格要求"</string>
     <string name="str_0433">"默认权限"</string>
     <string name="str_0434">"默认档位"</string>
     <string name="str_0435">"不少于"</string>
@@ -550,7 +529,6 @@
     <string name="str_0552">"缓存"</string>
     <string name="str_0553">"构建"</string>
     <string name="str_0554">"个性化"</string>
-    <string name="str_0555">"写一段全局指令，应用到本机 Agent 的后续会话。"</string>
     <string name="str_0556">"应用到本机 Agent 的后续会话；远程设备需单独配置。"</string>
     <string name="str_0557">"例如：回答保持简洁，先给结论，再给理由。"</string>
     <string name="str_0558">"有未保存的修改"</string>
@@ -620,7 +598,7 @@
     <string name="str_0629">"通过 SSH 连接远程工作区，并在当前窗口中继续选择目录。"</string>
     <string name="str_0630">"用 Kotlin 写一个带取消支持的防抖函数，并逐行解释"</string>
     <string name="str_0631">"首次推送会把当前分支发布到远程并设置 upstream。"</string>
-    <string name="str_0632">"未配置 MCP 服务器（在设置 → MCP 中添加）。"</string>
+    <string name="str_0632">"未配置 MCP 服务器（在设置 → 扩展管理 → MCP 服务器中添加）。"</string>
     <string name="str_0633">"用法 `/expert resume &lt;runId&gt;`"</string>
     <string name="str_0634">"输入主机地址或 IP，例如 192.168.1.100"</string>
     <string name="str_0635">"用法 `/mcp connect &lt;server&gt;`"</string>
@@ -631,7 +609,7 @@
     <string name="str_0640">"并还原该时点之后的文件改动。此操作不可撤销。"</string>
     <string name="str_0641">"建议先压缩上下文再切换，避免切换后立即溢出。"</string>
     <string name="str_0642">"当前没有目标。用法：/goal &lt;目标文本&gt;"</string>
-    <string name="str_0643">"没有已安装的技能（在设置 → 技能中安装）。"</string>
+    <string name="str_0643">"没有已安装的技能（在设置 → 扩展管理 → 技能中安装）。"</string>
     <string name="str_0644">"用法：/dwf resume &lt;runId&gt;"</string>
     <string name="str_0645">"（外部改动过的文件会跳过）。此操作不可撤销。"</string>
     <string name="str_0646">"任务运行中无法压缩，请等任务完成后再切换。"</string>

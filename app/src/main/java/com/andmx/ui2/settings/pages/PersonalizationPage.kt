@@ -1,22 +1,15 @@
 package com.andmx.ui2.settings.pages
 
-import com.andmx.ui2.settings.tr
-
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,124 +23,113 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.andmx.exec.files.GuestFs
-import com.andmx.ui2.settings.backAppBar
-import kotlinx.coroutines.Dispatchers
+import com.andmx.settings.Personalization
+import com.andmx.settings.SavedPersonalization
+import com.andmx.settings.SettingsStore
+import com.andmx.settings.loadPersonalization
+import com.andmx.settings.savePersonalization
+import com.andmx.ui2.settings.SettingsScaffold
+import com.andmx.ui2.settings.tr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonalizationPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val fs = remember { GuestFs(context) }
+    val store = remember { SettingsStore(context) }
     val scope = rememberCoroutineScope()
-    var saved by remember { mutableStateOf("") }
-    var draft by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
+    var saved by remember { mutableStateOf<SavedPersonalization?>(null) }
+    var draft by remember { mutableStateOf(Personalization("", "", "")) }
+    var saving by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val bytes = remember(draft) { draft.toByteArray(Charsets.UTF_8).size }
-    val dirty = draft != saved
-    val tooLarge = bytes > GuestFs.USER_INSTRUCTIONS_MAX_BYTES
-
+    val original = saved
+    val dirty = original != null && draft != original.combined
+    val tooLarge = draft.instructions != original?.combined?.instructions &&
+        draft.instructions.toByteArray().size > GuestFs.USER_INSTRUCTIONS_MAX_BYTES
+    val leave: () -> Unit = {
+        if (!saving) {
+            if (dirty) discard = true else onBack()
+        }
+    }
+    BackHandler(onBack = leave)
     LaunchedEffect(Unit) {
-        loading = true
-        val result = withContext(Dispatchers.IO) {
-            runCatching { fs.readUserInstructions() }
-        }
-        loading = false
-        result.onSuccess {
-            saved = it
-            draft = it
-        }.onFailure {
-            if (it is java.io.FileNotFoundException || it is IllegalArgumentException) {
-                saved = ""
-                draft = ""
-            } else {
-                error = it.message ?: tr("读取失败")
-            }
+        try {
+            val initial = store.loadPersonalization(fs)
+            saved = initial
+            draft = initial.combined
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            error = failure.message ?: tr("读取失败")
         }
     }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        topBar = { backAppBar(tr("个性化"), onBack) },
-    ) { padding ->
-        Column(
-            Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Text(
-                tr("应用到本机 Agent 的后续会话；远程设备需单独配置。"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                enabled = !loading,
-                minLines = 8,
-                maxLines = 20,
-                placeholder = { Text(tr("例如：回答保持简洁，先给结论，再给理由。")) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    if (dirty) tr("有未保存的修改") else tr("已保存"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (dirty) MaterialTheme.colorScheme.tertiary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+    SettingsScaffold("个性化", leave) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(tr("应用到本机 Agent 的后续会话；远程设备需单独配置。"),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (original != null) {
+                OutlinedTextField(
+                    value = draft.language,
+                    onValueChange = { draft = draft.copy(language = it.take(64)) },
+                    label = { Text(tr("模型回复语言")) },
+                    placeholder = { Text(tr("留空时由模型根据对话决定")) },
+                    singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
                 )
-                Text(
-                    "${bytes / 1024} KB / 100 KB",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (tooLarge) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                OutlinedTextField(
+                    value = draft.style,
+                    onValueChange = { draft = draft.copy(style = it) },
+                    label = { Text(tr("回复风格")) },
+                    placeholder = { Text(tr("例如：回答保持简洁，先给结论，再给理由。")) },
+                    minLines = 3, enabled = !saving, modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            error?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = dirty && !tooLarge && !loading,
-                    onClick = {
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching { fs.writeText(GuestFs.USER_INSTRUCTIONS_PATH, draft) }
-                            }
-                            result.onSuccess {
-                                saved = draft
-                                error = null
-                            }.onFailure {
-                                error = it.message ?: tr("保存失败")
-                            }
-                        }
+                OutlinedTextField(
+                    value = draft.instructions,
+                    onValueChange = { draft = draft.copy(instructions = it) },
+                    label = { Text(tr("全局指令")) },
+                    supportingText = {
+                        Text(tr(when {
+                            tooLarge -> "全局指令最多 100 KB，请精简后再保存。"
+                            original.preferences.instructions.isNotBlank() -> "已合并显示旧指令。编辑此栏并保存后，内容将统一写入 ~/.andmx/AGENTS.md。"
+                            else -> "保存在 ~/.andmx/AGENTS.md"
+                        }))
                     },
-                ) { Text(tr("保存")) }
-                TextButton(
-                    enabled = dirty && !loading,
-                    onClick = { draft = saved },
-                ) { Text(tr("取消")) }
-            }
-            if (tooLarge) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    tr("内容超过 100 KB，Agent 会截断；请先精简再保存。"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    minLines = 6, maxLines = 20, enabled = !saving,
+                    isError = tooLarge, modifier = Modifier.fillMaxWidth(),
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = dirty && !tooLarge && !saving,
+                        onClick = {
+                            saving = true
+                            error = null
+                            scope.launch {
+                                try {
+                                    val result = store.savePersonalization(fs, original, draft)
+                                    saved = result
+                                    draft = result.combined
+                                } catch (failure: Exception) {
+                                    if (failure is CancellationException) throw failure
+                                    error = failure.message ?: tr("保存失败")
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        },
+                    ) { Text(tr(if (dirty) "保存" else "已保存")) }
+                    if (dirty) TextButton(enabled = !saving, onClick = {
+                        draft = original.combined
+                        error = null
+                    }) { Text(tr("取消")) }
+                }
             }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
+    if (discard) AlertDialog(
+        onDismissRequest = { discard = false },
+        title = { Text(tr("放弃未保存的修改？")) },
+        dismissButton = { TextButton(onClick = { discard = false }) { Text(tr("继续编辑")) } },
+        confirmButton = { TextButton(onClick = onBack) { Text(tr("放弃修改")) } },
+    )
 }

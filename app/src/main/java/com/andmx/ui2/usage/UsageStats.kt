@@ -39,8 +39,6 @@ data class UsageStats(
     val activeDays: Int = 0,
     val favoriteModel: String = "",
     val favoriteShare: Float = 0f,
-    val currentStreak: Int = 0,
-    val longestStreak: Int = 0,
     val peakHour: Int = -1,
     val peakHourTokens: Long = 0L,
     val daily: List<DayBucket> = emptyList(),
@@ -50,7 +48,6 @@ data class UsageStats(
     /** Lifetime totals, computed over all history regardless of range. */
     val lifetimeTotalTokens: Long = 0L,
     val peakDayTokens: Long = 0L,
-    val longestSessionMs: Long = 0L,
     /** UTC yyyy-MM-dd → tokens over all history, feeding the 52-week heatmap. */
     val heatmapDayTokens: Map<String, Long> = emptyMap(),
     val toolCalls: List<ToolCallUsage> = emptyList(),
@@ -117,7 +114,6 @@ object UsageCalculator {
             var reportedTokens = 0L
             var messageCount = 0
             var sessionCount = 0
-            var longestSessionMs = 0L
 
             fun addLifetime(atMs: Long, tokens: Long) {
                 lifetimeTotalTokens += tokens
@@ -157,11 +153,6 @@ object UsageCalculator {
                 val inRange = msgs.filter { it.createdAt >= cutoff }
                 messageCount += inRange.size
                 if (inRange.any { it.content.isNotBlank() }) sessionCount++
-                longestSessionMs = maxOf(
-                    longestSessionMs,
-                    (msgs.maxOf { it.createdAt } - msgs.minOf { it.createdAt }).coerceAtLeast(0L),
-                )
-
                 val real = runCatching {
                     RolloutUsageReader.read(java.io.File(conv.rolloutPath))
                 }.getOrDefault(emptyList())
@@ -199,7 +190,6 @@ object UsageCalculator {
                     rangeDays = range.days,
                     lifetimeTotalTokens = lifetimeTotalTokens,
                     peakDayTokens = lifetimeDayTokens.values.maxOrNull() ?: 0L,
-                    longestSessionMs = longestSessionMs,
                     heatmapDayTokens = lifetimeDayTokens,
                     toolCalls = toolCalls,
                 )
@@ -240,7 +230,6 @@ object UsageCalculator {
 
             val peakHour = perHour.indices.maxByOrNull { perHour[it] } ?: -1
             val activeDates = daily.filter { it.tokens > 0L || it.turns > 0 }.map { it.dayStart }
-            val (cur, longest) = streaks(activeDates)
 
             UsageStats(
                 totalTokens = totalTokens,
@@ -254,8 +243,6 @@ object UsageCalculator {
                 activeDays = activeDates.size,
                 favoriteModel = models.firstOrNull { it.model.isNotBlank() && it.model != "其他模型" }?.model.orEmpty(),
                 favoriteShare = models.firstOrNull { it.model.isNotBlank() && it.model != "其他模型" }?.share ?: 0f,
-                currentStreak = cur,
-                longestStreak = longest,
                 peakHour = peakHour,
                 peakHourTokens = if (peakHour >= 0) perHour[peakHour] else 0L,
                 daily = daily,
@@ -264,32 +251,10 @@ object UsageCalculator {
                 loaded = true,
                 lifetimeTotalTokens = lifetimeTotalTokens,
                 peakDayTokens = lifetimeDayTokens.values.maxOrNull() ?: 0L,
-                longestSessionMs = longestSessionMs,
                 heatmapDayTokens = lifetimeDayTokens,
                 toolCalls = toolCalls,
             )
         }
-
-    private fun streaks(days: List<Long>): Pair<Int, Int> {
-        if (days.isEmpty()) return 0 to 0
-        val sorted = days.distinct().sorted()
-        val oneDay = 86_400_000L
-        var longest = 1
-        var run = 1
-        for (i in 1 until sorted.size) {
-            if (sorted[i] - sorted[i - 1] == oneDay) run++ else run = 1
-            if (run > longest) longest = run
-        }
-        val today = dayStart(System.currentTimeMillis())
-        var current = 0
-        if (sorted.last() == today || sorted.last() == today - oneDay) {
-            current = 1
-            for (i in sorted.size - 1 downTo 1) {
-                if (sorted[i] - sorted[i - 1] == oneDay) current++ else break
-            }
-        }
-        return current to longest
-    }
 
     fun formatCount(n: Long, zh: Boolean = com.andmx.ui2.settings.UiLang.tag != "en"): String {
         if (n < 0) return "0"

@@ -261,30 +261,24 @@ fun SubAgentEditPage(
                                 "acceptEdits" to tr("接受编辑"),
                                 "plan" to tr("计划"),
                             ),
-                            selected = if (permissionMode in listOf("default", "acceptEdits", "plan")) {
-                                permissionMode
-                            } else {
-                                "default"
-                            },
+                            selected = permissionMode,
                             onSelect = { permissionMode = it },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    StackedSettingRow(title = tr("更多权限")) {
-                        SegmentedRow(
-                            options = listOf(
-                                "auto" to tr("自动"),
-                                "bypassPermissions" to tr("绕过"),
-                                "dontAsk" to tr("不询问"),
-                            ),
-                            selected = if (permissionMode in listOf("auto", "bypassPermissions", "dontAsk")) {
-                                permissionMode
-                            } else {
-                                "auto"
-                            },
-                            onSelect = { permissionMode = it },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    val advanced = listOf(
+                        "auto" to tr("自动"),
+                        "bypassPermissions" to tr("绕过"),
+                        "dontAsk" to tr("不询问"),
+                    )
+                    AdvancedSettings(initiallyOpen = advanced.any { it.first == permissionMode }) {
+                        StackedSettingRow(title = tr("更多权限")) {
+                            SegmentedRow(
+                                options = advanced,
+                                selected = permissionMode,
+                                onSelect = { permissionMode = it },
+                            )
+                        }
                     }
                     StackedSettingRow(
                         title = tr("思考等级"),

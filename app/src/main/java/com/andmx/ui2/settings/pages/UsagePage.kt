@@ -294,11 +294,6 @@ private fun RefreshRow(onRefresh: () -> Unit, muted: Color, onSurface: Color) {
     }
 }
 
-/**
- * One rounded card with 5 centered stats separated by hairlines, mirroring
- * 累计 Token 数 / 峰值 Token 数 / 最长聊天时长 /
- * 当前连续天数 / 最长连续天数.
- */
 @Composable
 private fun SummaryRow(
     stats: UsageStats,
@@ -306,7 +301,6 @@ private fun SummaryRow(
     onSurface: Color,
     divider: Color,
 ) {
-    val zhDays = tr("天")
     val items = listOf(
         SummaryItem(
             UsageCalculator.formatCount(stats.lifetimeTotalTokens),
@@ -316,12 +310,6 @@ private fun SummaryRow(
             UsageCalculator.formatCount(stats.peakDayTokens),
             tr("峰值 Token 数"),
         ),
-        SummaryItem(
-            UsageChartLogic.formatDuration(stats.longestSessionMs, zhDays, tr("小时"), tr("分钟")),
-            tr("最长聊天时长"),
-        ),
-        SummaryItem("${stats.currentStreak} $zhDays", tr("当前连续天数")),
-        SummaryItem("${stats.longestStreak} $zhDays", tr("最长连续天数")),
     )
     Row(
         Modifier

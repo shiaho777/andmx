@@ -492,8 +492,7 @@ class ChatController @javax.inject.Inject constructor(
 
     fun setQuestionAutoResolve(enabled: Boolean) {
         controllerScope.launch {
-            val cur = settingsStore.settings.firstOrNull() ?: ProviderSettings()
-            settingsStore.update(cur.copy(askAutoResolve = enabled))
+            settingsStore.update { it.copy(askAutoResolve = enabled) }
         }
     }
 
@@ -564,19 +563,15 @@ class ChatController @javax.inject.Inject constructor(
     init {
         controllerScope.launch {
             settingsStore.settings.collect { s ->
-                val dynamicWorkflowChanged =
-                    s.dynamicWorkflowToolsEnabled != settingsSnapshot.dynamicWorkflowToolsEnabled ||
-                        s.embeddedSearch != settingsSnapshot.embeddedSearch
+                val searchChanged = s.embeddedSearch != settingsSnapshot.embeddedSearch
                 settingsSnapshot = s
                 scheduleMcpLoad(s.mcpServers)
-                if (dynamicWorkflowChanged) {
-                    // 工具面在会话建立时装配，切换开关后必须重建空闲会话才能生效。
+                if (searchChanged) {
                     sessions.keys.toList()
                         .filter { it !in runningConversations }
                         .forEach { clearSession(it) }
                 }
                 WebFetchPolicy.browserEnabled = s.browserControlEnabled
-                WebFetchPolicy.allowInsecureCertificates = s.allowInsecureCertificates
                 AndroidUsePolicy.enabled = s.androidUseEnabled
                 val was = _questionAutoResolve.value
                 _questionAutoResolve.value = s.askAutoResolve
@@ -1059,8 +1054,13 @@ class ChatController @javax.inject.Inject constructor(
         mode: PlanModeState,
     ) {
         val orch = agentFactory.attachSubagents(
-            id, engine, provider, settings, toolSearchRegistryFor(id), dynamicWorkflowEnabled, ::createDelegateAgentTools,
-        ) { buildTools(plan, goal, todo, mode, id, fileState = com.andmx.agent.ReadFileState()) + sharedExtraTools }
+            id, engine, provider, settings, toolSearchRegistryFor(id), settings.dynamicWorkflowToolsEnabled, ::createDelegateAgentTools,
+        ) {
+            buildTools(
+                plan, goal, todo, mode, id, fileState = com.andmx.agent.ReadFileState(),
+                workflowToolsEnabled = settings.dynamicWorkflowToolsEnabled,
+            ) + sharedExtraTools
+        }
         orchestrators.put(id, orch)?.shutdown()
         watchSubAgents(id, orch)
     }
@@ -1075,7 +1075,8 @@ class ChatController @javax.inject.Inject constructor(
         val existing = sessions[conversationId]
         if (existing != null &&
             existing.providerId == provider.id &&
-            existing.model == settings.model
+            existing.model == settings.model &&
+            existing.workflowToolsEnabled == settings.dynamicWorkflowToolsEnabled
         ) {
             val (systemBlocks, metaUser) = contexts.buildAgentPromptParts(settings, provider)
             existing.engine.setSystemBlocks(systemBlocks)
@@ -1123,6 +1124,7 @@ class ChatController @javax.inject.Inject constructor(
             todo = todoState,
             planMode = planModeState,
             conversationId = conversationId,
+            workflowToolsEnabled = settings.dynamicWorkflowToolsEnabled,
             onShell = { shell ->
                 shellWatchJobs.remove(conversationId)?.cancel()
                 shellWatchJobs[conversationId] = controllerScope.launch {
@@ -1161,6 +1163,7 @@ class ChatController @javax.inject.Inject constructor(
             goalState = goalState,
             todoState = todoState,
             planModeState = planModeState,
+            workflowToolsEnabled = settings.dynamicWorkflowToolsEnabled,
             approvalMode = planModeState.mode,
             permissions = permissions,
         )
@@ -1198,9 +1201,10 @@ class ChatController @javax.inject.Inject constructor(
         conversationId: Long = 0L,
         fileState: com.andmx.agent.ReadFileState = readFileStates.getOrPut(conversationId) { com.andmx.agent.ReadFileState() },
         onShell: ((com.andmx.agent.ShellTool) -> Unit)? = null,
+        workflowToolsEnabled: Boolean = dynamicWorkflowEnabled,
     ): List<Tool> {
         val cwd = { access.guestCwd() }
-        val dynamicWorkflow = if (dynamicWorkflowEnabled) {
+        val dynamicWorkflow = if (workflowToolsEnabled) {
             WorkflowTools(
                 isAutomationTurn = { sessionControl.automationTurnIds.contains(conversationId) },
                 hasLoadedSkill = { skillName ->
@@ -1348,7 +1352,7 @@ class ChatController @javax.inject.Inject constructor(
             automationId = { sessionControl.automationIdsByConversation[conversationId] },
             offPeakStartHour = { settingsStore.settings.firstOrNull()?.offPeakStartHour ?: 0 },
         ).all() + dynamicWorkflow + com.andmx.agent.JsReplTool(context, "conv-$conversationId") + DeliverFileTool(context, conversationId),
-            enabled = dynamicWorkflowEnabled,
+            enabled = workflowToolsEnabled,
         )
     }
 

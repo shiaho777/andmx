@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.andmx.data.AndmxDatabase
 import com.andmx.data.ProviderEntity
+import com.andmx.llm.provider.ClaudeModelMapping
 import com.andmx.llm.provider.ProviderDefinition
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -50,6 +51,23 @@ class ProviderCredentialMigrationTest {
         context.dataStore.edit { it.clear() }
         context.getSharedPreferences("andmx_provider_seed", Context.MODE_PRIVATE).edit().clear().commit()
         Unit
+    }
+
+    @Test
+    fun editingAProviderKeepsLegacyMappingAndConnectionOptions() = runBlocking {
+        val store = ProviderStore(context, cipher = cipher)
+        val provider = ProviderDefinition(
+            id = "legacy", name = "Original", baseUrl = "https://example.test",
+            claudeMapping = ClaudeModelMapping(haiku = "old-small", opus = "old-large"),
+            httpHeaders = mapOf("x-client" to "test"), requestMaxRetries = 1,
+        )
+        store.upsert(provider)
+        store.upsert(store.providers.first().single().copy(name = "Edited"))
+        val result = store.providers.first().single()
+        assertEquals("Edited", result.name)
+        assertEquals(provider.claudeMapping, result.claudeMapping)
+        assertEquals(provider.httpHeaders, result.httpHeaders)
+        assertEquals(provider.requestMaxRetries, result.requestMaxRetries)
     }
 
     @Test

@@ -351,31 +351,33 @@ fun McpEditPage(
                             )
                         }
                     }
-                    StackedSettingRow(title = tr("超时"), description = tr("毫秒。留空用 60 秒。")) {
-                        OutlinedTextField(
-                            value = timeoutText,
-                            onValueChange = { timeoutText = it.filter { ch -> ch.isDigit() }.take(7) },
-                            placeholder = { Text("60000") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                    }
-                    if (!sse) {
-                        StackedSettingRow(title = tr("协议版本"), description = tr("自动使用当前客户端版本。")) {
-                            SegmentedRow(
-                                options = listOf(
-                                    "" to tr("自动"),
-                                    "legacy" to tr("旧版"),
-                                    McpProtocol.LATEST_VERSION to tr("当前"),
-                                ),
-                                selected = when (protocolVersion) {
-                                    "legacy" -> "legacy"
-                                    McpProtocol.LATEST_VERSION -> McpProtocol.LATEST_VERSION
-                                    else -> ""
-                                },
-                                onSelect = { protocolVersion = it },
+                    AdvancedSettings(initiallyOpen = timeoutText.isNotBlank() || protocolVersion.isNotBlank()) {
+                        StackedSettingRow(title = tr("超时"), description = tr("毫秒。留空用 60 秒。")) {
+                            OutlinedTextField(
+                                value = timeoutText,
+                                onValueChange = { timeoutText = it.filter { ch -> ch.isDigit() }.take(7) },
+                                placeholder = { Text("60000") },
                                 modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
                             )
+                        }
+                        if (!sse) {
+                            StackedSettingRow(title = tr("协议版本"), description = tr("自动使用当前客户端版本。")) {
+                                SegmentedRow(
+                                    options = listOf(
+                                        "" to tr("自动"),
+                                        "legacy" to tr("旧版"),
+                                        McpProtocol.LATEST_VERSION to tr("当前"),
+                                    ),
+                                    selected = when (protocolVersion) {
+                                        "legacy" -> "legacy"
+                                        McpProtocol.LATEST_VERSION -> McpProtocol.LATEST_VERSION
+                                        else -> ""
+                                    },
+                                    onSelect = { protocolVersion = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }

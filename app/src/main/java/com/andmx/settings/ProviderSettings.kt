@@ -95,8 +95,6 @@ data class ProviderSettings(
     val replyLanguage: String = "",
     /** 关闭后新会话不再提供网页抓取和搜索。 */
     val browserControlEnabled: Boolean = true,
-    /** 开启后 WebFetch / 搜索不再校验 HTTPS 证书。 */
-    val allowInsecureCertificates: Boolean = false,
     /** 关闭后会话不再提供 computer 工具。 */
     val androidUseEnabled: Boolean = true,
     /** 快捷键覆盖，一行 `命令|Ctrl+K`。空着的命令用默认键。 */
@@ -147,6 +145,7 @@ class SettingsStore(
     private val autoArchiveDaysKey = androidx.datastore.preferences.core.intPreferencesKey("task_auto_archive_days")
     private val summaryPanelModeKey = stringPreferencesKey("summary_panel_display_mode")
     private val askAutoResolveKey = androidx.datastore.preferences.core.booleanPreferencesKey("ask_auto_resolve")
+    private val workflowToolsKey = androidx.datastore.preferences.core.booleanPreferencesKey("dynamic_workflow_tools_enabled")
     private val toolSearchDeferredKey = androidx.datastore.preferences.core.booleanPreferencesKey("tool_search_deferred")
     private val lightCodeThemeKey = stringPreferencesKey("light_code_theme")
     private val darkCodeThemeKey = stringPreferencesKey("dark_code_theme")
@@ -161,7 +160,6 @@ class SettingsStore(
     private val outputStyleNameKey = stringPreferencesKey("output_style_name")
     private val outputStylePromptKey = stringPreferencesKey("output_style_prompt")
     private val browserControlKey = androidx.datastore.preferences.core.booleanPreferencesKey("browser_control_enabled")
-    private val allowInsecureCertificatesKey = androidx.datastore.preferences.core.booleanPreferencesKey("allow_insecure_certificates")
     private val androidUseEnabledKey = androidx.datastore.preferences.core.booleanPreferencesKey("android_use_enabled")
     private val shortcutBindingsKey = stringPreferencesKey("shortcut_bindings")
     private val searchApiProviderKey = stringPreferencesKey("search_api_provider")
@@ -208,6 +206,7 @@ class SettingsStore(
             taskAutoArchiveDays = p[autoArchiveDaysKey] ?: def.taskAutoArchiveDays,
             summaryPanelDisplayMode = p[summaryPanelModeKey] ?: def.summaryPanelDisplayMode,
             askAutoResolve = p[askAutoResolveKey] ?: def.askAutoResolve,
+            dynamicWorkflowToolsEnabled = p[workflowToolsKey] ?: def.dynamicWorkflowToolsEnabled,
             toolSearchDeferred = p[toolSearchDeferredKey] ?: def.toolSearchDeferred,
             lightCodeTheme = p[lightCodeThemeKey] ?: def.lightCodeTheme,
             darkCodeTheme = p[darkCodeThemeKey] ?: def.darkCodeTheme,
@@ -222,7 +221,6 @@ class SettingsStore(
             outputStyleName = p[outputStyleNameKey] ?: def.outputStyleName,
             outputStylePrompt = p[outputStylePromptKey] ?: def.outputStylePrompt,
             browserControlEnabled = p[browserControlKey] ?: def.browserControlEnabled,
-            allowInsecureCertificates = p[allowInsecureCertificatesKey] ?: def.allowInsecureCertificates,
             androidUseEnabled = p[androidUseEnabledKey] ?: def.androidUseEnabled,
             shortcutBindings = p[shortcutBindingsKey] ?: def.shortcutBindings,
             searchApiProvider = p[searchApiProviderKey] ?: def.searchApiProvider,
@@ -250,8 +248,11 @@ class SettingsStore(
         }
     }
 
-    suspend fun update(settings: ProviderSettings) {
+    suspend fun update(settings: ProviderSettings) = update { settings }
+
+    suspend fun update(change: (ProviderSettings) -> ProviderSettings) {
         context.dataStore.edit { p ->
+            val settings = change(read(p))
             p[activeProviderKey] = settings.activeProviderId
             p[modelKey] = settings.model
             p[instructionsKey] = settings.customInstructions
@@ -274,6 +275,7 @@ class SettingsStore(
             p[autoArchiveDaysKey] = settings.taskAutoArchiveDays
             p[summaryPanelModeKey] = settings.summaryPanelDisplayMode
             p[askAutoResolveKey] = settings.askAutoResolve
+            p[workflowToolsKey] = settings.dynamicWorkflowToolsEnabled
             p[toolSearchDeferredKey] = settings.toolSearchDeferred
             p[lightCodeThemeKey] = settings.lightCodeTheme
             p[darkCodeThemeKey] = settings.darkCodeTheme
@@ -288,7 +290,6 @@ class SettingsStore(
             p[outputStyleNameKey] = settings.outputStyleName
             p[outputStylePromptKey] = settings.outputStylePrompt
             p[browserControlKey] = settings.browserControlEnabled
-            p[allowInsecureCertificatesKey] = settings.allowInsecureCertificates
             p[androidUseEnabledKey] = settings.androidUseEnabled
             p[shortcutBindingsKey] = settings.shortcutBindings
             p[searchApiProviderKey] = settings.searchApiProvider

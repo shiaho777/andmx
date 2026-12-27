@@ -150,7 +150,6 @@ class HttpWebFetchClient : WebFetchClient {
             conn.requestMethod = "GET"
             conn.setRequestProperty("User-Agent", WEBFETCH_USER_AGENT)
             conn.setRequestProperty("Accept", "text/markdown, text/html, */*")
-            WebFetchPolicy.apply(conn)
             val status = conn.responseCode
             val statusText = conn.responseMessage.orEmpty()
             val headers = LinkedHashMap<String, String>()

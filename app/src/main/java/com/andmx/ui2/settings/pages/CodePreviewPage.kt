@@ -55,9 +55,9 @@ private const val SAMPLE = """fun greet(name: String): String {
 fun CodePreviewPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
-    val s by store.settings.collectAsState(initial = ProviderSettings())
+    val s = store.settings.collectAsState(initial = null).value ?: return
     val scope = rememberCoroutineScope()
-    fun save(u: ProviderSettings) { scope.launch { store.update(u) } }
+    fun save(change: (ProviderSettings) -> ProviderSettings) { scope.launch { store.update(change) } }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -90,7 +90,7 @@ fun CodePreviewPage(onBack: () -> Unit) {
                 ThemeRow(
                     themes = CodeThemes.darkThemes,
                     selected = s.darkCodeTheme,
-                    onSelect = { save(s.copy(darkCodeTheme = it)) }
+                    onSelect = { save { current -> current.copy(darkCodeTheme = it) } }
                 )
             }
 
@@ -98,7 +98,7 @@ fun CodePreviewPage(onBack: () -> Unit) {
                 ThemeRow(
                     themes = CodeThemes.lightThemes,
                     selected = s.lightCodeTheme,
-                    onSelect = { save(s.copy(lightCodeTheme = it)) }
+                    onSelect = { save { current -> current.copy(lightCodeTheme = it) } }
                 )
             }
 
@@ -107,13 +107,13 @@ fun CodePreviewPage(onBack: () -> Unit) {
                     title = tr("显示行号"),
                     description = tr("在代码内容和差异视图中显示行号。"),
                     checked = s.showLineNumbers,
-                    onCheckedChange = { save(s.copy(showLineNumbers = it)) }
+                    onCheckedChange = { save { current -> current.copy(showLineNumbers = it) } }
                 )
                 SwitchRow(
                     title = tr("长行自动换行"),
                     description = tr("代码内容过长时自动换行。"),
                     checked = s.wrapLongLines,
-                    onCheckedChange = { save(s.copy(wrapLongLines = it)) }
+                    onCheckedChange = { save { current -> current.copy(wrapLongLines = it) } }
                 )
             }
 
@@ -124,7 +124,7 @@ fun CodePreviewPage(onBack: () -> Unit) {
                 ) {
                     Slider(
                         value = s.codeFontSize.toFloat(),
-                        onValueChange = { save(s.copy(codeFontSize = it.toInt())) },
+                        onValueChange = { save { current -> current.copy(codeFontSize = it.toInt()) } },
                         valueRange = 10f..20f,
                         steps = 9,
                         modifier = Modifier.fillMaxWidth()

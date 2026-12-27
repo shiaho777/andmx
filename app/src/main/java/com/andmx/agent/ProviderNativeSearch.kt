@@ -165,7 +165,6 @@ internal object NativeSearchTransport {
             adapter.authHeader(def.apiKey)?.let { (k, v) -> setRequestProperty(k, v) }
             adapter.extraHeaders().forEach { (k, v) -> setRequestProperty(k, v) }
             def.httpHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
-            WebFetchPolicy.apply(this)
             outputStream.use { it.write(body.toByteArray()) }
         }
         val code = conn.responseCode

@@ -929,7 +929,7 @@ class ChatViewModel @Inject constructor(
                             val connected = controller.mcpStatus.value
                             val body = buildString {
                                 if (configured.isEmpty() && connected.isEmpty()) {
-                                    appendLine(tr("未配置 MCP 服务器（在设置 → MCP 中添加）。"))
+                                    appendLine(tr("未配置 MCP 服务器（在设置 → 扩展管理 → MCP 服务器中添加）。"))
                                 } else {
                                     appendLine(tr("MCP 服务器："))
                                     configured.forEach { cfg ->
@@ -996,7 +996,7 @@ class ChatViewModel @Inject constructor(
                     if (normalized == null) {
                         appendLocalAssistant("未知语言 `${cmd.args}`，可选：`system` / `zh-CN` / `en-US`")
                     } else {
-                        settingsStore.update(cur.copy(locale = normalized))
+                        settingsStore.update { it.copy(locale = normalized) }
                         appendLocalAssistant("界面语言已设为 `$normalized`（重启或重进页面后完全生效）")
                     }
                 }
@@ -1006,7 +1006,7 @@ class ChatViewModel @Inject constructor(
                 if (cmd.name.isBlank()) {
                     val names = _skills.value.map { it.name }
                     appendLocalAssistant(
-                        if (names.isEmpty()) tr("没有已安装的技能（在设置 → 技能中安装）。")
+                        if (names.isEmpty()) tr("没有已安装的技能（在设置 → 扩展管理 → 技能中安装）。")
                         else "已安装技能（${names.size}）：\n" + names.joinToString("\n") { "- `$it`" } +
                             tr("\n用法 `/skill <名称> [任务]`"),
                     )
@@ -1968,24 +1968,14 @@ class ChatViewModel @Inject constructor(
 
     fun switchModel(providerId: String, modelId: String) {
         viewModelScope.launch {
-            val cur = settingsStore.settings.firstOrNull() ?: ProviderSettings()
-            // 先切换 primary provider，再写 model 选择
-            if (providerId.isNotBlank()) {
-                providerStore.setPrimary(providerId)
-            }
-            settingsStore.update(
-                cur.copy(
-                    activeProviderId = providerId,
-                    model = modelId,
-                ),
-            )
+            if (providerId.isNotBlank()) providerStore.setPrimary(providerId)
+            settingsStore.update { it.copy(activeProviderId = providerId, model = modelId) }
         }
     }
 
     fun setReasoningEffort(effort: String) {
         viewModelScope.launch {
-            val cur = settingsStore.settings.firstOrNull() ?: ProviderSettings()
-            settingsStore.update(cur.copy(reasoningEffort = effort))
+            settingsStore.update { it.copy(reasoningEffort = effort) }
         }
     }
 
@@ -2029,21 +2019,23 @@ class ChatViewModel @Inject constructor(
 
     fun adjustUiFont(delta: Int?) {
         viewModelScope.launch {
-            val cur = settingsStore.settings.firstOrNull() ?: return@launch
-            val size = if (delta == null) 14 else (cur.uiFontSizePx + delta).coerceIn(12, 20)
-            if (size != cur.uiFontSizePx) settingsStore.update(cur.copy(uiFontSizePx = size))
+            settingsStore.update { current ->
+                val size = if (delta == null) 14 else (current.uiFontSizePx + delta).coerceIn(12, 20)
+                current.copy(uiFontSizePx = size)
+            }
         }
     }
 
     fun cycleTheme() {
         viewModelScope.launch {
-            val cur = settingsStore.settings.firstOrNull() ?: return@launch
-            val next = when (cur.themeMode) {
-                "light" -> "dark"
-                "dark" -> "system"
-                else -> "light"
+            settingsStore.update { current ->
+                val next = when (current.themeMode) {
+                    "light" -> "dark"
+                    "dark" -> "system"
+                    else -> "light"
+                }
+                current.copy(themeMode = next)
             }
-            settingsStore.update(cur.copy(themeMode = next))
         }
     }
 
