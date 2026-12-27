@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -244,10 +245,15 @@ class SmokeTest {
         }
     }
 
+    private fun SemanticsNodeInteraction.awaitDisplayed(): SemanticsNodeInteraction {
+        compose.waitUntil(5_000) { isDisplayed() }
+        return assertIsDisplayed()
+    }
+
     private fun openNewTask() {
         compose.onNodeWithContentDescription("切换侧边栏").performClick()
         compose.onNodeWithText("新建任务").performClick()
-        compose.waitUntil(5_000) { compose.onNodeWithContentDescription("选择项目").isDisplayed() }
+        compose.onNodeWithContentDescription("选择项目").awaitDisplayed()
     }
 
     @Test
@@ -257,12 +263,9 @@ class SmokeTest {
             compose.onNodeWithText(it).assertDoesNotExist()
         }
         compose.onNodeWithContentDescription("更多操作").performClick()
-        val browser = compose.onNodeWithText("浏览器")
-        compose.waitUntil(5_000) { browser.isDisplayed() }
-        browser.assertIsDisplayed().performClick()
-        val address = compose.onNode(hasSetTextAction() and hasText("网址"))
-        compose.waitUntil(5_000) { address.isDisplayed() }
-        address.assertIsDisplayed().performTextInput("file:///data/local/tmp/index.html")
+        compose.onNodeWithText("浏览器").awaitDisplayed().performClick()
+        compose.onNode(hasSetTextAction() and hasText("网址")).awaitDisplayed()
+            .performTextInput("file:///data/local/tmp/index.html")
         compose.onNodeWithText("打开").performClick()
         compose.onNodeWithText("无法打开网址或保存页面。").assertIsDisplayed()
         compose.onNodeWithText("关闭").performClick()
@@ -271,12 +274,11 @@ class SmokeTest {
     @Test
     fun draftWorkspaceAndModelSettingsAreReachableFromComposer() {
         openNewTask()
-        compose.onNodeWithContentDescription("选择项目").assertIsDisplayed()
-        compose.onNodeWithContentDescription("选择模型").assertIsDisplayed().performClick()
-        compose.onNodeWithText("管理模型").assertIsDisplayed().performClick()
-        compose.onNodeWithText("模型设置").assertIsDisplayed()
+        compose.onNodeWithContentDescription("选择模型").awaitDisplayed().performClick()
+        compose.onNodeWithText("管理模型").awaitDisplayed().performClick()
+        compose.onNodeWithText("模型设置").awaitDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithContentDescription("选择模型").assertIsDisplayed()
+        compose.onNodeWithContentDescription("选择模型").awaitDisplayed()
     }
 
     @Test
@@ -309,14 +311,14 @@ class SmokeTest {
                 settings.update(initial.copy(activeProviderId = id, model = "picker-text"))
             }
             openNewTask()
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("picker-text").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("picker-text").awaitDisplayed()
             compose.onNodeWithContentDescription("添加上下文").performClick()
-            compose.onNodeWithText("添加文档给模型").assertIsDisplayed()
-            compose.onNodeWithText("放入项目").assertIsDisplayed()
+            val document = compose.onNodeWithText("添加文档给模型").awaitDisplayed()
+            compose.onNodeWithText("放入项目").awaitDisplayed()
             compose.onNodeWithText("添加视频").assertDoesNotExist()
             val documentPicker = interceptPicker("*/*", Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null))
             try {
-                compose.onNodeWithText("添加文档给模型").performClick()
+                document.performClick()
                 compose.waitUntil(5_000) {
                     documentPicker.hits == 1 && compose.onAllNodesWithText("添加文档给模型").fetchSemanticsNodes().isEmpty()
                 }
@@ -324,11 +326,12 @@ class SmokeTest {
                 instrumentation.removeMonitor(documentPicker)
             }
 
-            compose.onNodeWithContentDescription("选择模型").performClick()
-            compose.onNodeWithText("picker-video").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("picker-video").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("选择模型").awaitDisplayed().performClick()
+            compose.onNodeWithText("picker-video").awaitDisplayed().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("管理模型").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithText("picker-video").awaitDisplayed()
             compose.onNodeWithContentDescription("添加上下文").performClick()
-            compose.onNodeWithText("添加视频").assertIsDisplayed()
+            val video = compose.onNodeWithText("添加视频").awaitDisplayed()
             val oversized = compose.activity.cacheDir.resolve("oversized-picker-fixture.mp4")
             RandomAccessFile(oversized, "rw").use { it.setLength(VideoAttachments.MAX_FILE_BYTES + 1) }
             val monitor = interceptPicker(
@@ -336,7 +339,7 @@ class SmokeTest {
                 Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(oversized))),
             )
             try {
-                compose.onNodeWithText("添加视频").performClick()
+                video.performClick()
                 val limit = "每条消息最多 20 MiB 视频"
                 compose.waitUntil(8_000) { compose.onAllNodesWithText(limit).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText(limit).assertIsDisplayed()
