@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -348,16 +347,20 @@ private fun DocumentSetup(
     if (active == null) {
         Text(tr("先保存一个可用的供应商和模型。"))
     } else {
-        Box {
-            OutlinedAction(onClick = { expanded = true }) { Text(active.label) }
-            ContentMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                choices.forEach { choice ->
-                    DropdownMenuItem(text = { Text(choice.label) }, onClick = {
-                        providerId = choice.provider.id
-                        modelId = choice.model
-                        expanded = false
-                    })
-                }
+        ContentMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            width = 272.dp,
+            anchor = {
+                OutlinedAction(onClick = { expanded = true }) { Text(active.label) }
+            },
+        ) {
+            choices.forEach { choice ->
+                DropdownMenuItem(text = { Text(choice.label) }, onClick = {
+                    providerId = choice.provider.id
+                    modelId = choice.model
+                    expanded = false
+                })
             }
         }
     }

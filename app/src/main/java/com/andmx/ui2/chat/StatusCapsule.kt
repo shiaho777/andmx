@@ -116,7 +116,7 @@ fun StatusCapsule(
     val motion = LocalMotion.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = motion.defaultEffects,
+        animationSpec = motion.defaultSpatial,
         label = "statusChevron",
     )
 

@@ -101,38 +101,43 @@ fun ResourceFilterDropdown(
 ) {
     var open by remember { mutableStateOf(false) }
     val shape = MochiRoundedRectangle(12.dp)
-    Box(modifier) {
-        Surface(
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            modifier = Modifier
-                .clip(shape)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), shape)
-                .pressAction { open = true }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr(selected.ifBlank { label }), style = MaterialTheme.typography.bodyMedium)
-                Icon(
-                    Icons.Outlined.KeyboardArrowDown,
-                    null,
-                    Modifier
-                        .size(18.dp)
-                        .padding(start = 2.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    ContentMenu(
+        expanded = open,
+        onDismissRequest = { open = false },
+        modifier = modifier,
+        width = 236.dp,
+        anchor = {
+            Surface(
+                shape = shape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier
+                    .clip(shape)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), shape)
+                    .pressAction { open = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr(selected.ifBlank { label }), style = MaterialTheme.typography.bodyMedium)
+                    Icon(
+                        Icons.Outlined.KeyboardArrowDown,
+                        null,
+                        Modifier
+                            .size(18.dp)
+                            .padding(start = 2.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-        }
-        ContentMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { opt ->
-                DropdownMenuItem(
-                    text = { Text(tr(opt)) },
-                    onClick = {
-                        onSelect(opt)
-                        open = false
-                    },
-                )
-            }
+        },
+    ) {
+        options.forEach { opt ->
+            DropdownMenuItem(
+                text = { Text(tr(opt)) },
+                onClick = {
+                    onSelect(opt)
+                    open = false
+                },
+            )
         }
     }
 }

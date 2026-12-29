@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.ExpandableDetails
 import com.andmx.ui2.settings.backAppBar
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -161,7 +162,7 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
                         )
                     }
                     Text(call.finish.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    if (expanded) {
+                    ExpandableDetails(expanded) {
                         Spacer(Modifier.height(10.dp))
                         TracePreviewBlock(tr("输入"), call.inputPreview)
                         Spacer(Modifier.height(8.dp))
@@ -213,10 +214,12 @@ internal fun DiagnosticSections(content: String) {
         TextAction(onClick = { active = if (visible) null else index }) {
             Text(if (visible) "收起第 ${index + 1} 段" else "查看第 ${index + 1} / ${parts.size} 段")
         }
-        if (visible) androidx.compose.foundation.text.selection.SelectionContainer {
-            Text(part, modifier = Modifier.fillMaxWidth().clip(MochiRoundedRectangle(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer).padding(10.dp),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 16.sp))
+        ExpandableDetails(visible) {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(part, modifier = Modifier.fillMaxWidth().clip(MochiRoundedRectangle(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(10.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 16.sp))
+            }
         }
     }
 }

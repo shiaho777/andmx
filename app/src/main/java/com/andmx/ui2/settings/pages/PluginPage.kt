@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.TabContent
 import com.andmx.ui2.settings.backAppBar
 import com.andmx.ui2.theme.WorkbenchField
 import com.andmx.ui2.theme.WorkbenchDialog
@@ -60,7 +61,6 @@ import com.andmx.ui2.theme.FloatingAction
 import com.andmx.ui2.theme.PageTransition
 import com.andmx.ui2.theme.SlidingChoices
 import com.andmx.ui2.theme.TextAction
-import com.andmx.ui2.theme.settleContent
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.m3.M3LoadingIndicator
@@ -348,85 +348,86 @@ private fun PluginHubView(
                 }
             }
 
-            val panel = Modifier.settleContent(tab)
-            when (tab) {
-                0 -> {
-                    if (installedFiltered.isEmpty()) {
-                        EmptyState(
-                            modifier = panel,
-                            icon = Icons.Outlined.Extension,
-                            title = tr("还没有插件"),
-                            message = tr("可从市场安装，或用 + 从 Git / 本地路径安装。"),
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = panel,
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            item {
-                                ResourceSectionHeader(
-                                    title = tr("已安装插件"),
-                                    count = installedFiltered.size,
-                                )
-                            }
-                            item {
-                                ResourceCardGroup {
-                                    installedFiltered.forEachIndexed { index, p ->
-                                        if (index > 0) ResourceRowDivider()
-                                        InstalledPluginRow(
-                                            plugin = p,
-                                            latestVersion = market.catalog.plugins
-                                                .firstOrNull { it.name.equals(p.manifest.name, ignoreCase = true) }
-                                                ?.version,
-                                            onOpen = { onOpenInstalled(p) },
-                                            onToggle = { onToggle(p, it) },
-                                        )
+            TabContent(tab, "pluginTab") { page ->
+                when (page) {
+                    0 -> {
+                        if (installedFiltered.isEmpty()) {
+                            EmptyState(
+                                modifier = Modifier,
+                                icon = Icons.Outlined.Extension,
+                                title = tr("还没有插件"),
+                                message = tr("可从市场安装，或用 + 从 Git / 本地路径安装。"),
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier,
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                item {
+                                    ResourceSectionHeader(
+                                        title = tr("已安装插件"),
+                                        count = installedFiltered.size,
+                                    )
+                                }
+                                item {
+                                    ResourceCardGroup {
+                                        installedFiltered.forEachIndexed { index, p ->
+                                            if (index > 0) ResourceRowDivider()
+                                            InstalledPluginRow(
+                                                plugin = p,
+                                                latestVersion = market.catalog.plugins
+                                                    .firstOrNull { it.name.equals(p.manifest.name, ignoreCase = true) }
+                                                    ?.version,
+                                                onOpen = { onOpenInstalled(p) },
+                                                onToggle = { onToggle(p, it) },
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            item {
-                                ResourceFooterCount("共 ${installedFiltered.size} 个插件")
+                                item {
+                                    ResourceFooterCount("共 ${installedFiltered.size} 个插件")
+                                }
                             }
                         }
                     }
-                }
-                else -> {
-                    if (marketItems.isEmpty()) {
-                        EmptyState(
-                            modifier = panel,
-                            icon = Icons.Outlined.Storefront,
-                            title = tr("市场暂无结果"),
-                            message = tr("下拉刷新，或检查网络后重试。官方目录会与 Claude Plugins Official 对齐。"),
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = panel,
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            item {
-                                ResourceSectionHeader(
-                                    title = tr("插件市场"),
-                                    count = marketItems.size,
-                                    hint = "来源 ${market.from}" + (market.error?.let { " · $it" } ?: ""),
-                                )
-                            }
-                            item {
-                                ResourceCardGroup {
-                                    marketItems.forEachIndexed { index, entry ->
-                                        if (index > 0) ResourceRowDivider()
-                                        MarketPluginRow(
-                                            entry = entry,
-                                            installed = entry.name.lowercase() in installedNames,
-                                            onOpen = { onOpenMarket(entry) },
-                                            onInstall = { onInstallMarket(entry) },
-                                        )
+                    else -> {
+                        if (marketItems.isEmpty()) {
+                            EmptyState(
+                                modifier = Modifier,
+                                icon = Icons.Outlined.Storefront,
+                                title = tr("市场暂无结果"),
+                                message = tr("下拉刷新，或检查网络后重试。官方目录会与 Claude Plugins Official 对齐。"),
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier,
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                item {
+                                    ResourceSectionHeader(
+                                        title = tr("插件市场"),
+                                        count = marketItems.size,
+                                        hint = "来源 ${market.from}" + (market.error?.let { " · $it" } ?: ""),
+                                    )
+                                }
+                                item {
+                                    ResourceCardGroup {
+                                        marketItems.forEachIndexed { index, entry ->
+                                            if (index > 0) ResourceRowDivider()
+                                            MarketPluginRow(
+                                                entry = entry,
+                                                installed = entry.name.lowercase() in installedNames,
+                                                onOpen = { onOpenMarket(entry) },
+                                                onInstall = { onInstallMarket(entry) },
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            item {
-                                ResourceFooterCount("共 ${marketItems.size} 个插件")
+                                item {
+                                    ResourceFooterCount("共 ${marketItems.size} 个插件")
+                                }
                             }
                         }
                     }

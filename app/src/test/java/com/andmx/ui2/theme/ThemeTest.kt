@@ -48,7 +48,7 @@ class ThemeTest {
 
     @Test fun reducedMotionAlsoDisablesPressAndPageSprings() {
         with(Motion.Reduced) {
-            assertTrue(listOf(fastSpatial, defaultSpatial, slowSpatial, release, enter, enterOffset, defaultExpand)
+            assertTrue(listOf(fastSpatial, defaultSpatial, slowSpatial, release, pageTravel, itemTravel, defaultExpand)
                 .all { it is SnapSpec<*> })
         }
     }

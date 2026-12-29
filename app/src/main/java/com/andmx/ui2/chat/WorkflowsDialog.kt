@@ -1,11 +1,11 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.TabContent
 import com.andmx.agent.BackgroundTasks
 import com.andmx.ui2.theme.SlidingChoices
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.animation.AnimatedContent
 import com.andmx.ui2.theme.WorkbenchDialog
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
@@ -72,7 +72,7 @@ fun WorkflowsDialog(
                     selected = tab,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 ) { tab = it }
-                AnimatedContent(tab, label = "runTab") { page ->
+                TabContent(tab, "runTab") { page ->
                     when (page) {
                         0 -> Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                             if (agents.isEmpty()) {

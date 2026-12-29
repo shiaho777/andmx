@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchWindow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
@@ -53,8 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.andmx.ui2.settings.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -191,7 +190,7 @@ internal fun BrowserDialog(
             web.destroy()
         }
     }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    WorkbenchWindow(onDismissRequest = onClose) {
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
         fun navigate() {

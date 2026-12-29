@@ -1,5 +1,10 @@
 package com.andmx.ui2.theme
 
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import com.andmx.R
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -11,7 +16,6 @@ import ui.feice.mochi.basic.MochiSheetPresentation
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.rememberMochiSheetState
 import kotlinx.collections.immutable.persistentListOf
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -26,16 +30,33 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.effect.content.mochiAnimateHeight
-import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
+
+@Composable
+internal fun WorkbenchWindow(
+    onDismissRequest: () -> Unit,
+    compact: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    Dialog(onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val style = when {
+            LocalMotion.current.enterMs == 0 -> 0
+            compact -> R.style.WorkbenchPromptMotion
+            else -> R.style.WorkbenchPanelMotion
+        }
+        SideEffect {
+            if (window != null && window.attributes.windowAnimations != style) window.setWindowAnimations(style)
+        }
+        content()
+    }
+}
 
 @Composable
 internal fun WorkbenchDialog(
@@ -102,20 +123,11 @@ internal fun WorkbenchDialog(
             Box(Modifier.padding(bottom = 12.dp)) { body() }
         }
     } else {
-        Dialog(onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            val motion = LocalMotion.current
-            val reveal = remember { Animatable(if (motion.enterMs == 0) 1f else 0f) }
-            LaunchedEffect(motion) { reveal.animateTo(1f, motion.enter) }
-            val shape = rememberMochiAnimatedCornerShape(if (reveal.targetValue == 1f) 32.dp else 48.dp)
+        WorkbenchWindow(onDismissRequest, compact = true) {
+            val shape = MochiRoundedRectangle(32.dp)
             MochiSurface(
                 modifier = Modifier.padding(20.dp).widthIn(max = 520.dp).fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = reveal.value.coerceIn(0f, 1f)
-                        scaleX = .92f + .08f * reveal.value
-                        scaleY = scaleX
-                        translationY = (1f - reveal.value) * 18.dp.toPx()
-                    }
-                    .mochiAnimateHeight(shape, enabled = motion.baseMs > 0),
+                    .mochiAnimateHeight(shape, enabled = LocalMotion.current.baseMs > 0),
                 color = colors.surface,
                 shape = shape,
             ) {

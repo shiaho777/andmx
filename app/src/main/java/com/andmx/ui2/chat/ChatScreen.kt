@@ -1,5 +1,13 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.itemPlacement
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import com.andmx.workspace.WorkspaceIndex
 import com.andmx.ui2.product.LocalOpenProductIntro
 import ui.feice.mochi.basic.MochiToolbarScaffold
@@ -11,7 +19,6 @@ import com.andmx.ui2.theme.settleContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.itemsIndexed
 import ui.feice.mochi.basic.MochiMessagePosition
-import ui.feice.mochi.list.withMochiItemAnimation
 import ui.feice.mochi.effect.overscroll.rememberMochiOverscrollEffect
 import ui.feice.mochi.effect.overscroll.mochiContainedScroll
 import com.andmx.ui2.theme.WorkbenchDialog
@@ -20,8 +27,6 @@ import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -102,7 +107,6 @@ import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.TextAction
-import com.andmx.ui2.theme.transitionScale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -387,8 +391,6 @@ fun ChatScreen(
             showFiles -> {
                 showFiles = false
                 filesLastPath = filesInitialPath ?: filesLastPath
-                filesInitialPath = null
-                fileReview = null
             }
             showSettings -> showSettings = false
         }
@@ -877,10 +879,8 @@ fun ChatScreen(
         streamingConversationIds = streamingConversationIds,
         approvalConversationIds = pendingApprovals.keys,
     ) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+        Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            val chatKeys = Modifier
                 .onPreviewKeyEvent { event ->
                     SessionShortcuts.applyStored(config.settings.shortcutBindings)
                     when (SessionShortcuts.screenAction(event)) {
@@ -907,6 +907,7 @@ fun ChatScreen(
                         }
                         SessionShortcuts.OPEN_FILES -> {
                             filesInitialPath = filesLastPath
+                            fileReview = null
                             showFiles = true
                             true
                         }
@@ -961,13 +962,24 @@ fun ChatScreen(
                         else -> false
                     }
                 }
-        ) {
-            Column(
-                Modifier
+            DraftEditorHost(
+                value = inputText,
+                onValueChange = { newValue ->
+                    val pasted = extractPastedSegment(inputText, newValue)
+                    if (pasted != null) {
+                        viewModel.addPastedText(pasted.text)
+                        inputText = newValue.removeRange(pasted.start, pasted.endExclusive)
+                    } else {
+                        inputText = newValue
+                    }
+                },
+                draftId = currentConversationId,
+                attachments = attachments.size,
+                modifier = chatKeys
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
+                    .background(MaterialTheme.colorScheme.background),
+            ) { draftInput ->
 
             // Composer 复用：空状态和对话状态共用同一套调用（局部闭包）
             val composerBoundsModifier = Modifier.onGloballyPositioned { coords ->
@@ -991,30 +1003,18 @@ fun ChatScreen(
                     }
             }
             val isEmpty = timeline.isEmpty() && !restoringConversation
-            val composerFocus = remember { FocusRequester() }
             fun hasDraft() = inputText.isNotEmpty() || attachments.isNotEmpty() || contextChips.isNotEmpty() || importingVideo
 
             @Composable
             fun ComposerBlock() {
                 Composer(
                     draftId = currentConversationId,
-                    inputFocusRequester = composerFocus,
+                    input = draftInput,
                     onManageModels = {
                         settingsInitialPage = SettingsPage.MODEL
                         showSettings = true
                     },
                     modelMenuToken = modelMenuToken,
-                    value = inputText,
-                    onValueChange = { newValue ->
-                        // 粘贴长文本转附件 chip，不进输入框。
-                        val pasted = extractPastedSegment(inputText, newValue)
-                        if (pasted != null) {
-                            viewModel.addPastedText(pasted.text)
-                            inputText = newValue.removeRange(pasted.start, pasted.endExclusive)
-                        } else {
-                            inputText = newValue
-                        }
-                    },
                     onSend = {
                         if (!restoringConversation && interrupted.none { it.id == currentConversationId } &&
                             (importingVideo || inputText.isNotBlank() || attachments.isNotEmpty() || contextChips.isNotEmpty())
@@ -1380,8 +1380,8 @@ fun ChatScreen(
                         androidx.compose.animation.AnimatedVisibility(
                             visible = showBackToBottom,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-                            enter = fadeIn(motion.enter) + slideInVertically(motion.enterOffset) { it / 3 },
-                            exit = fadeOut(motion.enter) + slideOutVertically(motion.enterOffset) { it / 3 },
+                            enter = slideInVertically(motion.itemTravel) { it } + scaleIn(motion.fastSpatial, .72f),
+                            exit = slideOutVertically(motion.itemTravel) { it } + scaleOut(motion.defaultSpatial, .72f),
                         ) {
                             Row(
                                 Modifier
@@ -1417,6 +1417,9 @@ fun ChatScreen(
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         val overscroll = rememberMochiOverscrollEffect()
+                        val arrival = androidx.compose.runtime.key(currentConversationId) {
+                            Modifier.settleContent(timelineReversed.firstOrNull()?.stableId)
+                        }
                         LazyColumn(
                             state = listState,
                             overscrollEffect = overscroll,
@@ -1435,12 +1438,13 @@ fun ChatScreen(
                                 .fillMaxWidth(),
                             reverseLayout = true,
                         ) {
-                            withMochiItemAnimation().itemsIndexed(
+                            itemsIndexed(
                                 items = timelineReversed,
                                 key = { _, item -> item.stableId },
                                 contentType = { _, item -> item.javaClass },
                             ) { index, item ->
-                                Box {
+                                val entering = if (index == 0 && viewport.following) arrival else Modifier
+                                Box(Modifier.itemPlacement(this).then(entering)) {
                                     when (item) {
                                         is TimelineItem.Message -> {
                                             if (item.message.role == "compact") {
@@ -1598,13 +1602,15 @@ fun ChatScreen(
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = error != null,
+                AnimatedContent(
+                    targetState = error,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
-                    enter = fadeIn(motion.enter),
-                    exit = fadeOut(motion.enter),
-                ) {
-                    error?.let { message ->
+                    transitionSpec = {
+                        (motion.riseIn(Alignment.Bottom) togetherWith motion.riseOut(Alignment.Bottom)).using(null)
+                    },
+                    label = "error",
+                ) { notice ->
+                    notice?.let { message ->
                         androidx.compose.runtime.key(currentConversationId) {
                             FailureNotice(message, { viewModel.clearError() }, {
                                 settingsInitialPage = it
@@ -1768,13 +1774,15 @@ fun ChatScreen(
                 }
 
             }
-            AnimatedVisibility(
-                visible = selectionError != null,
+            AnimatedContent(
+                targetState = selectionError,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
-                enter = fadeIn(motion.enter),
-                exit = fadeOut(motion.enter),
-            ) {
-                selectionError?.let {
+                transitionSpec = {
+                    (motion.riseIn(Alignment.Bottom) togetherWith motion.riseOut(Alignment.Bottom)).using(null)
+                },
+                label = "selectionError",
+            ) { notice ->
+                notice?.let {
                     Snackbar(
                         modifier = Modifier.padding(8.dp),
                         action = {
@@ -1802,7 +1810,7 @@ fun ChatScreen(
                     onSelect = { prompt ->
                         if (canSuggest()) {
                             inputText = prompt
-                            composerFocus.requestFocus()
+                            draftInput.focus.requestFocus()
                             keyboard?.show()
                         }
                     },
@@ -1811,7 +1819,7 @@ fun ChatScreen(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 ComposerBlock()
             }
-        } // end Column
+        }
 
             if (workflowsOpen) {
                 WorkflowsDialog(
@@ -1851,7 +1859,7 @@ fun ChatScreen(
                 exit = overlayMotion.overlayExit(),
             ) {
                 FilesScreen(
-                    modifier = Modifier.fillMaxSize().then(transitionScale()).background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                     initialPath = filesInitialPath,
                     review = fileReview,
                     conversationId = currentConversationId,
@@ -1864,11 +1872,8 @@ fun ChatScreen(
                 exit = overlayMotion.overlayExit(),
             ) {
                 SettingsScreen(
-                    modifier = Modifier.fillMaxSize().then(transitionScale()).background(MaterialTheme.colorScheme.background),
-                    onClose = {
-                        showSettings = false
-                        settingsInitialPage = SettingsPage.HOME
-                    },
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                    onClose = { showSettings = false },
                     initialPage = settingsInitialPage,
                     onOpenRuns = { viewModel.openWorkflows() },
                     onCollaborate = { showSettings = false; showCollaboration = true },
@@ -2030,11 +2035,10 @@ private fun FileDragOverlay(
 ) {
     val motion = com.andmx.ui2.theme.LocalMotion.current
     val position by com.andmx.ui2.files.FileDragBus.state.collectAsState()
-    androidx.compose.animation.AnimatedVisibility(
-        visible = true,
-        enter = fadeIn(motion.fastEffects),
-        exit = fadeOut(motion.fastEffects),
-    ) {
+    val scale by animateFloatAsState(
+        if (overComposer) 1.08f else 1f, motion.fastSpatial, label = "dropTarget",
+    )
+    Box(Modifier.fillMaxSize()) {
         val pos = position.position
         Box(
             Modifier
@@ -2057,6 +2061,11 @@ private fun FileDragOverlay(
         ) {
             Row(
                 Modifier
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .animateContentSize(motion.defaultExpand)
                     .clip(MochiCapsule)
                     .background(
                         if (overComposer) MaterialTheme.colorScheme.primaryContainer

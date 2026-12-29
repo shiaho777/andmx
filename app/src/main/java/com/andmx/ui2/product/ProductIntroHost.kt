@@ -1,5 +1,6 @@
 package com.andmx.ui2.product
 
+import com.andmx.ui2.theme.WorkbenchWindow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -12,8 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 internal val LocalOpenProductIntro = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -32,7 +31,7 @@ internal fun ProductIntroHost(content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalOpenProductIntro provides { replay = true }) {
             content()
             if (replay) {
-                Dialog(onDismissRequest = { replay = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                WorkbenchWindow(onDismissRequest = { replay = false }) {
                     Surface(Modifier.fillMaxSize()) {
                         FirstTaskScreen { replay = false }
                     }

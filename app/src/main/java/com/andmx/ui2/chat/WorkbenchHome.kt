@@ -1,5 +1,7 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import com.andmx.ui2.theme.DestinationTile
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,7 +63,12 @@ internal fun TaskSuggestions(
     onSelect: (String) -> Unit,
 ) {
     val motion = LocalMotion.current
-    AnimatedVisibility(visible, modifier = modifier, enter = motion.riseIn(), exit = motion.riseOut()) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = expandVertically(motion.defaultExpand, Alignment.Bottom),
+        exit = shrinkVertically(motion.defaultExpand, Alignment.Bottom),
+    ) {
         BoxWithConstraints(Modifier.widthIn(max = Chrome.maxReadingWidth).fillMaxWidth()) {
             val compact = maxWidth < 320.dp
             Row(

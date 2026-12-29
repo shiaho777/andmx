@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
@@ -129,36 +128,40 @@ fun ApprovalBanner(
                     }
                 }
                 if (canSetRule || suggestions.isNotEmpty()) {
-                    Box {
-                        TextAction(onClick = { showRules = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text(tr("授权范围"))
-                        }
-                        ContentMenu(expanded = showRules, onDismissRequest = { showRules = false }) {
-                            if (canSetRule) {
-                                Text(request.rulePreview, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
-                                ApprovalScope.entries.filter { it != ApprovalScope.ONCE }.forEach { scope ->
-                                    if (scope.name.startsWith("PROJECT_") && request.projectKey == null) return@forEach
-                                    val label = when (scope) {
-                                        ApprovalScope.SESSION_ALLOW -> tr("允许本会话")
-                                        ApprovalScope.PROJECT_ALLOW -> tr("允许本项目")
-                                        ApprovalScope.PROJECT_ASK -> tr("本次允许，之后询问")
-                                        ApprovalScope.SESSION_DENY -> tr("拒绝本会话")
-                                        ApprovalScope.PROJECT_DENY -> tr("拒绝本项目")
-                                        ApprovalScope.ONCE -> tr("仅本次允许")
-                                    }
-                                    DropdownMenuItem(text = { Text(label) }, onClick = {
-                                        showRules = false
-                                        onScope(scope)
-                                    })
-                                }
+                    ContentMenu(
+                        expanded = showRules,
+                        onDismissRequest = { showRules = false },
+                        width = 264.dp,
+                        anchor = {
+                            TextAction(onClick = { showRules = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                Text(tr("授权范围"))
                             }
-                            if (request.projectKey != null) suggestions.forEach { suggestion ->
-                                DropdownMenuItem(text = { Text(tr(suggestion.label)) }, onClick = {
+                        },
+                    ) {
+                        if (canSetRule) {
+                            Text(request.rulePreview, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                            ApprovalScope.entries.filter { it != ApprovalScope.ONCE }.forEach { scope ->
+                                if (scope.name.startsWith("PROJECT_") && request.projectKey == null) return@forEach
+                                val label = when (scope) {
+                                    ApprovalScope.SESSION_ALLOW -> tr("允许本会话")
+                                    ApprovalScope.PROJECT_ALLOW -> tr("允许本项目")
+                                    ApprovalScope.PROJECT_ASK -> tr("本次允许，之后询问")
+                                    ApprovalScope.SESSION_DENY -> tr("拒绝本会话")
+                                    ApprovalScope.PROJECT_DENY -> tr("拒绝本项目")
+                                    ApprovalScope.ONCE -> tr("仅本次允许")
+                                }
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
                                     showRules = false
-                                    onAcceptSuggestion(suggestion)
+                                    onScope(scope)
                                 })
                             }
+                        }
+                        if (request.projectKey != null) suggestions.forEach { suggestion ->
+                            DropdownMenuItem(text = { Text(tr(suggestion.label)) }, onClick = {
+                                showRules = false
+                                onAcceptSuggestion(suggestion)
+                            })
                         }
                     }
                 }

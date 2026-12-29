@@ -676,69 +676,73 @@ private fun BuiltInModelPicker(
 ) {
     var open by remember { mutableStateOf(false) }
     val label = SubagentModelCatalog.displayLabel(value, options)
-    Box {
-        Surface(
-            onClick = { open = true },
-            shape = MochiRoundedRectangle(8.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
-            modifier = Modifier
-                .height(32.dp)
-                .widthIn(max = 168.dp),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ContentMenu(
+        expanded = open,
+        onDismissRequest = { open = false },
+        width = 292.dp,
+        anchor = {
+            Surface(
+                onClick = { open = true },
+                shape = MochiRoundedRectangle(8.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
+                modifier = Modifier
+                    .height(32.dp)
+                    .widthIn(max = 168.dp),
             ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 128.dp),
-                )
-                Icon(
-                    Icons.Outlined.KeyboardArrowDown,
-                    null,
-                    Modifier.size(14.dp),
-                    tint = subtle,
-                )
-            }
-        }
-        ContentMenu(expanded = open, onDismissRequest = { open = false }) {
-            var lastGroup = ""
-            options.forEach { opt ->
-                if (opt.group.isNotBlank() && opt.group != lastGroup) {
-                    lastGroup = opt.group
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                opt.group,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                            )
-                        },
-                        onClick = {},
-                        enabled = false,
+                Row(
+                    Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 128.dp),
+                    )
+                    Icon(
+                        Icons.Outlined.KeyboardArrowDown,
+                        null,
+                        Modifier.size(14.dp),
+                        tint = subtle,
                     )
                 }
+            }
+        },
+    ) {
+        var lastGroup = ""
+        options.forEach { opt ->
+            if (opt.group.isNotBlank() && opt.group != lastGroup) {
+                lastGroup = opt.group
                 DropdownMenuItem(
                     text = {
                         Text(
-                            opt.label,
-                            color = if (opt.value == value || (SubagentModelCatalog.isInherit(value) && opt.value == SubagentModelCatalog.INHERIT))
-                                MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurface,
+                            opt.group,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                         )
                     },
-                    onClick = {
-                        onSelect(opt.value)
-                        open = false
-                    },
+                    onClick = {},
+                    enabled = false,
                 )
             }
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        opt.label,
+                        color = if (opt.value == value || (SubagentModelCatalog.isInherit(value) && opt.value == SubagentModelCatalog.INHERIT))
+                            MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+                onClick = {
+                    onSelect(opt.value)
+                    open = false
+                },
+            )
         }
     }
 }
@@ -752,59 +756,64 @@ internal fun SubagentModelSelectField(
 ) {
     var open by remember { mutableStateOf(false) }
     val subtle = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-    Box(modifier) {
-        Surface(
-            onClick = { open = true },
-            shape = MochiRoundedRectangle(10.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp),
-        ) {
-            Row(
-                Modifier
+    ContentMenu(
+        expanded = open,
+        onDismissRequest = { open = false },
+        modifier = modifier,
+        width = 292.dp,
+        anchor = {
+            Surface(
+                onClick = { open = true },
+                shape = MochiRoundedRectangle(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .height(44.dp),
             ) {
-                Text(
-                    SubagentModelCatalog.displayLabel(value, options),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = subtle)
-            }
-        }
-        ContentMenu(expanded = open, onDismissRequest = { open = false }) {
-            var lastGroup = ""
-            options.forEach { opt ->
-                if (opt.group.isNotBlank() && opt.group != lastGroup) {
-                    lastGroup = opt.group
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                opt.group,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                            )
-                        },
-                        onClick = {},
-                        enabled = false,
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        SubagentModelCatalog.displayLabel(value, options),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = subtle)
                 }
+            }
+        },
+    ) {
+        var lastGroup = ""
+        options.forEach { opt ->
+            if (opt.group.isNotBlank() && opt.group != lastGroup) {
+                lastGroup = opt.group
                 DropdownMenuItem(
-                    text = { Text(opt.label) },
-                    onClick = {
-                        onSelect(opt.value)
-                        open = false
+                    text = {
+                        Text(
+                            opt.group,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        )
                     },
+                    onClick = {},
+                    enabled = false,
                 )
             }
+            DropdownMenuItem(
+                text = { Text(opt.label) },
+                onClick = {
+                    onSelect(opt.value)
+                    open = false
+                },
+            )
         }
     }
 }

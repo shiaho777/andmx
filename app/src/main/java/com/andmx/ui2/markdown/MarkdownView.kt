@@ -460,57 +460,58 @@ private fun LinkAwareText(
         }
     }
 
-    Box {
-        BasicText(
-            text = annotated,
-            style = style.copy(color = color),
-            modifier = modifier.pointerInput(annotated) {
-                detectTapGestures(
-                    onTap = { position ->
-                        val textLayout = layout ?: return@detectTapGestures
-                        val offset = textLayout.getOffsetForPosition(position)
-                        annotated.getStringAnnotations(
-                            InlineParser.UrlAnnotationTag,
-                            offset,
-                            offset,
-                        ).firstOrNull()?.let { open(it.item) }
-                    },
-                    onLongPress = { position ->
-                        val textLayout = layout ?: return@detectTapGestures
-                        val offset = textLayout.getOffsetForPosition(position)
-                        menuUrl = annotated.getStringAnnotations(
-                            InlineParser.UrlAnnotationTag,
-                            offset,
-                            offset,
-                        ).firstOrNull()?.item
-                    },
-                )
-            },
-            onTextLayout = { layout = it },
-        )
-        ContentMenu(
-            expanded = menuUrl != null,
-            onDismissRequest = { menuUrl = null },
-        ) {
-            DisableSelection {
-                val url = menuUrl ?: return@DisableSelection
-                DropdownMenuItem(
-                    text = {
-                        Text(tr(if (localFilePath(url) != null) "打开文件" else "在浏览器中打开"))
-                    },
-                    onClick = {
-                        menuUrl = null
-                        open(url)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("复制链接")) },
-                    onClick = {
-                        menuUrl = null
-                        clipboard.setText(AnnotatedString(url))
-                    },
-                )
-            }
+    ContentMenu(
+        expanded = menuUrl != null,
+        onDismissRequest = { menuUrl = null },
+        width = 208.dp,
+        anchor = {
+            BasicText(
+                text = annotated,
+                style = style.copy(color = color),
+                modifier = modifier.pointerInput(annotated) {
+                    detectTapGestures(
+                        onTap = { position ->
+                            val textLayout = layout ?: return@detectTapGestures
+                            val offset = textLayout.getOffsetForPosition(position)
+                            annotated.getStringAnnotations(
+                                InlineParser.UrlAnnotationTag,
+                                offset,
+                                offset,
+                            ).firstOrNull()?.let { open(it.item) }
+                        },
+                        onLongPress = { position ->
+                            val textLayout = layout ?: return@detectTapGestures
+                            val offset = textLayout.getOffsetForPosition(position)
+                            menuUrl = annotated.getStringAnnotations(
+                                InlineParser.UrlAnnotationTag,
+                                offset,
+                                offset,
+                            ).firstOrNull()?.item
+                        },
+                    )
+                },
+                onTextLayout = { layout = it },
+            )
+        },
+    ) {
+        DisableSelection {
+            val url = menuUrl ?: return@DisableSelection
+            DropdownMenuItem(
+                text = {
+                    Text(tr(if (localFilePath(url) != null) "打开文件" else "在浏览器中打开"))
+                },
+                onClick = {
+                    menuUrl = null
+                    open(url)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(tr("复制链接")) },
+                onClick = {
+                    menuUrl = null
+                    clipboard.setText(AnnotatedString(url))
+                },
+            )
         }
     }
 }

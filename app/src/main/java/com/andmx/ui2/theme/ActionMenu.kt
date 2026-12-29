@@ -1,11 +1,13 @@
 package com.andmx.ui2.theme
 
+import ui.feice.mochi.basic.MochiPopoverBox
+import ui.feice.mochi.basic.MochiPopoverDefaults
+import androidx.compose.foundation.layout.PaddingValues
 import ui.feice.mochi.basic.MochiOpenMode
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.utils.MochiHapticProfile
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -20,7 +22,6 @@ import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiDropdownDefaults
 import ui.feice.mochi.basic.MochiIconDropdown
 import ui.feice.mochi.basic.MochiItem
-import ui.feice.mochi.effect.content.mochiAnimateHeight
 
 internal fun menuAction(
     label: String,
@@ -76,16 +77,21 @@ internal fun ActionMenu(
 internal fun ContentMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    anchor: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    width: Dp = 240.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    DropdownMenu(
+    val colors = MaterialTheme.colorScheme
+    MochiPopoverBox(
         expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        modifier = modifier.mochiAnimateHeight(Chrome.panel, enabled = LocalMotion.current.baseMs > 0),
-        shape = Chrome.panel,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 4.dp,
-        content = content,
+        onExpandedChange = { if (!it) onDismissRequest() },
+        modifier = modifier,
+        width = width,
+        align = MochiAlign.Start,
+        contentPadding = PaddingValues(vertical = 8.dp),
+        colors = MochiPopoverDefaults.colors(panel = colors.surfaceContainer, content = colors.onSurface),
+        anchor = anchor,
+        popover = content,
     )
 }

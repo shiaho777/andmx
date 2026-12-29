@@ -1,5 +1,6 @@
 package com.andmx.ui2.product
 
+import com.andmx.ui2.theme.WorkbenchWindow
 import com.andmx.ui2.theme.WorkbenchDialog
 import android.content.Context
 import android.content.Intent
@@ -25,8 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.andmx.BuildConfig
 import com.andmx.ui2.settings.SettingsScaffold
 import com.andmx.ui2.settings.tr
@@ -97,7 +96,7 @@ internal fun PreviewUpdateNotice(preferences: ProductPreferences) {
             details = false
             release = null
         }
-        Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        WorkbenchWindow(onDismissRequest = close) {
             PreviewUpdatePage(onBack = close, initialRelease = release)
         }
     } else {

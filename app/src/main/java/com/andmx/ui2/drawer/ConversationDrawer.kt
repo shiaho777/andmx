@@ -1,5 +1,6 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.ui2.theme.itemPlacement
 import androidx.compose.material3.HorizontalDivider
 import com.andmx.ui2.settings.ResourceSearchField
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -440,6 +441,7 @@ fun ConversationDrawer(
                             items(visible, key = { it.id }) { conv ->
                                 val match = messageMatches?.get(conv.id)
                                 ConversationRow(
+                                    modifier = Modifier.itemPlacement(this),
                                     conversation = conv,
                                     selected = conv.id == currentConversationId,
                                     sortMode = sortMode,
@@ -685,6 +687,7 @@ private fun TaskList(
             }
             items(visiblePinned, key = { "pin_${it.id}" }) { conv ->
                 ConversationRow(
+                    modifier = Modifier.itemPlacement(this),
                     conversation = conv,
                     selected = conv.id == currentConversationId,
                     sortMode = sortMode,
@@ -729,6 +732,7 @@ private fun TaskList(
                     item(key = "h_$key") {
                         val sampleProject = sorted.firstOrNull()?.project.orEmpty()
                         SectionHeader(
+                            modifier = Modifier.itemPlacement(this),
                             title = name,
                             collapsed = key in collapsedGroups,
                             onToggle = { onToggleCollapse(key) },
@@ -742,6 +746,7 @@ private fun TaskList(
                     if (key !in collapsedGroups) {
                         items(visible, key = { it.id }) { conv ->
                             ConversationRow(
+                                modifier = Modifier.itemPlacement(this),
                                 conversation = conv,
                                 selected = conv.id == currentConversationId,
                                 sortMode = sortMode,
@@ -798,6 +803,7 @@ private fun TaskList(
                     item(key = "h_$key") {
                         val projectPath = sorted.firstOrNull()?.project.orEmpty()
                         SectionHeader(
+                            modifier = Modifier.itemPlacement(this),
                             title = title,
                             color = color,
                             collapsed = key in collapsedGroups,
@@ -822,6 +828,7 @@ private fun TaskList(
                     } else if (key !in collapsedGroups) {
                         items(visible, key = { it.id }) { conv ->
                             ConversationRow(
+                                modifier = Modifier.itemPlacement(this),
                                 conversation = conv,
                                 selected = conv.id == currentConversationId,
                                 sortMode = sortMode,

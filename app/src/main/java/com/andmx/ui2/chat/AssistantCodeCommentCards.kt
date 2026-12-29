@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.ExpandableDetails
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
@@ -47,7 +48,7 @@ fun AssistantCodeCommentCards(
     val motion = LocalMotion.current
     val chevron by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = motion.defaultEffects,
+        animationSpec = motion.defaultSpatial,
         label = "codeCommentChevron",
     )
     val shape = MochiRoundedRectangle(12.dp)
@@ -80,7 +81,7 @@ fun AssistantCodeCommentCards(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        if (expanded) {
+        ExpandableDetails(expanded) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column {
                 comments.forEach { comment ->

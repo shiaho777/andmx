@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.ExpandableDetails
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -135,7 +136,7 @@ private fun TaskRow(
                 TextAction(onClick = onStop) { Text(tr("停止")) }
             }
         }
-        if (expanded) {
+        ExpandableDetails(expanded) {
             Text(
                 output?.ifBlank { tr("暂无输出") } ?: tr("正在读取输出…"),
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),

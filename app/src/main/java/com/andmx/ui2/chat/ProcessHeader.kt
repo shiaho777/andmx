@@ -75,7 +75,7 @@ internal fun ProcessHeader(
         if (onToggle != null) {
             val rotation by animateFloatAsState(
                 targetValue = if (expanded) 180f else 0f,
-                animationSpec = LocalMotion.current.defaultEffects,
+                animationSpec = LocalMotion.current.defaultSpatial,
                 label = "processChevron",
             )
             Icon(

@@ -1,5 +1,9 @@
 package com.andmx.ui2.settings
 
+import ui.feice.mochi.navigation.MochiNavDisplay
+import ui.feice.mochi.navigation.MochiPageTransition
+import ui.feice.mochi.navigation.mochiNavSource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
@@ -51,7 +55,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +88,6 @@ import com.andmx.ui2.settings.pages.UsagePage
 import com.andmx.ui2.settings.pages.WorkspaceIgnorePage
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.Chrome
-import com.andmx.ui2.theme.PageTransition
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListSection
@@ -136,28 +138,27 @@ fun SettingsScreen(
     var stack by rememberSaveable(initialPage) { mutableStateOf(listOf(initialPage.name)) }
     val page = SettingsPage.valueOf(stack.last())
     val openIntro = LocalOpenProductIntro.current
-    val state = rememberSaveableStateHolder()
     val open: (SettingsPage) -> Unit = { next ->
         if (next == SettingsPage.QUICK_START) openIntro()
         else if (next != page) stack = stack + next.name
     }
     val backFromPage: () -> Unit = {
-        if (stack.size == 1) onClose()
-        else {
-            state.removeState(stack.last())
-            stack = stack.dropLast(1)
-        }
+        if (stack.size == 1) onClose() else stack = stack.dropLast(1)
     }
-    BackHandler(onBack = backFromPage)
-
-    PageTransition(
-        targetState = page,
-        isRoot = { it == SettingsPage.HOME },
-        label = "settingsPage",
+    BackHandler(enabled = stack.size == 1, onBack = backFromPage)
+    MochiNavDisplay(
+        backStack = stack,
+        onBack = backFromPage,
         modifier = modifier.fillMaxSize(),
-    ) { target ->
-        state.SaveableStateProvider(target.name) {
-            SettingsContent(target, open, backFromPage, onClose, onOpenRuns, onCollaborate)
+        source = { it },
+        defaultTransition = MochiPageTransition.MaterialContainerTransform,
+        windowGlass = false,
+    ) { name ->
+        Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .then(if (name == page.name) Modifier else Modifier.clearAndSetSemantics {}),
+        ) {
+            SettingsContent(SettingsPage.valueOf(name), open, backFromPage, onClose, onOpenRuns, onCollaborate)
         }
     }
 }
@@ -299,7 +300,11 @@ private fun SettingsList(
             items.forEach { item ->
                 key(item) {
                     if (concise) {
-                        SettingsItem(item.icon, item.title, onClick = { onOpen(item) }, modifier = rowModifier)
+                        SettingsItem(
+                            item.icon, item.title,
+                            onClick = { onOpen(item) },
+                            modifier = rowModifier.settingsSource(item),
+                        )
                     } else {
                         SettingsLink(item) { onOpen(item) }
                     }
@@ -310,12 +315,17 @@ private fun SettingsList(
 }
 
 @Composable
+private fun Modifier.settingsSource(page: SettingsPage) =
+    mochiNavSource(page.name, 16.dp, MaterialTheme.colorScheme.surface)
+
+@Composable
 internal fun SettingsLink(page: SettingsPage, open: () -> Unit) {
     val slim = com.andmx.android.Workbench.read().slim
     SettingsItem(
         icon = page.icon,
         title = page.title,
         subtitle = settingsDescription(page, slim),
+        modifier = Modifier.settingsSource(page),
         onClick = open,
     )
 }

@@ -44,7 +44,7 @@ fun GoalVerifyRow(item: GoalVerifyItem) {
     val motion = LocalMotion.current
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = motion.defaultEffects,
+        animationSpec = motion.defaultSpatial,
         label = "goalVerifyChevron",
     )
     val running = item.passed == null

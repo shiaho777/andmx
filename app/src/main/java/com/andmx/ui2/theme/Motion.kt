@@ -1,5 +1,9 @@
 package com.andmx.ui2.theme
 
+import ui.feice.mochi.anim.MochiSprings
+import androidx.compose.ui.Alignment
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -17,10 +21,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -62,9 +62,9 @@ data class Motion(
     val fastEffects: FiniteAnimationSpec<Float> = paced(fastMs)
     val defaultEffects: FiniteAnimationSpec<Float> = paced(baseMs)
     val slowEffects: FiniteAnimationSpec<Float> = paced(inkMs)
-    val enter: FiniteAnimationSpec<Float> = response(enterMs, .8f, 380f)
-    val defaultExpand: FiniteAnimationSpec<IntSize> = response(enterMs, .8f, 380f)
-    val enterOffset: FiniteAnimationSpec<IntOffset> = response(enterMs, .8f, 380f)
+    val defaultExpand: FiniteAnimationSpec<IntSize> = if (enterMs == 0) snap() else MochiSprings.smooth(340)
+    val pageTravel: FiniteAnimationSpec<IntOffset> = if (enterMs == 0) snap() else MochiSprings.smooth(460)
+    val itemTravel: FiniteAnimationSpec<IntOffset> = if (baseMs == 0) snap() else MochiSprings.smooth(290)
     val baseDp: FiniteAnimationSpec<Dp> = response(baseMs, .8f, 380f)
     val scheme = MochiMotionScheme(
         fastSpatial, defaultSpatial, slowSpatial,
@@ -80,21 +80,22 @@ data class Motion(
 
     fun contentSize(): FiniteAnimationSpec<IntSize> = defaultExpand
 
-    fun overlayEnter(): EnterTransition =
-        slideInVertically(enterOffset) { it / 28 } + scaleIn(enter, initialScale = .985f) + fadeIn(enter)
+    fun overlayEnter(): EnterTransition = slideInVertically(pageTravel) { it }
 
-    fun overlayExit(): ExitTransition =
-        slideOutVertically(enterOffset) { it / 28 } + scaleOut(enter, targetScale = .985f) + fadeOut(enter)
+    fun overlayExit(): ExitTransition = slideOutVertically(pageTravel) { it }
 
-    fun riseIn(): EnterTransition = expandVertically(defaultExpand) + fadeIn(enter)
-    fun riseOut(): ExitTransition = shrinkVertically(defaultExpand) + fadeOut(enter)
+    fun riseIn(edge: Alignment.Vertical = Alignment.Top): EnterTransition =
+        expandVertically(defaultExpand, expandFrom = edge)
 
-    fun crossfade(): ContentTransform =
-        (fadeIn(defaultEffects) + scaleIn(enter, initialScale = .985f)) togetherWith fadeOut(defaultEffects)
+    fun riseOut(edge: Alignment.Vertical = Alignment.Top): ExitTransition =
+        shrinkVertically(defaultExpand, shrinkTowards = edge)
 
     fun rollUp(): ContentTransform =
-        (slideInVertically(enterOffset) { it / 4 } + fadeIn(enter)) togetherWith
-            (slideOutVertically(enterOffset) { -it / 4 } + fadeOut(enter))
+        slideInVertically(itemTravel) { it } togetherWith slideOutVertically(itemTravel) { -it }
+
+    fun traverse(direction: Int): ContentTransform =
+        slideInHorizontally(itemTravel) { direction * it } togetherWith
+            slideOutHorizontally(itemTravel) { -direction * it }
 
     companion object {
         val Reduced = Motion(fastMs = 0, baseMs = 0, enterMs = 0, inkMs = 0)

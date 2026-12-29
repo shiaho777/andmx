@@ -1,5 +1,14 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import ui.feice.mochi.navigation.mochiNavSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
@@ -7,7 +16,6 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import ui.feice.mochi.basic.ProvideMochiTextToolbar
-import ui.feice.mochi.effect.content.MochiBlurVisibility
 import ui.feice.mochi.effect.content.mochiAnimateHeight
 import ui.feice.mochi.theme.MochiTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,7 +102,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,7 +110,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -164,32 +170,45 @@ private fun ComposerField(
     secondaryAction: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = LocalMotion.current
     val defaults = MochiComposerBarDefaults
     val colors = defaults.colors(placeholder = MaterialTheme.colorScheme.onSurfaceVariant)
     val textStyle = MochiTheme.textStyles.body.copy(color = colors.text)
     val selection = remember(colors.cursor) { TextSelectionColors(colors.cursor, colors.cursor.copy(alpha = .3f)) }
-    val hintAlpha by animateFloatAsState(if (value.text.isEmpty()) 1f else 0f, LocalMotion.current.defaultEffects, label = "draftHint")
     Row(
         Modifier.fillMaxWidth().padding(horizontal = defaults.HorizontalPadding, vertical = defaults.VerticalPadding),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(defaults.ItemSpacing),
     ) {
-        Column(Modifier.weight(1f).mochiAnimateHeight(MochiRoundedRectangle(defaults.PlatterCornerRadius))) {
-            var banner by remember { mutableStateOf(replyBanner) }
-            var files by remember { mutableStateOf(attachmentsRow) }
-            if (replyBanner != null) banner = replyBanner
-            if (attachmentsRow != null) files = attachmentsRow
-            MochiBlurVisibility(visible = replyBanner != null, contentAlignment = Alignment.TopStart) {
+        Column(Modifier.weight(1f)) {
+            AnimatedVisibility(
+                visible = replyBanner != null,
+                enter = motion.riseIn(),
+                exit = motion.riseOut(),
+            ) {
+                var banner by remember { mutableStateOf(replyBanner) }
+                if (replyBanner != null) banner = replyBanner
                 Box(
                     Modifier.padding(defaults.BannerInset)
                         .background(colors.bannerContainer, MochiRoundedRectangle(defaults.PlatterCornerRadius - defaults.BannerInset))
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                 ) { banner?.invoke() }
             }
-            MochiBlurVisibility(visible = attachmentsRow != null, contentAlignment = Alignment.TopStart) {
+            AnimatedVisibility(
+                visible = attachmentsRow != null,
+                enter = motion.riseIn(),
+                exit = motion.riseOut(),
+            ) {
+                var files by remember { mutableStateOf(attachmentsRow) }
+                if (attachmentsRow != null) files = attachmentsRow
                 Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(top = 8.dp)) { files?.invoke() }
             }
-            ProvideMochiTextToolbar(Modifier.fillMaxWidth()) {
+            ProvideMochiTextToolbar(
+                Modifier.fillMaxWidth().mochiAnimateHeight(
+                    MochiRoundedRectangle(defaults.PlatterCornerRadius),
+                    enabled = motion.baseMs > 0,
+                ),
+            ) {
                 CompositionLocalProvider(LocalTextSelectionColors provides selection) {
                     BasicTextField(
                         value = value,
@@ -202,11 +221,11 @@ private fun ComposerField(
                         decorationBox = { input ->
                             Box(
                                 Modifier.fillMaxWidth().heightIn(min = defaults.PlatterMinHeight)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .padding(horizontal = 14.dp, vertical = 8.dp).draftTextTransition(),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
-                                if (hintAlpha > 0f && placeholder.isNotEmpty()) {
-                                    Text(placeholder, style = textStyle, color = colors.placeholder.copy(alpha = hintAlpha),
+                                if (value.text.isEmpty() && placeholder.isNotEmpty()) {
+                                    Text(placeholder, style = textStyle, color = colors.placeholder,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 input()
@@ -224,9 +243,8 @@ private fun ComposerField(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Composer(
-    value: String,
-    onValueChange: (String) -> Unit,
+internal fun Composer(
+    input: DraftInput,
     onSend: () -> Unit,
     isLoading: Boolean,
     onStop: () -> Unit,
@@ -274,8 +292,11 @@ fun Composer(
     modifier: Modifier = Modifier,
     onManageModels: (() -> Unit)? = null,
     draftId: Long = 0L,
-    inputFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
+    val fieldValue = input.field
+    val value = fieldValue.text
+    val updateDraft = input.update
+    val onValueChange: (String) -> Unit = { updateDraft(TextFieldValue(it, TextRange(it.length))) }
     val motion = LocalMotion.current
     val canSend = value.isNotBlank() || attachments.isNotEmpty() || contextChips.isNotEmpty()
     var modelMenuOpen by remember { mutableStateOf(false) }
@@ -283,26 +304,6 @@ fun Composer(
         if (modelMenuToken > 0) modelMenuOpen = true
     }
     var inputFocused by remember { mutableStateOf(false) }
-    var editFull by remember(draftId) { mutableStateOf(false) }
-    var editing by remember(draftId) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    var restoreFocus by remember(draftId) { mutableStateOf(false) }
-    val fieldValue = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
-    SideEffect { if (editing != fieldValue) editing = fieldValue }
-    fun updateDraft(updated: TextFieldValue) {
-        editing = updated
-        if (updated.text != value) onValueChange(updated.text)
-    }
-    if (editFull) DraftEditor(fieldValue, attachments.size, ::updateDraft) {
-        editing = editing.copy(composition = null)
-        editFull = false
-        restoreFocus = true
-    }
-    LaunchedEffect(editFull, restoreFocus) {
-        if (!editFull && restoreFocus) {
-            inputFocusRequester.requestFocus()
-            restoreFocus = false
-        }
-    }
     var historyBrowse by remember { mutableStateOf<HistoryBrowseState?>(null) }
     val suggestions = when {
         slashSuggestions.isNotEmpty() -> slashSuggestions.map {
@@ -481,7 +482,8 @@ fun Composer(
         }
 
         val colors = MaterialTheme.colorScheme
-        val shape = rememberMochiAnimatedCornerShape(if (inputFocused) 18.dp else 24.dp)
+        val corner = if (inputFocused) 18.dp else 24.dp
+        val shape = rememberMochiAnimatedCornerShape(corner)
         val replies = contextChips.filter { it.kind == ContextChipKind.MESSAGE }
         val hasFiles = attachments.isNotEmpty() || contextChips.any { it.kind != ContextChipKind.MESSAGE }
         VoiceCapsuleBar(voiceState)
@@ -491,7 +493,9 @@ fun Composer(
         ExtensionSlotHost(ExtensionSlotIds.COMPOSER_STATUS, Modifier.fillMaxWidth())
         if (planOverlayActive) PlanOverlayChip(onExit = onExitPlanMode)
         MochiSurface(
-            modifier = Modifier.fillMaxWidth().border(1.dp, if (inputFocused) colors.outline else colors.outlineVariant, shape),
+            modifier = Modifier.fillMaxWidth()
+                .mochiNavSource(DraftSource, corner, colors.surface)
+                .border(1.dp, if (inputFocused) colors.outline else colors.outlineVariant, shape),
             shape = shape,
             color = colors.surface,
         ) {
@@ -503,7 +507,7 @@ fun Composer(
                             historyBrowse = null
                             updateDraft(it)
                         },
-                        modifier = Modifier.focusRequester(inputFocusRequester)
+                        modifier = Modifier.focusRequester(input.focus)
                             .onFocusChanged { inputFocused = it.isFocused },
                         placeholder = when {
                             hasFiles || replies.isNotEmpty() -> ""
@@ -612,11 +616,14 @@ fun Composer(
                     if (inputHistory.isNotEmpty()) {
                         InputHistoryMenu(history = inputHistory, onPick = onPickHistory)
                     }
-                    if (inputFocused || value.isNotEmpty()) {
-                        CircleIcon(Icons.Outlined.OpenInFull, tr("全屏编辑")) {
-                            editing = fieldValue.copy(composition = null)
-                            editFull = true
-                        }
+                    AnimatedVisibility(
+                        visible = inputFocused || value.isNotEmpty(),
+                        enter = expandHorizontally(motion.defaultExpand, Alignment.End) +
+                            scaleIn(motion.fastSpatial, initialScale = .6f),
+                        exit = shrinkHorizontally(motion.defaultExpand, Alignment.End) +
+                            scaleOut(motion.fastSpatial, targetScale = .6f),
+                    ) {
+                        CircleIcon(Icons.Outlined.OpenInFull, tr("全屏编辑"), input.expand)
                     }
                     if (!workbench.slim) VoiceMicButton(voiceState)
                     if (isLoading && canSend) StopButton(onStop)
@@ -678,35 +685,39 @@ private fun InputHistoryMenu(
     onPick: (InputHistoryEntry) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
-        CircleIcon(Icons.Outlined.History, tr("历史提示词")) { expanded = true }
-        ContentMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            history.take(50).forEach { entry ->
-                val whenSent = com.andmx.ui2.drawer.historySentLabel(entry.sentAt)
-                DropdownMenuItem(
-                    text = {
-                        Column(Modifier.widthIn(min = 220.dp, max = 280.dp)) {
-                            if (whenSent.isNotBlank()) {
-                                Text(
-                                    whenSent,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+    ContentMenu(
+        expanded = expanded,
+        onDismissRequest = { expanded = false },
+        width = 296.dp,
+        anchor = {
+            CircleIcon(Icons.Outlined.History, tr("历史提示词")) { expanded = true }
+        },
+    ) {
+        history.take(50).forEach { entry ->
+            val whenSent = com.andmx.ui2.drawer.historySentLabel(entry.sentAt)
+            DropdownMenuItem(
+                text = {
+                    Column(Modifier.widthIn(min = 220.dp, max = 280.dp)) {
+                        if (whenSent.isNotBlank()) {
                             Text(
-                                entry.text.replace('\n', ' ').take(80),
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                                whenSent,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    },
-                    onClick = {
-                        expanded = false
-                        onPick(entry)
-                    },
-                )
-            }
+                        Text(
+                            entry.text.replace('\n', ' ').take(80),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                onClick = {
+                    expanded = false
+                    onPick(entry)
+                },
+            )
         }
     }
 }
@@ -726,8 +737,26 @@ private fun PlusMenu(
     onInsertSkill: () -> Unit,
 ) {
     val sheet = rememberMochiSheetState(initial = MochiSheetDetent.Large)
-    ActionIcon(onClick = sheet::show, modifier = Modifier.size(40.dp)) {
-        Icon(Icons.Outlined.Add, tr("添加上下文"), Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val rotation by animateFloatAsState(
+        if (sheet.isVisible) 45f else 0f,
+        LocalMotion.current.fastSpatial,
+        label = "contextTray",
+    )
+    ActionIcon(
+        onClick = {
+            focus.clearFocus()
+            keyboard?.hide()
+            sheet.show()
+        },
+        modifier = Modifier.size(40.dp),
+    ) {
+        Icon(
+            Icons.Outlined.Add, tr("添加上下文"),
+            Modifier.size(24.dp).graphicsLayer { rotationZ = rotation },
+            tint = MaterialTheme.colorScheme.onSurface,
+        )
     }
     MochiSheet(
         state = sheet,

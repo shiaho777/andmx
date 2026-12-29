@@ -1,5 +1,6 @@
 package com.andmx.ui2.files
 
+import com.andmx.ui2.theme.WorkbenchWindow
 import com.andmx.ui2.theme.WorkbenchField
 import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
@@ -38,8 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.StatusSuccess
@@ -96,9 +95,8 @@ fun ConflictResolverDialog(
 
     LaunchedEffect(workspacePath) { reload() }
 
-    Dialog(
+    WorkbenchWindow(
         onDismissRequest = { if (!busy) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),

@@ -295,7 +295,13 @@ class SmokeTest {
         }
         compose.onNodeWithText("前沿快讯").awaitDisplayed().performClick()
         val input = compose.onNode(hasSetTextAction())
-        input.assertIsFocused().performTextInput("优先关注 Android。")
+        input.assertIsFocused()
+        compose.onNodeWithContentDescription("全屏编辑").performClick()
+        compose.onNodeWithText("编辑草稿").awaitDisplayed()
+        compose.onNode(hasSetTextAction()).assertIsFocused().performTextInput("优先关注 Android。")
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("编辑草稿").assertDoesNotExist()
+        input.assertIsFocused().assertTextContains("无法核实时请直说。优先关注 Android。", substring = true)
         compose.onNodeWithContentDescription("切换侧边栏").performClick()
         compose.onNodeWithText("设置").assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -303,6 +309,7 @@ class SmokeTest {
         compose.onNodeWithText("前沿快讯").assertDoesNotExist()
         compose.onNodeWithText("拆解需求").assertDoesNotExist()
         input.performTextClearance()
+        input.assertTextContains("")
         compose.onNodeWithText("拆解需求").awaitDisplayed()
         compose.onNodeWithText("前沿快讯").assertIsDisplayed()
     }

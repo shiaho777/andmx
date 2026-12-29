@@ -1,0 +1,14 @@
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="180"
+    android:interpolator="@android:interpolator/fast_out_linear_in">
+    <scale
+        android:fromXScale="1"
+        android:fromYScale="1"
+        android:pivotX="50%"
+        android:pivotY="65%"
+        android:toXScale="0.80"
+        android:toYScale="0.80" />
+    <translate
+        android:fromYDelta="0%"
+        android:toYDelta="12%" />
+</set>

@@ -63,6 +63,7 @@ fun ConversationRow(
     conversation: ConversationEntity,
     selected: Boolean,
     sortMode: SortMode,
+    modifier: Modifier = Modifier,
     compact: Boolean = true,
     showWorkspaceMeta: Boolean = false,
     archivedMode: Boolean = false,
@@ -99,7 +100,7 @@ fun ConversationRow(
     val multiLine = showWorkspaceMeta || !compact || searchExcerpt != null
 
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
     ) {

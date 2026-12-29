@@ -1,5 +1,6 @@
 package com.andmx
 
+import com.andmx.ui2.chat.DraftEditorHost
 import androidx.compose.ui.test.assertIsFocused
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -121,23 +122,24 @@ class WorkbenchRenderingTest {
             val draft = remember { mutableStateOf("") }
             val suggestions = if (draft.value == "/go") SlashCommands.suggestions(draft.value) else emptyList()
             AndMX2Theme {
-                Composer(
-                    value = draft.value,
-                    onValueChange = { draft.value = it },
-                    onSend = { sent = draft.value },
-                    isLoading = false,
-                    onStop = {},
-                    modelLabel = "",
-                    selectedModel = "",
-                    activeProviderId = "",
-                    providers = emptyList(),
-                    onSwitchModel = { _, _ -> },
-                    reasoningEffort = "",
-                    reasoning = null,
-                    onReasoningSelected = {},
-                    slashSuggestions = suggestions,
-                    onPickSlash = { draft.value = SlashCommands.complete(it) },
-                )
+                DraftEditorHost(draft.value, { draft.value = it }) { input ->
+                    Composer(
+                        input = input,
+                        onSend = { sent = draft.value },
+                        isLoading = false,
+                        onStop = {},
+                        modelLabel = "",
+                        selectedModel = "",
+                        activeProviderId = "",
+                        providers = emptyList(),
+                        onSwitchModel = { _, _ -> },
+                        reasoningEffort = "",
+                        reasoning = null,
+                        onReasoningSelected = {},
+                        slashSuggestions = suggestions,
+                        onPickSlash = { draft.value = SlashCommands.complete(it) },
+                    )
+                }
             }
         }
         val input = compose.onNode(hasSetTextAction())
@@ -167,7 +169,7 @@ class WorkbenchRenderingTest {
         compose.onNodeWithContentDescription(tr("全屏编辑")).performClick()
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("verify")
         compose.onNodeWithText(tr("完成")).performClick()
-        input.performTextInput(" all")
+        input.assertIsFocused().performTextInput(" all")
         input.performKeyInput { pressKey(Key.Enter) }
         compose.runOnIdle { assertEquals("/goal \nverify all check\nfixtures", sent) }
     }
@@ -184,21 +186,22 @@ class WorkbenchRenderingTest {
         compose.setContent {
             AndMX2Theme {
                 InterceptPlatformTextInput(ime) {
-                    Composer(
-                        value = draft.value,
-                        onValueChange = { draft.value = it },
-                        onSend = { error("Shift+Enter must not send") },
-                        isLoading = false,
-                        onStop = {},
-                        modelLabel = "",
-                        selectedModel = "",
-                        activeProviderId = "",
-                        providers = emptyList(),
-                        onSwitchModel = { _, _ -> },
-                        reasoningEffort = "",
-                        reasoning = null,
-                        onReasoningSelected = {},
-                    )
+                    DraftEditorHost(draft.value, { draft.value = it }) { input ->
+                        Composer(
+                            input = input,
+                            onSend = { error("Shift+Enter must not send") },
+                            isLoading = false,
+                            onStop = {},
+                            modelLabel = "",
+                            selectedModel = "",
+                            activeProviderId = "",
+                            providers = emptyList(),
+                            onSwitchModel = { _, _ -> },
+                            reasoningEffort = "",
+                            reasoning = null,
+                            onReasoningSelected = {},
+                        )
+                    }
                 }
             }
         }
@@ -225,21 +228,22 @@ class WorkbenchRenderingTest {
         var stops = 0
         compose.setContent {
             AndMX2Theme {
-                Composer(
-                    value = "A follow-up draft",
-                    onValueChange = {},
-                    onSend = { sends++ },
-                    isLoading = true,
-                    onStop = { stops++ },
-                    modelLabel = "",
-                    selectedModel = "",
-                    activeProviderId = "",
-                    providers = emptyList(),
-                    onSwitchModel = { _, _ -> },
-                    reasoningEffort = "",
-                    reasoning = null,
-                    onReasoningSelected = {},
-                )
+                DraftEditorHost("A follow-up draft", {}) { input ->
+                    Composer(
+                        input = input,
+                        onSend = { sends++ },
+                        isLoading = true,
+                        onStop = { stops++ },
+                        modelLabel = "",
+                        selectedModel = "",
+                        activeProviderId = "",
+                        providers = emptyList(),
+                        onSwitchModel = { _, _ -> },
+                        reasoningEffort = "",
+                        reasoning = null,
+                        onReasoningSelected = {},
+                    )
+                }
             }
         }
         compose.onNodeWithContentDescription(tr("停止生成")).assertIsDisplayed().performClick()

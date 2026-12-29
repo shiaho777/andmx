@@ -3,7 +3,6 @@ package com.andmx.ui2.chat
 import com.andmx.ui2.theme.ContentMenu
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -109,109 +108,110 @@ private fun WorkspaceSelector(
     var expanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
 
-    Box(modifier) {
-        WorkspaceAction(
-            icon = if (path?.startsWith("ssh://") == true) Icons.Outlined.Dns else Icons.Outlined.Folder,
-            text = label,
-            onClick = {
-                query = ""
-                expanded = true
-            },
-            contentDescription = tr("选择项目"),
-        )
-        ContentMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.widthIn(min = 280.dp, max = 320.dp),
-        ) {
-            MochiSearchBar(
-                query = query,
-                onQueryChange = { query = it },
-                placeholder = tr("搜索工作区"),
-                cancelText = tr("取消"),
-                onCancel = { query = "" },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                height = 44.dp,
+    ContentMenu(
+        expanded = expanded,
+        onDismissRequest = { expanded = false },
+        modifier = modifier,
+        width = 320.dp,
+        anchor = {
+            WorkspaceAction(
+                icon = if (path?.startsWith("ssh://") == true) Icons.Outlined.Dns else Icons.Outlined.Folder,
+                text = label,
+                onClick = {
+                    query = ""
+                    expanded = true
+                },
+                contentDescription = tr("选择项目"),
             )
-            HorizontalDivider()
+        },
+    ) {
+        MochiSearchBar(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = tr("搜索工作区"),
+            cancelText = tr("取消"),
+            onCancel = { query = "" },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            height = 44.dp,
+        )
+        HorizontalDivider()
 
-            val filtered = remember(query, candidates, path) {
-                val q = query.trim()
-                candidates
-                    .filter { q.isEmpty() || it.contains(q, true) || ProjectManager.displayName(it).contains(q, true) }
-                    .take(5)
-            }
+        val filtered = remember(query, candidates, path) {
+            val q = query.trim()
+            candidates
+                .filter { q.isEmpty() || it.contains(q, true) || ProjectManager.displayName(it).contains(q, true) }
+                .take(5)
+        }
 
-            Column(
-                Modifier
-                    .heightIn(max = 240.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                if (filtered.isEmpty()) {
-                    Text(tr("没有匹配的工作区"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                } else {
-                    filtered.forEach { candidate ->
-                        val selected = candidate == path
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    ProjectManager.displayName(candidate),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            leadingIcon = {
+        Column(
+            Modifier
+                .heightIn(max = 240.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            if (filtered.isEmpty()) {
+                Text(tr("没有匹配的工作区"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            } else {
+                filtered.forEach { candidate ->
+                    val selected = candidate == path
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                ProjectManager.displayName(candidate),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                when {
+                                    candidate.startsWith("ssh://") -> Icons.Outlined.Dns
+                                    candidate.endsWith("/Documents") || candidate.endsWith("Documents") -> Icons.Outlined.Home
+                                    else -> Icons.Outlined.Folder
+                                },
+                                null,
+                                Modifier.size(18.dp),
+                            )
+                        },
+                        trailingIcon = {
+                            if (selected) {
                                 Icon(
-                                    when {
-                                        candidate.startsWith("ssh://") -> Icons.Outlined.Dns
-                                        candidate.endsWith("/Documents") || candidate.endsWith("Documents") -> Icons.Outlined.Home
-                                        else -> Icons.Outlined.Folder
-                                    },
+                                    Icons.Outlined.Check,
                                     null,
-                                    Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                            },
-                            trailingIcon = {
-                                if (selected) {
-                                    Icon(
-                                        Icons.Outlined.Check,
-                                        null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            },
-                            onClick = {
-                                expanded = false
-                                onSelectWorkspace(candidate)
-                            },
-                        )
-                    }
+                            }
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelectWorkspace(candidate)
+                        },
+                    )
                 }
             }
-
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(tr("打开文件夹")) },
-                leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) },
-                onClick = {
-                    expanded = false
-                    onOpenFolder()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(tr("远程连接")) },
-                leadingIcon = { Icon(Icons.Outlined.Dns, null, Modifier.size(18.dp)) },
-                onClick = {
-                    expanded = false
-                    onOpenRemote()
-                },
-            )
         }
+
+        HorizontalDivider()
+        DropdownMenuItem(
+            text = { Text(tr("打开文件夹")) },
+            leadingIcon = { Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)) },
+            onClick = {
+                expanded = false
+                onOpenFolder()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(tr("远程连接")) },
+            leadingIcon = { Icon(Icons.Outlined.Dns, null, Modifier.size(18.dp)) },
+            onClick = {
+                expanded = false
+                onOpenRemote()
+            },
+        )
     }
 }
 

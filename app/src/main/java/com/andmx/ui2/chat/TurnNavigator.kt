@@ -1,8 +1,9 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.ContentMenu
-import androidx.compose.foundation.layout.Box
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -55,78 +55,79 @@ fun TurnNavigator(
 ) {
     if (total <= 1) return
     var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        if (turns.isNotEmpty()) {
-            ContentMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                modifier = Modifier.widthIn(max = 280.dp).heightIn(max = 320.dp),
+    ContentMenu(
+        expanded = expanded && turns.isNotEmpty(),
+        onDismissRequest = { expanded = false },
+        modifier = modifier,
+        width = 280.dp,
+        anchor = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                turns.asReversed().forEach { entry ->
-                    val current = entry.number == turn
-                    Row(
-                        Modifier.heightIn(min = 48.dp)
-                            .pressAction {
-                                expanded = false
-                                onJumpToTurn(entry.number)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                Icon(
+                    Icons.Outlined.KeyboardArrowUp,
+                    tr("上一回合"),
+                    Modifier.size(36.dp).clip(Chrome.control).pressAction(enabled = turn > 1, onClick = onPrev).padding(8.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (turn > 1) 0.9f else 0.3f),
+                )
+                Text(
+                    tr("回合") + " $turn/$total",
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(MochiRoundedRectangle(8.dp))
+                        .pressAction(enabled = turns.isNotEmpty()) { expanded = !expanded }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                )
+                Icon(
+                    Icons.Outlined.KeyboardArrowDown,
+                    tr("下一回合"),
+                    Modifier.size(36.dp).clip(Chrome.control).pressAction(enabled = turn < total, onClick = onNext).padding(8.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (turn < total) 0.9f else 0.3f),
+                )
+            }
+        },
+    ) {
+        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+            turns.asReversed().forEach { entry ->
+                val current = entry.number == turn
+                Row(
+                    Modifier.heightIn(min = 48.dp)
+                        .pressAction {
+                            expanded = false
+                            onJumpToTurn(entry.number)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${entry.number}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (current) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    Column(Modifier.weight(1f, fill = false)) {
                         Text(
-                            "${entry.number}",
-                            style = MaterialTheme.typography.labelSmall,
+                            entry.summary.ifBlank { tr("（空消息）") },
+                            style = MaterialTheme.typography.bodyMedium,
                             color = if (current) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = 8.dp),
+                            else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Column(Modifier.weight(1f, fill = false)) {
+                        if (entry.toolCalls > 0) {
                             Text(
-                                entry.summary.ifBlank { tr("（空消息）") },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (current) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                tr("${entry.toolCalls} 步工具"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (entry.toolCalls > 0) {
-                                Text(
-                                    tr("${entry.toolCalls} 步工具"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
                 }
             }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Outlined.KeyboardArrowUp,
-                tr("上一回合"),
-                Modifier.size(36.dp).clip(Chrome.control).pressAction(enabled = turn > 1, onClick = onPrev).padding(8.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (turn > 1) 0.9f else 0.3f),
-            )
-            Text(
-                tr("回合") + " $turn/$total",
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(MochiRoundedRectangle(8.dp))
-                    .pressAction(enabled = turns.isNotEmpty()) { expanded = !expanded }
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
-            )
-            Icon(
-                Icons.Outlined.KeyboardArrowDown,
-                tr("下一回合"),
-                Modifier.size(36.dp).clip(Chrome.control).pressAction(enabled = turn < total, onClick = onNext).padding(8.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (turn < total) 0.9f else 0.3f),
-            )
         }
     }
 }

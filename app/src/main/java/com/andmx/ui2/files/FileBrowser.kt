@@ -9,7 +9,6 @@ import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -352,47 +351,50 @@ private fun FileRow(
     onCopyPath: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
-    Box {
-        ListItem(
-            headlineContent = {
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(file.name)
-                    if (gitKind != null) {
-                        Text(
-                            "  $gitKind",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = gitKindColor(gitKind)
-                        )
+    ContentMenu(
+        expanded = menu,
+        onDismissRequest = { menu = false },
+        anchor = {
+            ListItem(
+                headlineContent = {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(file.name)
+                        if (gitKind != null) {
+                            Text(
+                                "  $gitKind",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = gitKindColor(gitKind)
+                            )
+                        }
                     }
-                }
-            },
-            supportingContent = if (!file.isDirectory) {
-                { Text(humanSize(file.length()), style = MaterialTheme.typography.labelSmall) }
-            } else null,
-            leadingContent = {
-                Icon(
-                    if (file.isDirectory) FileTypeIcons.folderIcon() else FileTypeIcons.iconFor(file.name),
-                    null
+                },
+                supportingContent = if (!file.isDirectory) {
+                    { Text(humanSize(file.length()), style = MaterialTheme.typography.labelSmall) }
+                } else null,
+                leadingContent = {
+                    Icon(
+                        if (file.isDirectory) FileTypeIcons.folderIcon() else FileTypeIcons.iconFor(file.name),
+                        null
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().combinedClickable(
+                    interactionSource = null,
+                    indication = mochiPressIndication(),
+                    onClick = onOpen,
+                    onLongClick = { menu = true }
                 )
-            },
-            modifier = Modifier.fillMaxWidth().combinedClickable(
-                interactionSource = null,
-                indication = mochiPressIndication(),
-                onClick = onOpen,
-                onLongClick = { menu = true }
             )
-        )
-        ContentMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (!file.isDirectory) {
-                DropdownMenuItem(text = { Text(tr("添加到聊天")) }, onClick = { menu = false; onAddToChat() })
-            }
-            DropdownMenuItem(text = { Text(tr("复制路径")) }, onClick = { menu = false; onCopyPath() })
-            DropdownMenuItem(text = { Text(tr("重命名")) }, onClick = { menu = false; onRename() })
-            DropdownMenuItem(
-                text = { Text(tr("删除"), color = MaterialTheme.colorScheme.error) },
-                onClick = { menu = false; onDelete() }
-            )
+        },
+    ) {
+        if (!file.isDirectory) {
+            DropdownMenuItem(text = { Text(tr("添加到聊天")) }, onClick = { menu = false; onAddToChat() })
         }
+        DropdownMenuItem(text = { Text(tr("复制路径")) }, onClick = { menu = false; onCopyPath() })
+        DropdownMenuItem(text = { Text(tr("重命名")) }, onClick = { menu = false; onRename() })
+        DropdownMenuItem(
+            text = { Text(tr("删除"), color = MaterialTheme.colorScheme.error) },
+            onClick = { menu = false; onDelete() }
+        )
     }
 }
 

@@ -1,0 +1,10 @@
+<resources>
+    <style name="WorkbenchPanelMotion">
+        <item name="android:windowEnterAnimation">@anim/workbench_panel_enter</item>
+        <item name="android:windowExitAnimation">@anim/workbench_panel_exit</item>
+    </style>
+    <style name="WorkbenchPromptMotion">
+        <item name="android:windowEnterAnimation">@anim/workbench_prompt_enter</item>
+        <item name="android:windowExitAnimation">@anim/workbench_prompt_exit</item>
+    </style>
+</resources>

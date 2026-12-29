@@ -1,5 +1,10 @@
 package com.andmx.ui2.theme
 
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import ui.feice.mochi.list.MochiLazyItemDefaults
 import ui.feice.mochi.effect.glow.mochiPressIndication
 import com.andmx.ui2.theme.pressAction
 import androidx.compose.animation.core.Animatable
@@ -7,14 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -44,6 +42,24 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 @Composable
+internal fun TabContent(
+    selected: Int,
+    label: String,
+    content: @Composable (Int) -> Unit,
+) {
+    val motion = LocalMotion.current
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    AnimatedContent(
+        targetState = selected,
+        modifier = Modifier.clipToBounds(),
+        transitionSpec = { motion.traverse(if (targetState > initialState) direction else -direction) },
+        label = label,
+    ) { page ->
+        Box(if (page == selected) Modifier else Modifier.clearAndSetSemantics {}) { content(page) }
+    }
+}
+
+@Composable
 internal fun <T> PageTransition(
     targetState: T,
     isRoot: (T) -> Boolean,
@@ -58,60 +74,57 @@ internal fun <T> PageTransition(
         modifier = modifier.fillMaxSize().clipToBounds(),
         label = label,
         transitionSpec = {
-            when {
-                motion.enterMs == 0 -> EnterTransition.None togetherWith ExitTransition.None
-                isRoot(targetState) -> (EnterTransition.None togetherWith (
-                    slideOutHorizontally(motion.enterOffset) { direction * it / 10 } + fadeOut(motion.enter)
-                )).apply { targetContentZIndex = -1f }
-                else -> (slideInHorizontally(motion.enterOffset) { direction * it / 10 } +
-                    fadeIn(motion.enter)) togetherWith ExitTransition.KeepUntilTransitionsFinished
+            val returning = isRoot(targetState)
+            val enter = slideInHorizontally(motion.pageTravel) { width ->
+                direction * if (returning) -width / 5 else width
             }
+            val exit = slideOutHorizontally(motion.pageTravel) { width ->
+                direction * if (returning) width else -width / 5
+            }
+            (enter togetherWith exit).apply { targetContentZIndex = if (returning) -1f else 1f }
         },
     ) { page ->
-        val scale = if (isRoot(page)) Modifier else transitionScale()
         Box(
-            Modifier.fillMaxSize().then(scale).background(MaterialTheme.colorScheme.background)
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .then(if (page != targetState) Modifier.clearAndSetSemantics {} else Modifier),
         ) { content(page) }
     }
 }
 
 @Composable
-internal fun AnimatedVisibilityScope.transitionScale(): Modifier {
-    val motion = LocalMotion.current
-    if (motion.enterMs == 0) return Modifier
-    val amount = transition.animateFloat(transitionSpec = { motion.enter }, label = "pageScale") {
-        if (it == EnterExitState.Visible) 0f else 1f
-    }
-    return Modifier.softTransition { amount.value }
-}
-
-@Composable
 internal fun Modifier.settleContent(key: Any?): Modifier {
     val motion = LocalMotion.current
     if (motion.baseMs == 0) return this
-    var last by remember { mutableStateOf(key) }
-    val amount = remember { Animatable(0f) }
-    LaunchedEffect(key) {
-        if (last != key) {
-            last = key
-            amount.snapTo(1f)
-            amount.animateTo(0f, motion.defaultSpatial)
-        }
+    var initial by remember { mutableStateOf(true) }
+    val distance = remember(key) { Animatable(if (initial) 0f else 1f) }
+    LaunchedEffect(distance) {
+        initial = false
+        if (distance.value != 0f) distance.animateTo(0f, motion.defaultSpatial)
     }
-    return softTransition { amount.value }
+    val moving by remember(distance) { derivedStateOf { distance.isRunning || distance.value != 0f } }
+    return if (moving) graphicsLayer { translationY = distance.value * 20.dp.toPx() } else this
 }
 
 @Composable
-private fun Modifier.softTransition(amount: () -> Float): Modifier {
-    val active by remember(amount) { derivedStateOf { amount() > .03f } }
-    if (!active) return this
-    return graphicsLayer {
-        val progress = amount()
-        alpha = 1f - .25f * progress
-        scaleX = 1f - .045f * progress
-        scaleY = scaleX
-        clip = true
+internal fun Modifier.itemPlacement(scope: LazyItemScope): Modifier {
+    if (LocalMotion.current.baseMs == 0) return this
+    return with(scope) {
+        this@itemPlacement.animateItem(
+            fadeInSpec = null,
+            placementSpec = MochiLazyItemDefaults.Placement,
+            fadeOutSpec = null,
+        )
+    }
+}
+
+@Composable
+internal fun ExpandableDetails(
+    expanded: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val motion = LocalMotion.current
+    AnimatedVisibility(expanded, enter = motion.riseIn(), exit = motion.riseOut()) {
+        Column(content = content)
     }
 }
 
@@ -119,15 +132,18 @@ private fun Modifier.softTransition(amount: () -> Float): Modifier {
 internal fun Modifier.modalDepth(sheetOpen: Boolean, drawerFraction: () -> Float): Modifier {
     val motion = LocalMotion.current
     if (motion.baseMs == 0) return this
-    val sheet = animateFloatAsState(if (sheetOpen) 1f else 0f, motion.defaultEffects, label = "sheetDepth")
+    val sheet = animateFloatAsState(if (sheetOpen) 1f else 0f, motion.defaultSpatial, label = "sheetDepth")
     val depth = remember(sheet, drawerFraction) {
         derivedStateOf { maxOf(sheet.value, drawerFraction()).coerceIn(0f, 1f) }
     }
     val visible by remember(depth) { derivedStateOf { depth.value > .001f } }
     if (!visible) return this
+    val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     return graphicsLayer {
         val fraction = depth.value
-        scaleX = 1f - .035f * fraction
+        translationX = sign * 26.dp.toPx() * drawerFraction().coerceIn(0f, 1f)
+        translationY = -10.dp.toPx() * sheet.value
+        scaleX = 1f - .045f * fraction
         scaleY = scaleX
         shape = Chrome.sheet
         clip = true

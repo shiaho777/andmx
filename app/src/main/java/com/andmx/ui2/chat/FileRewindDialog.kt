@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchWindow
 import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.background
@@ -35,8 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.andmx.diff.DiffEngine
 import com.andmx.diff.DiffStats
 import com.andmx.ui2.settings.tr
@@ -103,7 +102,7 @@ fun FileRewindDialog(
         if (selected != null) selectedPath = null else onDismiss()
     }
 
-    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    WorkbenchWindow(onDismissRequest = ::back) {
         Surface(
             modifier = Modifier.padding(12.dp).widthIn(max = Chrome.maxReadingWidth)
                 .fillMaxWidth().fillMaxHeight(0.88f),

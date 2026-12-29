@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat.voice
 
+import androidx.compose.ui.draw.scale
 import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.m3.M3LoadingIndicator
@@ -115,8 +116,8 @@ fun VoiceCapsuleBar(state: VoiceCapsuleState) {
     }
     AnimatedVisibility(
         visible = state.phase != VoicePhase.IDLE,
-        enter = motion.riseIn(),
-        exit = motion.riseOut(),
+        enter = motion.riseIn(Alignment.Bottom),
+        exit = motion.riseOut(Alignment.Bottom),
     ) {
         when (state.phase) {
             VoicePhase.RECORDING -> RecordingCapsule(state)
@@ -160,13 +161,15 @@ fun VoiceCapsuleBar(state: VoiceCapsuleState) {
 @Composable
 private fun RecordingCapsule(state: VoiceCapsuleState) {
     val motion = LocalMotion.current
-    val transition = rememberInfiniteTransition(label = "voicePulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = motion.cursorPulse,
-        label = "voicePulseAlpha",
-    )
+    val pulse = if (motion.inkMs == 0) 1f else {
+        val transition = rememberInfiniteTransition(label = "voicePulse")
+        transition.animateFloat(
+            initialValue = .78f,
+            targetValue = 1f,
+            animationSpec = motion.cursorPulse,
+            label = "voicePulseScale",
+        ).value
+    }
     val error = MaterialTheme.colorScheme.error
     Row(
         Modifier
@@ -180,9 +183,10 @@ private fun RecordingCapsule(state: VoiceCapsuleState) {
         Box(
             Modifier
                 .size(18.dp)
+                .scale(pulse)
                 .border(
                     width = 2.dp,
-                    color = error.copy(alpha = (0.3f + 0.7f * pulse) * (0.6f + 0.4f * state.level)),
+                    color = error.copy(alpha = 0.6f + 0.4f * state.level),
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,

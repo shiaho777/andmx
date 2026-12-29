@@ -1,5 +1,8 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.ui2.theme.LocalMotion
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.HorizontalDivider
@@ -36,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Search
@@ -143,69 +145,74 @@ fun TaskToolbar(
             return
         }
 
-        Box(Modifier.weight(1f)) {
-            Row(
-                Modifier.heightIn(min = 48.dp).clip(Chrome.control).pressAction { sortMenu = true }
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    tr(if (viewMode == ViewMode.GROUPED) "分组" else "项目"),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Icon(Icons.Outlined.KeyboardArrowDown, tr("视图与排序"), Modifier.size(20.dp))
-            }
-            ContentMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                ViewMode.entries.forEach { mode ->
-                    DropdownMenuItem(
-                        text = { Text(tr(if (mode == ViewMode.GROUPED) "分组" else "项目")) },
-                        trailingIcon = { if (viewMode == mode) Icon(Icons.Outlined.Check, null) },
-                        onClick = { onViewChange(mode); sortMenu = false },
+        ContentMenu(
+            expanded = sortMenu,
+            onDismissRequest = { sortMenu = false },
+            modifier = Modifier.weight(1f),
+            width = 212.dp,
+            anchor = {
+                Row(
+                    Modifier.heightIn(min = 48.dp).clip(Chrome.control).pressAction { sortMenu = true }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        tr(if (viewMode == ViewMode.GROUPED) "分组" else "项目"),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    Icon(Icons.Outlined.KeyboardArrowDown, tr("视图与排序"), Modifier.size(20.dp))
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text(tr("排序方式"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+            },
+        ) {
+            ViewMode.entries.forEach { mode ->
                 DropdownMenuItem(
-                    text = { Text(tr("更新时间")) },
-                    trailingIcon = {
-                        if (sortMode == SortMode.UPDATED) Icon(Icons.Outlined.Check, null)
-                    },
-                    onClick = {
-                        onSortChange(SortMode.UPDATED)
-                        sortMenu = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("创建时间")) },
-                    trailingIcon = {
-                        if (sortMode == SortMode.CREATED) Icon(Icons.Outlined.Check, null)
-                    },
-                    onClick = {
-                        onSortChange(SortMode.CREATED)
-                        sortMenu = false
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                if (onNewGroup != null) {
-                    DropdownMenuItem(
-                        text = { Text(tr("新建分组")) },
-                        onClick = { sortMenu = false; onNewGroup() },
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text(tr("归档任务")) },
-                    leadingIcon = { Icon(Icons.Outlined.Archive, null) },
-                    onClick = { sortMenu = false; onToggleArchived() },
+                    text = { Text(tr(if (mode == ViewMode.GROUPED) "分组" else "项目")) },
+                    trailingIcon = { if (viewMode == mode) Icon(Icons.Outlined.Check, null) },
+                    onClick = { onViewChange(mode); sortMenu = false },
                 )
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(tr("排序方式"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            DropdownMenuItem(
+                text = { Text(tr("更新时间")) },
+                trailingIcon = {
+                    if (sortMode == SortMode.UPDATED) Icon(Icons.Outlined.Check, null)
+                },
+                onClick = {
+                    onSortChange(SortMode.UPDATED)
+                    sortMenu = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(tr("创建时间")) },
+                trailingIcon = {
+                    if (sortMode == SortMode.CREATED) Icon(Icons.Outlined.Check, null)
+                },
+                onClick = {
+                    onSortChange(SortMode.CREATED)
+                    sortMenu = false
+                },
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (onNewGroup != null) {
+                DropdownMenuItem(
+                    text = { Text(tr("新建分组")) },
+                    onClick = { sortMenu = false; onNewGroup() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(tr("归档任务")) },
+                leadingIcon = { Icon(Icons.Outlined.Archive, null) },
+                onClick = { sortMenu = false; onToggleArchived() },
+            )
         }
         if (runningCount > 0) {
             Text(
@@ -250,6 +257,7 @@ fun ToolbarIcon(
 @Composable
 fun SectionHeader(
     title: String,
+    modifier: Modifier = Modifier,
     count: Int? = null,
     collapsed: Boolean = false,
     color: Color = Color.Transparent,
@@ -257,7 +265,7 @@ fun SectionHeader(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(MochiRoundedRectangle(8.dp))
             .then(if (onToggle != null) Modifier.pressAction(onClick = onToggle) else Modifier)
@@ -294,10 +302,13 @@ fun SectionHeader(
         }
         trailing?.invoke()
         if (onToggle != null) {
+            val angle by animateFloatAsState(
+                if (collapsed) 0f else 180f, LocalMotion.current.defaultSpatial, label = "taskGroup",
+            )
             Icon(
-                if (collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                Icons.Outlined.ExpandMore,
                 null,
-                Modifier.size(16.dp),
+                Modifier.size(16.dp).rotate(angle),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
         }

@@ -1,5 +1,6 @@
 package com.andmx
 
+import com.andmx.ui2.chat.DraftEditorHost
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
@@ -148,24 +149,25 @@ class ChatPresentationTest {
         var picked = 0L
         compose.setContent {
             AndMX2Theme {
-                Composer(
-                    value = "Continue",
-                    onValueChange = {},
-                    onSend = {},
-                    isLoading = false,
-                    onStop = {},
-                    modelLabel = "A very long model name",
-                    selectedModel = "",
-                    activeProviderId = "",
-                    providers = emptyList(),
-                    onSwitchModel = { _, _ -> },
-                    reasoningEffort = "",
-                    reasoning = null,
-                    onReasoningSelected = {},
-                    inputHistory = listOf(InputHistoryEntry(8L, "Previous request", 1L)),
-                    onPickHistory = { picked = it.messageId },
-                    modifier = Modifier.width(288.dp),
-                )
+                DraftEditorHost("Continue", {}) { input ->
+                    Composer(
+                        input = input,
+                        onSend = {},
+                        isLoading = false,
+                        onStop = {},
+                        modelLabel = "A very long model name",
+                        selectedModel = "",
+                        activeProviderId = "",
+                        providers = emptyList(),
+                        onSwitchModel = { _, _ -> },
+                        reasoningEffort = "",
+                        reasoning = null,
+                        onReasoningSelected = {},
+                        inputHistory = listOf(InputHistoryEntry(8L, "Previous request", 1L)),
+                        onPickHistory = { picked = it.messageId },
+                        modifier = Modifier.width(288.dp),
+                    )
+                }
             }
         }
         compose.onNodeWithContentDescription(tr("发送")).assertIsDisplayed()

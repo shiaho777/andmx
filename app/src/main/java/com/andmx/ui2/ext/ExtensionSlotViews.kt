@@ -1,5 +1,6 @@
 package com.andmx.ui2.ext
 
+import com.andmx.ui2.theme.ExpandableDetails
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import android.content.Context
@@ -155,7 +156,7 @@ fun ExtensionSlotHost(
                     expanded = expandedKey == key,
                     onClick = { expandedKey = if (expandedKey == key) null else key },
                 )
-                if (expandedKey == key) {
+                ExpandableDetails(expandedKey == key) {
                     ExtensionSlotWebView(
                         declaration,
                         Modifier
