@@ -112,11 +112,11 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
             val input = calls.sumOf { it.inputTokens.toLong() }
             val cached = calls.sumOf { it.cachedInputTokens.toLong() }
             val ratio = if (input > 0) "${(cached * 100 / input).coerceIn(0, 100)}%" else "—"
-            Text(
-                "输入缓存命中 $ratio · 重试 ${calls.sumOf { it.attempts - 1 }} 次 · 失败 ${calls.count { it.finish == ModelCallTrace.Finish.ERROR }} 次",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("输入缓存命中 $ratio", style = MaterialTheme.typography.bodySmall)
+                Text("重试 ${calls.sumOf { it.attempts - 1 }} 次", style = MaterialTheme.typography.bodySmall)
+                Text("失败 ${calls.count { it.finish == ModelCallTrace.Finish.ERROR }} 次", style = MaterialTheme.typography.bodySmall)
+            }
             Spacer(Modifier.height(12.dp))
             calls.asReversed().forEach { call ->
                 val expanded = expandedSeq == call.seq
@@ -172,10 +172,14 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
                     Text(call.finish.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     ExpandableDetails(expanded) {
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            "请求 ${call.attempts} 次 · 首次输出 ${if (call.firstMs > 0) formatDuration(call.firstMs) else "—"} · 省略 ${call.omitted} 张历史图片",
-                            style = MaterialTheme.typography.labelSmall,
-                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val first = if (call.firstMs > 0) formatDuration(call.firstMs) else "—"
+                            Text("请求 ${call.attempts} 次", style = MaterialTheme.typography.labelSmall)
+                            Text("首次输出 $first", style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (call.omitted > 0) {
+                            Text("省略 ${call.omitted} 张历史图片", style = MaterialTheme.typography.labelSmall)
+                        }
                         TracePreviewBlock(tr("输入"), call.inputPreview)
                         Spacer(Modifier.height(8.dp))
                         TracePreviewBlock(tr("输出"), call.outputPreview)

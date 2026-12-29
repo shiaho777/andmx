@@ -135,7 +135,7 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                 if (tab == 0 && tasks.isNotEmpty()) {
                     Strip {
                         if (linked.isNotEmpty()) {
-                            MochiChip(selected = linkedOnly, onClick = { linkedOnly = !linkedOnly }, label = "当前主会话 · ${linked.size}")
+                            MochiChip(selected = linkedOnly, onClick = { linkedOnly = !linkedOnly }, label = "当前主会话（${linked.size}）")
                             if (onReport != null) TextAction(onClick = {
                                 onReport("请依据以下分工记录核对验收要求，指出未完成项和需要我决定的事项。\n" + coordinationReport(linked, current))
                                 dismiss()
@@ -282,7 +282,10 @@ private fun NewGroup(
             2 -> "两份相同提问，独立查看各自的结果。两端都将从各自仓库的 HEAD 创建工作树。"
             else -> "本机使用当前模型。远端使用对应主机已安装并已登录的 ACP 程序。"
         })
-        if (seed != null) TextAction(onClick = reset) { Text("已复用角色和目标 · 取消复用") }
+        if (seed != null) {
+            Detail("已复用角色和目标")
+            TextAction(onClick = reset) { Text("取消复用") }
+        }
         if (owner > 0) {
             MochiChip(selected = link, onClick = { link = !link }, label = "关联主会话 #$owner")
             if (link) Detail("主会话可通过 Coordinate 查看关联任务的进度和结果摘要，调用前需要批准。")
@@ -399,7 +402,7 @@ private fun TargetPicker(
                     })
                     models.forEach { option ->
                         MochiChip(selected = target.provider == option.provider && target.model == option.model,
-                            label = "${option.name} · ${option.model}",
+                            label = "${option.name}（${option.model}）",
                             onClick = { choose(target.copy(provider = option.provider, model = option.model)) })
                     }
                 }

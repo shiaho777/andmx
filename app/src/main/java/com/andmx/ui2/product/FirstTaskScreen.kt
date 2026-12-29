@@ -142,7 +142,7 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
         if (busy) return null
         busy = true
         message = ""
-        return scope.launch {
+        return scope.launch(Dispatchers.Main.immediate) {
             try {
                 action()
             } catch (cancelled: CancellationException) {
