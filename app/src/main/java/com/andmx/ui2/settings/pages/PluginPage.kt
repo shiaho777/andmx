@@ -1,5 +1,8 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,12 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +28,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,7 +54,6 @@ import com.andmx.ui2.settings.ResourcePageDescription
 import com.andmx.ui2.settings.ResourceRowDivider
 import com.andmx.ui2.settings.ResourceSearchField
 import com.andmx.ui2.settings.ResourceSectionHeader
-import com.andmx.ui2.settings.settingsTopBarColors
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.FloatingAction
@@ -65,7 +64,6 @@ import com.andmx.ui2.theme.settleContent
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiMorphIndicator
-import ui.feice.mochi.m3.M3OutlinedTextField
 import ui.feice.mochi.m3.M3Switch
 import ui.feice.mochi.utils.MochiHapticProfile
 
@@ -294,14 +292,9 @@ private fun PluginHubView(
         contentColor = MaterialTheme.colorScheme.onSurface,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text(tr("插件")) },
-                navigationIcon = {
-                    ActionIcon(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = tr("返回"))
-                    }
-                },
-                colors = settingsTopBarColors(),
+            backAppBar(
+                title = tr("插件"),
+                onBack = onBack,
                 actions = {
                     ActionIcon(
                         onClick = {
@@ -533,13 +526,9 @@ private fun MarketPluginDetailPage(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(entry.name) },
-                navigationIcon = {
-                    ActionIcon(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
-                    }
-                },
+            backAppBar(
+                title = entry.name,
+                onBack = onBack,
                 actions = {
                     if (!installed) {
                         TextAction(onClick = onInstall, enabled = !installing) {
@@ -606,7 +595,7 @@ private fun InstallPluginDialog(
 ) {
     var mode by remember { mutableIntStateOf(0) }
     var value by remember { mutableStateOf("") }
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = { if (!installing) onDismiss() },
         title = { Text(tr("安装插件")) },
         text = {
@@ -615,7 +604,7 @@ private fun InstallPluginDialog(
                     MochiChip(selected = mode == 0, onClick = { mode = 0 }, label = "Git")
                     MochiChip(selected = mode == 1, onClick = { mode = 1 }, label = tr("本地路径"))
                 }
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = value,
                     onValueChange = { value = it },
                     modifier = Modifier.fillMaxWidth(),

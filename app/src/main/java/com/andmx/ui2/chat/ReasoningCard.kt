@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.effect.content.MochiFlyInText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
@@ -82,13 +82,12 @@ fun ReasoningCard(item: ReasoningItem) {
                 modifier = Modifier.weight(1f, fill = tail == null),
             )
             if (tail != null) {
-                Text(
+                MochiFlyInText(
                     text = tail,
                     modifier = Modifier.weight(2f),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    motionBlur = false,
                 )
             }
             if (item.isStreaming && elapsed > 0) {

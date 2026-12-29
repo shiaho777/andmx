@@ -1,5 +1,8 @@
 package com.andmx.ui2.settings.pages
 
+import ui.feice.mochi.basic.MochiButtonStyle
+import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.WorkbenchField
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,14 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +30,6 @@ import com.andmx.ui2.settings.StackedSettingRow
 import java.util.UUID
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.OutlinedAction
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 private val NAME_REGEX = Regex("^[A-Za-z0-9_-]+$")
 
@@ -58,18 +58,15 @@ fun CommandEditPage(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
-                title = { Text(if (initial == null) tr("新建命令") else tr("编辑命令")) },
-                navigationIcon = {
-                    ActionIcon(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
-                    }
-                },
+            backAppBar(
+                title = if (initial == null) tr("新建命令") else tr("编辑命令"),
+                onBack = onBack,
                 actions = {
                     ActionIcon(
+                        style = MochiButtonStyle.Tonal,
                         onClick = {
                             onSave(
                                 CustomCommand(
@@ -101,7 +98,7 @@ fun CommandEditPage(
                     title = tr("名称"),
                     description = nameError ?: "调用方式：/${name.ifBlank { "my-command" }}"
                 ) {
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = name,
                         onValueChange = { name = it },
                         placeholder = { Text("my-command") },
@@ -112,7 +109,7 @@ fun CommandEditPage(
                     )
                 }
                 StackedSettingRow(title = tr("描述（可选）")) {
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = description,
                         onValueChange = { description = it },
                         placeholder = { Text(tr("在命令选择器中显示的简短描述")) },
@@ -121,7 +118,7 @@ fun CommandEditPage(
                     )
                 }
                 StackedSettingRow(title = tr("参数提示（可选）")) {
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = argumentHint,
                         onValueChange = { argumentHint = it },
                         placeholder = { Text(tr("例如 <file-path>")) },
@@ -132,7 +129,7 @@ fun CommandEditPage(
             }
 
             SettingsGroup(tr("提示词")) {
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = prompt,
                     onValueChange = { prompt = it },
                     placeholder = { Text(tr("填写调用该命令时发送的提示词...")) },

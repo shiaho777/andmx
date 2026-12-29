@@ -1,5 +1,9 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.ui2.theme.WorkbenchField
+import ui.feice.mochi.basic.MochiDialogDismissReason
+import com.andmx.ui2.theme.WorkbenchDialog
+import com.andmx.ui2.theme.ContentMenu
 import androidx.compose.material.icons.outlined.Check
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.effect.content.MochiCounterText
@@ -35,8 +39,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,7 +70,6 @@ import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
-import ui.feice.mochi.m3.M3OutlinedTextField
 import ui.feice.mochi.m3.M3TextField
 import ui.feice.mochi.m3.M3TextFieldDefaults
 
@@ -181,7 +182,7 @@ fun TaskToolbar(
                 selected = false,
                 onClick = { sortMenu = true },
             )
-            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+            ContentMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                 Text(tr("排序方式"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -423,7 +424,7 @@ fun RenameDialog(
             },
         ),
     ) {
-        M3OutlinedTextField(
+        WorkbenchField(
             value = value,
             onValueChange = { value = it },
             singleLine = true,
@@ -441,40 +442,33 @@ fun DeleteDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = { if (!deleting) onDismiss() },
-        title = { Text(if (archived) tr("删除这个归档任务？") else tr("删除这个任务？")) },
-        text = {
-            Column {
-                Text(
-                    if (archived) {
-                        tr("该任务会从归档中移除，并清理本地会话数据。不会删除工作区中的文件。")
-                    } else {
-                        tr("任务“$title”会从当前工作区移除，现有记录无法恢复。")
-                    },
-                )
-                if (!previewSummary.isNullOrBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        tr("将同时清理：$previewSummary"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+    MochiDialog(
+        visible = true,
+        title = if (archived) tr("删除这个归档任务？") else tr("删除这个任务？"),
+        message = if (archived) {
+            tr("该任务会从归档中移除，并清理本地会话数据。不会删除工作区中的文件。")
+        } else {
+            tr("任务“$title”会从当前工作区移除，现有记录无法恢复。")
         },
-        confirmButton = {
-            TextAction(onClick = onConfirm, enabled = !deleting) {
-                Text(
-                    if (deleting) tr("删除中") else tr("删除"),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+        onDismiss = { reason ->
+            if (!deleting && reason != MochiDialogDismissReason.Action) onDismiss()
         },
-        dismissButton = {
-            TextAction(onClick = onDismiss, enabled = !deleting) { Text(tr("取消")) }
-        },
-    )
+        dismissOnOutsideTap = !deleting,
+        dismissOnBack = !deleting,
+        actions = persistentListOf(
+            MochiDialogAction(tr("取消"), MochiDialogActionRole.Cancel, enabled = !deleting, onClick = onDismiss),
+            MochiDialogAction(
+                if (deleting) tr("删除中") else tr("删除"),
+                MochiDialogActionRole.Destructive,
+                enabled = !deleting,
+                onClick = onConfirm,
+            ),
+        ),
+    ) {
+        if (!previewSummary.isNullOrBlank()) {
+            Text(tr("将同时清理：$previewSummary"), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable
@@ -496,46 +490,42 @@ fun CreateGroupDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var color by remember { mutableStateOf("blue") }
-    AlertDialog(
+    MochiDialog(
+        visible = true,
+        title = tr("新建分组"),
         onDismissRequest = onDismiss,
-        title = { Text(tr("新建分组")) },
-        text = {
-            Column {
-                M3OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = { Text(tr("分组名称")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+        dismissOnOutsideTap = true,
+        actions = persistentListOf(
+            MochiDialogAction(tr("取消"), MochiDialogActionRole.Cancel),
+            MochiDialogAction(tr("创建"), MochiDialogActionRole.Primary, enabled = name.isNotBlank()) {
+                onConfirm(name.trim(), color)
+            },
+        ),
+    ) {
+        WorkbenchField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = { Text(tr("分组名称")) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(tr("分组颜色"),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            groupColors.forEach { (key, c) ->
+                Box(
+                    Modifier
+                        .size(if (color == key) 32.dp else 26.dp)
+                        .clip(CircleShape)
+                        .background(c)
+                        .pressAction { color = key },
                 )
-                Text(tr("分组颜色"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    groupColors.forEach { (key, c) ->
-                        Box(
-                            Modifier
-                                .size(if (color == key) 32.dp else 26.dp)
-                                .clip(CircleShape)
-                                .background(c)
-                                .pressAction { color = key },
-                        )
-                    }
-                }
             }
-        },
-        confirmButton = {
-            TextAction(
-                onClick = { onConfirm(name.trim(), color) },
-                enabled = name.isNotBlank(),
-            ) { Text(tr("创建")) }
-        },
-        dismissButton = {
-            TextAction(onClick = onDismiss) { Text(tr("取消")) }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -545,7 +535,7 @@ fun MoveToGroupDialog(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
 ) {
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("移动到分组")) },
         text = {

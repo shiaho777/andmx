@@ -1,13 +1,16 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.basic.MochiMessagePosition
+import ui.feice.mochi.basic.MochiMessageRow
+import androidx.compose.foundation.layout.PaddingValues
+import com.andmx.ui2.theme.ActionMenu
+import com.andmx.ui2.theme.menuAction
 import com.andmx.ui2.theme.windowWidthDp
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.sp
 import com.andmx.ui2.theme.pressAction
@@ -20,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -59,6 +61,7 @@ import ui.feice.mochi.basic.MochiMessageBubbleColors
 @Composable
 fun MessageBubble(
     message: ChatMessage,
+    position: MochiMessagePosition = MochiMessagePosition.Single,
     modifier: Modifier = Modifier,
     onRegenerate: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
@@ -77,6 +80,7 @@ fun MessageBubble(
     if (isUser) {
         UserProcessBubble(
             message = message,
+            position = position,
             modifier = modifier,
             onCopy = onCopy,
             onEdit = onEdit,
@@ -88,6 +92,7 @@ fun MessageBubble(
     } else {
         AssistantProcessBlock(
             message = message,
+            position = position,
             modifier = modifier,
             onRegenerate = onRegenerate,
             onCopy = onCopy,
@@ -106,6 +111,7 @@ fun MessageBubble(
 @Composable
 private fun UserProcessBubble(
     message: ChatMessage,
+    position: MochiMessagePosition,
     modifier: Modifier = Modifier,
     onCopy: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
@@ -143,44 +149,46 @@ private fun UserProcessBubble(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Chrome.gutter).padding(top = 14.dp, bottom = 4.dp),
+            .padding(horizontal = Chrome.gutter, vertical = 3.dp),
         horizontalAlignment = Alignment.End,
     ) {
-        MochiMessageBubble(
-            outgoing = true,
-            colors = if (isEditing) MochiMessageBubbleColors(colors.tertiaryContainer, colors.onTertiaryContainer)
-                else MochiMessageBubbleColors(lerp(colors.primaryContainer, colors.primary, .07f), colors.onPrimaryContainer),
-            modifier = Modifier
-                .widthIn(max = maxBubble)
-                .then(
-                    if (onCopy != null && selectionActions == null) {
-                        Modifier.pointerInput(message.id) {
-                            detectTapGestures(onLongPress = { onCopy() })
-                        }
-                    } else Modifier,
-                ),
-        ) {
-            Column {
-                if (message.imageUrls.isNotEmpty()) {
-                    ScreenshotStrip(message.imageUrls)
-                    if (message.content.isNotBlank()) Spacer(Modifier.height(6.dp))
-                }
-                if (message.content.isNotBlank()) {
-                    val body = @Composable {
-                        Text(
-                            text = userText,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.andmx.ui2.theme.LocalReadingFont.current, lineHeight = 24.sp),
-                            color = if (isEditing) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            },
-                        )
+        MochiMessageRow(outgoing = true, position = position, maxWidth = maxBubble) {
+            MochiMessageBubble(
+                outgoing = true,
+                position = position,
+                colors = if (isEditing) MochiMessageBubbleColors(colors.tertiaryContainer, colors.onTertiaryContainer)
+                    else MochiMessageBubbleColors(lerp(colors.primaryContainer, colors.primary, .07f), colors.onPrimaryContainer),
+                modifier = Modifier
+                    .then(
+                        if (onCopy != null && selectionActions == null) {
+                            Modifier.pointerInput(message.id) {
+                                detectTapGestures(onLongPress = { onCopy() })
+                            }
+                        } else Modifier,
+                    ),
+            ) {
+                Column {
+                    if (message.imageUrls.isNotEmpty()) {
+                        ScreenshotStrip(message.imageUrls)
+                        if (message.content.isNotBlank()) Spacer(Modifier.height(6.dp))
                     }
-                    if (selectionActions != null) {
-                        SelectableWithToolbar(actions = selectionActions) { body() }
-                    } else {
-                        body()
+                    if (message.content.isNotBlank()) {
+                        val body = @Composable {
+                            Text(
+                                text = userText,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.andmx.ui2.theme.LocalReadingFont.current, lineHeight = 24.sp),
+                                color = if (isEditing) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                            )
+                        }
+                        if (selectionActions != null) {
+                            SelectableWithToolbar(actions = selectionActions) { body() }
+                        } else {
+                            body()
+                        }
                     }
                 }
             }
@@ -249,6 +257,7 @@ private fun UserActionBar(
 @Composable
 private fun AssistantProcessBlock(
     message: ChatMessage,
+    position: MochiMessagePosition,
     modifier: Modifier = Modifier,
     onRegenerate: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
@@ -305,14 +314,27 @@ private fun AssistantProcessBlock(
                 bottom = if (process) 4.dp else 8.dp,
             ),
     ) {
-        StreamingText(
-            text = visibleText,
-            isStreaming = message.isStreaming,
-            modifier = contentInset,
-            muted = process,
-            highlightRanges = markdownHighlights,
-            selectionActions = selectionActions,
-        )
+        val reply = @Composable {
+            StreamingText(
+                text = visibleText,
+                isStreaming = message.isStreaming,
+                muted = process,
+                highlightRanges = markdownHighlights,
+                selectionActions = selectionActions,
+            )
+        }
+        if (process) {
+            Box(contentInset) { reply() }
+        } else {
+            val palette = MaterialTheme.colorScheme
+            MochiMessageBubble(
+                outgoing = false,
+                modifier = contentInset,
+                position = position,
+                colors = MochiMessageBubbleColors(palette.surface, palette.onSurface),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            ) { reply() }
+        }
         if (showPreview) {
             Row(
                 contentInset
@@ -414,25 +436,18 @@ private fun AssistantActionBar(
             }
             if (onQuote != null || onBranch != null || onSideChat != null) {
                 var open by remember { mutableStateOf(false) }
-                Box {
-                    ActionChip(Icons.Outlined.MoreHoriz, tr("更多操作")) { open = true }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = Chrome.panel) {
-                        listOfNotNull(
-                            onQuote?.let { Triple(Icons.Outlined.FormatQuote, tr("引用"), it) },
-                            onBranch?.let { Triple(Icons.Outlined.AccountTree, tr("分支"), it) },
-                            onSideChat?.let { Triple(Icons.Outlined.ChatBubbleOutline, tr("侧聊"), it) },
-                        ).forEach { (icon, label, action) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) },
-                                onClick = {
-                                    open = false
-                                    action()
-                                },
-                            )
-                        }
-                    }
-                }
+                ActionMenu(
+                    expanded = open,
+                    onExpandedChange = { open = it },
+                    label = tr("更多操作"),
+                    icon = Icons.Outlined.MoreHoriz,
+                    size = 36.dp,
+                    items = listOfNotNull(
+                        onQuote?.let { menuAction(tr("引用"), Icons.Outlined.FormatQuote, action = it) },
+                        onBranch?.let { menuAction(tr("分支"), Icons.Outlined.AccountTree, action = it) },
+                        onSideChat?.let { menuAction(tr("侧聊"), Icons.Outlined.ChatBubbleOutline, action = it) },
+                    ),
+                )
             }
         }
         val timeLabel = formatMessageTime(createdAt, completedAt)

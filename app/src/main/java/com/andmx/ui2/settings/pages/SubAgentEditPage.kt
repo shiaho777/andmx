@@ -1,5 +1,8 @@
 package com.andmx.ui2.settings.pages
 
+import ui.feice.mochi.basic.MochiButtonStyle
+import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.WorkbenchField
 import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.background
@@ -15,14 +18,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +46,6 @@ import java.util.UUID
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.OutlinedAction
 import ui.feice.mochi.m3.M3Checkbox
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,26 +99,19 @@ fun SubAgentEditPage(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when {
-                            builtIn -> "${initial?.name.orEmpty()}（内置）"
-                            initial == null -> tr("新建子智能体")
-                            else -> tr("编辑子智能体")
-                        }
-                    )
+            backAppBar(
+                title = when {
+                    builtIn -> "${initial?.name.orEmpty()}（内置）"
+                    initial == null -> tr("新建子智能体")
+                    else -> tr("编辑子智能体")
                 },
-                navigationIcon = {
-                    ActionIcon(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
-                    }
-                },
+                onBack = onBack,
                 actions = {
                     ActionIcon(
+                        style = MochiButtonStyle.Tonal,
                         onClick = {
                             try {
                                 val maxTurns = maxTurnsText.trim().toIntOrNull()
@@ -221,7 +214,7 @@ fun SubAgentEditPage(
                         title = tr("名称"),
                         description = nameError ?: tr("运行时通过该名称调度（subagent_type）")
                     ) {
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = name,
                             onValueChange = { name = it },
                             placeholder = { Text("code-reviewer") },
@@ -231,7 +224,7 @@ fun SubAgentEditPage(
                         )
                     }
                     StackedSettingRow(title = tr("描述"), description = tr("展示给模型的简短说明")) {
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = description,
                             onValueChange = { description = it },
                             placeholder = { Text(tr("例如：专注代码审查的子智能体")) },
@@ -286,7 +279,7 @@ fun SubAgentEditPage(
                         ThoughtLevelField(value = thoughtLevel, onSelect = { thoughtLevel = it })
                     }
                     StackedSettingRow(title = tr("最大轮次"), description = tr("留空使用默认")) {
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = maxTurnsText,
                             onValueChange = { maxTurnsText = it.filter { ch -> ch.isDigit() }.take(3) },
                             placeholder = { Text("25") },
@@ -370,7 +363,7 @@ fun SubAgentEditPage(
                 }
 
                 SettingsGroup(tr("系统提示词")) {
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = systemPrompt,
                         onValueChange = { systemPrompt = it },
                         placeholder = { Text(tr("描述这个子智能体的角色、边界和规则...")) },

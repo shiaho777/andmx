@@ -5,6 +5,9 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -288,6 +291,21 @@ class SmokeTest {
         compose.onNodeWithText("前沿快讯").assertIsDisplayed()
     }
 
+    private fun assertBrowserToolbarPainted() {
+        val pixels = compose.onNodeWithText("关闭", useUnmergedTree = true).awaitDisplayed()
+            .captureToImage().toPixelMap()
+        var low = 1f
+        var high = 0f
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val value = pixels[x, y].luminance()
+                low = minOf(low, value)
+                high = maxOf(high, value)
+            }
+        }
+        check(high - low > .15f) { "Browser close label was obscured ($low..$high)" }
+    }
+
     @Test
     fun builtInBrowserRejectsFileSchemes() {
         openNewTask()
@@ -296,8 +314,9 @@ class SmokeTest {
         }
         compose.onNodeWithContentDescription("更多操作").performClick()
         compose.onNodeWithText("浏览器").awaitDisplayed().performClick()
-        compose.onNode(hasSetTextAction() and hasText("网址")).awaitDisplayed()
-            .performTextInput("file:///data/local/tmp/index.html")
+        val address = compose.onNode(hasSetTextAction() and hasText("网址")).awaitDisplayed()
+        assertBrowserToolbarPainted()
+        address.performTextInput("file:///data/local/tmp/index.html")
         compose.onNodeWithText("打开").performClick()
         compose.onNodeWithText("无法打开网址或保存页面。").assertIsDisplayed()
         compose.onNodeWithText("关闭").performClick()

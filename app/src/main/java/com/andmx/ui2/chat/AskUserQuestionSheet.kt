@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchField
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
@@ -44,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import com.andmx.agent.runtime.AskOption
 import com.andmx.agent.runtime.AskQuestion
 import com.andmx.agent.runtime.AskUserQuestionParser
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
 fun AskUserQuestionPanel(
@@ -337,7 +337,7 @@ private fun QuestionBlock(
             }
         }
         if (otherEnabled) {
-            M3OutlinedTextField(
+            WorkbenchField(
                 value = otherValue,
                 onValueChange = onOtherChange,
                 modifier = Modifier
@@ -349,7 +349,7 @@ private fun QuestionBlock(
                 maxLines = 3,
             )
         }
-        M3OutlinedTextField(
+        WorkbenchField(
             value = notesValue,
             onValueChange = onNotesChange,
             modifier = Modifier

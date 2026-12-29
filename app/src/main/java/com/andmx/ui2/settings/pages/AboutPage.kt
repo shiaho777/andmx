@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -122,7 +122,8 @@ fun AboutPage(onBack: () -> Unit) {
         val guide = remember(context, language) {
             context.assets.open("product/readme.$language.txt").bufferedReader().use { it.readText() }
         }
-        AlertDialog(
+        WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = { showGuide = false },
             title = { Text(tr("离线使用指南")) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(guide) } },
@@ -131,7 +132,8 @@ fun AboutPage(onBack: () -> Unit) {
     }
 
     if (reviewing) {
-        AlertDialog(
+        WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = { reviewing = false },
             title = { Text(tr("诊断信息")) },
             text = {

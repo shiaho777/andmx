@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +36,8 @@ fun RewindPickerDialog(
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
     if (pending == null) {
-        AlertDialog(
+        WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = onDismiss,
             title = { Text(tr("回滚到检查点")) },
             text = {
@@ -77,7 +78,7 @@ fun RewindPickerDialog(
         )
     } else {
         val m = pending!!
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = { pending = null },
             title = { Text(tr("确认回滚")) },
             text = {

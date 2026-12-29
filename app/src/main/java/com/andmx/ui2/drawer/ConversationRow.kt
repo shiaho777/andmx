@@ -1,5 +1,7 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.ui2.theme.ActionMenu
+import com.andmx.ui2.theme.menuAction
 import ui.feice.mochi.effect.glow.mochiPressIndication
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -8,7 +10,6 @@ import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.workspaceLinkColor
-import com.andmx.ui2.theme.ActionIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -31,8 +32,6 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -220,129 +219,32 @@ fun ConversationRow(
                 )
             }
 
-            Box {
-                ActionIcon(
-                    onClick = { menuOpen = true },
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.MoreHoriz,
-                        tr("更多"),
-                        Modifier.size(18.dp),
-                        tint = metaColor.copy(alpha = 0.85f),
-                    )
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (archivedMode) {
-                        DropdownMenuItem(
-                            text = { Text(tr("取消归档")) },
-                            leadingIcon = { Icon(Icons.Outlined.Unarchive, null) },
-                            onClick = {
-                                menuOpen = false
-                                onUnarchive()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("重命名任务")) },
-                            leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
-                            onClick = {
-                                menuOpen = false
-                                onRename()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(if (conversation.pinned) tr("取消置顶任务") else tr("置顶任务"))
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
-                            onClick = {
-                                menuOpen = false
-                                onTogglePin()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr(if (unread) tr("标记为已读") else tr("标记为未读"))) },
-                            leadingIcon = {
-                                Icon(
-                                    if (unread) Icons.Outlined.MarkEmailRead
-                                    else Icons.Outlined.MarkEmailUnread,
-                                    null,
-                                )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                onToggleUnread()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("删除")) },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, null) },
-                            onClick = {
-                                menuOpen = false
-                                onDelete()
-                            },
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = {
-                                Text(if (conversation.pinned) tr("取消置顶任务") else tr("置顶任务"))
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
-                            onClick = {
-                                menuOpen = false
-                                onTogglePin()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("重命名任务")) },
-                            leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
-                            onClick = {
-                                menuOpen = false
-                                onRename()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("移动到分组")) },
-                            leadingIcon = { Icon(Icons.Outlined.Folder, null) },
-                            onClick = {
-                                menuOpen = false
-                                onMoveToGroup()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr(if (unread) tr("标记为已读") else tr("标记为未读"))) },
-                            leadingIcon = {
-                                Icon(
-                                    if (unread) Icons.Outlined.MarkEmailRead
-                                    else Icons.Outlined.MarkEmailUnread,
-                                    null,
-                                )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                onToggleUnread()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("归档任务")) },
-                            enabled = !streaming && !awaitingApproval,
-                            leadingIcon = { Icon(Icons.Outlined.Archive, null) },
-                            onClick = {
-                                menuOpen = false
-                                onArchive()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("删除")) },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, null) },
-                            onClick = {
-                                menuOpen = false
-                                onDelete()
-                            },
-                        )
+            ActionMenu(
+                expanded = menuOpen,
+                onExpandedChange = { menuOpen = it },
+                label = tr("更多"),
+                icon = Icons.Outlined.MoreHoriz,
+                size = 36.dp,
+                items = buildList {
+                    if (archivedMode) add(menuAction(tr("取消归档"), Icons.Outlined.Unarchive, action = onUnarchive))
+                    add(menuAction(
+                        if (conversation.pinned) tr("取消置顶任务") else tr("置顶任务"),
+                        Icons.Outlined.PushPin,
+                        action = onTogglePin,
+                    ))
+                    add(menuAction(tr("重命名任务"), Icons.Outlined.DriveFileRenameOutline, action = onRename))
+                    if (!archivedMode) add(menuAction(tr("移动到分组"), Icons.Outlined.Folder, action = onMoveToGroup))
+                    add(menuAction(
+                        if (unread) tr("标记为已读") else tr("标记为未读"),
+                        if (unread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread,
+                        action = onToggleUnread,
+                    ))
+                    if (!archivedMode && !streaming && !awaitingApproval) {
+                        add(menuAction(tr("归档任务"), Icons.Outlined.Archive, divider = true, action = onArchive))
                     }
-                }
-            }
+                    add(menuAction(tr("删除"), Icons.Outlined.Delete, destructive = true, action = onDelete))
+                },
+            )
         }
     }
 }

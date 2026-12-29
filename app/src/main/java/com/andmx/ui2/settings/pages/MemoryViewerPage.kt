@@ -1,6 +1,13 @@
 package com.andmx.ui2.settings.pages
 
-import com.andmx.ui2.theme.pressAction
+import com.andmx.ui2.settings.SettingsGroup
+import com.andmx.ui2.settings.ResourceSearchField
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.Icon
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.background
@@ -50,7 +57,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.andmx.ui2.theme.OutlinedAction
 import com.andmx.ui2.theme.TextAction
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 private data class MemoryFileEntry(
     val name: String,
@@ -98,7 +104,7 @@ fun MemoryViewerPage(onBack: () -> Unit) {
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = { backAppBar(tr("记忆"), onBack) },
     ) { padding ->
@@ -152,84 +158,79 @@ fun MemoryViewerPage(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
         ) {
-            SwitchRow(
-                title = tr("工作区记忆"),
-                description = tr("在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。"),
-                checked = settings.memoryEnabled,
-                onCheckedChange = { enabled ->
-                    scope.launch { store.update { it.copy(memoryEnabled = enabled) } }
-                },
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(MochiRoundedRectangle(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(tr("原始记忆 ${snapshot.rawCount} 条"),
-                    style = MaterialTheme.typography.labelLarge,
+            SettingsGroup(tr("记忆")) {
+                SwitchRow(
+                    title = tr("工作区记忆"),
+                    description = tr("在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。"),
+                    checked = settings.memoryEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch { store.update { it.copy(memoryEnabled = enabled) } }
+                    },
                 )
-                if (snapshot.categoryCounts.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MochiRoundedRectangle(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tr("原始记忆 ${snapshot.rawCount} 条"),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    if (snapshot.categoryCounts.isNotEmpty()) {
+                        Text(
+                            snapshot.categoryCounts.entries.joinToString(" · ") { "${it.key.label} ${it.value}" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedAction(
+                        onClick = {
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { memorySystem.consolidate() }.isSuccess
+                                }
+                                note = if (result) tr("已巩固记忆") else tr("巩固失败")
+                                refresh++
+                            }
+                        },
+                    ) { Text(tr("巩固记忆")) }
+                    OutlinedAction(
+                        onClick = {
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { memorySystem.dream() }.getOrNull()
+                                }
+                                note = if (result == null) {
+                                    tr("整理失败")
+                                } else {
+                                    "已整理：${result.before} → ${result.after} 条"
+                                }
+                                refresh++
+                            }
+                        },
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) { Text(tr("整理记忆")) }
+                }
+                if (note.isNotBlank()) {
                     Text(
-                        snapshot.categoryCounts.entries.joinToString(" · ") { "${it.key.label} ${it.value}" },
-                        style = MaterialTheme.typography.labelSmall,
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 12.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedAction(
-                    onClick = {
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching { memorySystem.consolidate() }.isSuccess
-                            }
-                            note = if (result) tr("已巩固记忆") else tr("巩固失败")
-                            refresh++
-                        }
-                    },
-                ) { Text(tr("巩固记忆")) }
-                OutlinedAction(
-                    onClick = {
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching { memorySystem.dream() }.getOrNull()
-                            }
-                            note = if (result == null) {
-                                tr("整理失败")
-                            } else {
-                                "已整理：${result.before} → ${result.after} 条"
-                            }
-                            refresh++
-                        }
-                    },
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text(tr("整理记忆")) }
-            }
-            if (note.isNotBlank()) {
-                Text(
-                    note,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
             Spacer(Modifier.height(4.dp))
-            M3OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(tr("搜索记忆")) },
-            )
-            Spacer(Modifier.height(8.dp))
+            ResourceSearchField(query, { query = it }, tr("搜索记忆"), Modifier.padding(vertical = 12.dp))
             val q = query.trim()
             val visible = if (q.isBlank()) {
                 MemoryFiles
@@ -240,29 +241,21 @@ fun MemoryViewerPage(onBack: () -> Unit) {
                         snapshot.rawMemories.any { it.content.contains(q, ignoreCase = true) }
                 }
             }
-            visible.forEach { entry ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(MochiRoundedRectangle(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .pressAction { selected = entry }
-                        .padding(14.dp),
-                ) {
-                    Text(
-                        entry.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    val modified = runCatching { fs.resolve(entry.path).lastModified() }.getOrDefault(0L)
-                    Text(
-                        listOf(entry.description, relativeTime(modified)).filter { it.isNotBlank() }.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+            if (visible.isNotEmpty()) {
+                MochiListCard(colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface)) {
+                    visible.forEach { entry ->
+                        val modified = remember(entry.path, snapshot) {
+                            runCatching { fs.resolve(entry.path).lastModified() }.getOrDefault(0L)
+                        }
+                        MochiListRow(
+                            title = entry.name,
+                            subtitle = listOf(entry.description, relativeTime(modified)).filter { it.isNotBlank() }.joinToString(" · "),
+                            leading = { Icon(Icons.Outlined.Description, null) },
+                            chevron = true,
+                            onClick = { selected = entry },
+                        )
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
             }
             if (q.isNotBlank()) {
                 snapshot.rawMemories.filter { it.content.contains(q, ignoreCase = true) }.take(20).forEach { item ->

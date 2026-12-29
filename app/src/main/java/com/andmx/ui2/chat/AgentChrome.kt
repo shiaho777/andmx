@@ -1,5 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
+import com.andmx.ui2.theme.ContentMenu
 import ui.feice.mochi.effect.content.MochiCounterText
 import ui.feice.mochi.list.MochiListStatusChip
 import com.andmx.ui2.theme.pressAction
@@ -43,8 +45,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -133,7 +133,7 @@ fun ApprovalBanner(
                         TextAction(onClick = { showRules = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                             Text(tr("授权范围"))
                         }
-                        DropdownMenu(expanded = showRules, onDismissRequest = { showRules = false }) {
+                        ContentMenu(expanded = showRules, onDismissRequest = { showRules = false }) {
                             if (canSetRule) {
                                 Text(request.rulePreview, style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
@@ -170,7 +170,8 @@ fun ApprovalBanner(
         }
     }
     if (showInput) {
-        AlertDialog(
+        WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = { showInput = false },
             title = { Text(tr("完整参数")) },
             text = {

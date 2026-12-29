@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.compose.runtime.key
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.effect.content.MochiCounterText
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -867,7 +867,7 @@ internal fun ScreenshotStrip(urls: List<String>) {
         val pagerState = androidx.compose.foundation.pager.rememberPagerState(
             initialPage = start.coerceIn(0, (bitmaps.size - 1).coerceAtLeast(0)),
         ) { bitmaps.size }
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = { zoomIndex = null },
             confirmButton = {
                 Row(

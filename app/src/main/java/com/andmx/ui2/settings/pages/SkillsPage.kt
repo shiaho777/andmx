@@ -1,5 +1,10 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.ActionMenu
+import com.andmx.ui2.theme.menuAction
+import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,22 +17,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,7 +59,6 @@ import com.andmx.ui2.settings.ResourceSearchField
 import com.andmx.ui2.settings.ResourceSectionHeader
 import com.andmx.ui2.settings.ResourceStatusBanner
 import com.andmx.ui2.settings.ResourceToolbarRow
-import com.andmx.ui2.settings.settingsTopBarColors
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.FloatingAction
@@ -69,7 +68,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ui.feice.mochi.basic.MochiMorphIndicator
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 private sealed class SkillView {
     data object List : SkillView()
@@ -226,20 +224,10 @@ private fun SkillListView(
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
-                title = { Text(tr("技能")) },
-                navigationIcon = {
-                    ActionIcon(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
-                    }
-                },
+            backAppBar(
+                title = tr("技能"),
+                onBack = onBack,
                 actions = {
-                    ActionIcon(onClick = { showCreate = true }) {
-                        Icon(Icons.Outlined.Add, tr("新建技能"))
-                    }
-                    ActionIcon(onClick = { showGit = true }) {
-                        Icon(Icons.Outlined.CloudDownload, tr("从 Git 安装"))
-                    }
                     ActionIcon(onClick = onRefresh, enabled = !refreshing) {
                         if (refreshing) {
                             MochiMorphIndicator(Modifier.size(18.dp), size = 18.dp)
@@ -247,37 +235,18 @@ private fun SkillListView(
                             Icon(Icons.Outlined.Refresh, tr("刷新"))
                         }
                     }
-                    ActionIcon(onClick = { menuOpen = true }) {
-                        Icon(Icons.Outlined.MoreVert, tr("更多"))
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(tr("新建技能")) },
-                            onClick = {
-                                menuOpen = false
-                                showCreate = true
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.Add, null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("用 Agent 创建技能")) },
-                            onClick = {
-                                menuOpen = false
-                                onCreateWithAgent()
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.Bolt, null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("从 Git 安装")) },
-                            onClick = {
-                                menuOpen = false
-                                showGit = true
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.CloudDownload, null) }
-                        )
-                    }
+                    ActionMenu(
+                        expanded = menuOpen,
+                        onExpandedChange = { menuOpen = it },
+                        label = tr("更多"),
+                        icon = Icons.Outlined.MoreVert,
+                        items = listOf(
+                            menuAction(tr("新建技能"), Icons.Outlined.Add) { showCreate = true },
+                            menuAction(tr("用 Agent 创建技能"), Icons.Outlined.Bolt) { onCreateWithAgent() },
+                            menuAction(tr("从 Git 安装"), Icons.Outlined.CloudDownload) { showGit = true },
+                        ),
+                    )
                 },
-                colors = settingsTopBarColors(),
             )
         },
         floatingActionButton = {
@@ -442,7 +411,7 @@ private fun CreateSkillDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("新建技能")) },
         text = {
@@ -451,7 +420,7 @@ private fun CreateSkillDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(tr("名称")) },
@@ -459,7 +428,7 @@ private fun CreateSkillDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(tr("描述 / 触发场景")) },
@@ -491,7 +460,7 @@ private fun CreateSkillDialog(
 @Composable
 private fun InstallDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var url by remember { mutableStateOf("") }
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("从 Git 安装技能")) },
         text = {
@@ -500,7 +469,7 @@ private fun InstallDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = url,
                     onValueChange = { url = it },
                     placeholder = { Text("https://github.com/user/skill.git") },

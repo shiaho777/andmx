@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -102,7 +103,8 @@ internal fun DeliveryCenter(conversation: Long, dismiss: () -> Unit) {
             }
         }
     }
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = { if (!busy) dismiss() },
         title = { Text("交付文件") },
         text = {

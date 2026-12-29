@@ -1,5 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -22,7 +24,6 @@ import java.util.UUID
 import kotlinx.coroutines.*
 import com.andmx.ui2.theme.TextAction
 import ui.feice.mochi.basic.MochiWavyProgressBar
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 internal class ProjectImport private constructor(
     private val owner: Long,
@@ -180,14 +181,15 @@ internal fun ProjectImportDialog(owner: Long, dismiss: () -> Unit) {
             checkFile(selected, "")
         }
     }
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = dismiss,
         title = { Text("放入项目") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("写入当前任务的项目根目录或独立工作树，最多 128 MiB。不会覆盖已有文件，也不会发送给模型。")
                 if (!done) TextAction(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("选择文件") }
-                if (uri != null && !done) M3OutlinedTextField(name, {
+                if (uri != null && !done) WorkbenchField(name, {
                     name = it
                     preview = null
                     status = ""

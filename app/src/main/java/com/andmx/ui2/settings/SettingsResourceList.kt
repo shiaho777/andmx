@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings
 
+import com.andmx.ui2.theme.ContentMenu
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.background
@@ -21,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -124,7 +124,7 @@ fun ResourceFilterDropdown(
                 )
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ContentMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { opt ->
                 DropdownMenuItem(
                     text = { Text(tr(opt)) },

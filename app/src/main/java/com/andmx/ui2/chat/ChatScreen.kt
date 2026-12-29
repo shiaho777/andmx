@@ -1,5 +1,18 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.itemsIndexed
+import ui.feice.mochi.basic.MochiMessagePosition
+import ui.feice.mochi.list.withMochiItemAnimation
+import ui.feice.mochi.effect.overscroll.rememberMochiOverscrollEffect
+import ui.feice.mochi.effect.overscroll.mochiContainedScroll
+import com.andmx.ui2.theme.WorkbenchDialog
+import com.andmx.ui2.theme.ActionMenu
+import com.andmx.ui2.theme.menuAction
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FileOpen
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -165,7 +178,7 @@ fun ChatScreen(
     }
     var retryId by remember(currentConversationId) { mutableStateOf<Long?>(null) }
     retryId?.let { id ->
-        androidx.compose.material3.AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = { retryId = null },
             title = { Text(tr("生成新版本")) },
             text = { Text(tr("保留原回答和后续对话，在同一工作区重新发送这条提问及附件。新版本可能再次调用工具，切换版本不会还原文件。")) },
@@ -1188,68 +1201,35 @@ fun ChatScreen(
                     actionIconContentColor = MaterialTheme.colorScheme.onBackground,
                 ),
                 actions = {
-                    Box {
-                        ActionIcon(onClick = { showActionsMenu = true }, modifier = Modifier.padding(end = 8.dp), style = MochiButtonStyle.Tonal) {
-                            Icon(Icons.Outlined.MoreVert, tr("更多操作"))
-                        }
-                        androidx.compose.material3.DropdownMenu(
-                            expanded = showActionsMenu,
-                            onDismissRequest = { showActionsMenu = false },
-                        ) {
+                    ActionMenu(
+                        expanded = showActionsMenu,
+                        onExpandedChange = { showActionsMenu = it },
+                        label = tr("更多操作"),
+                        icon = Icons.Outlined.MoreVert,
+                        modifier = Modifier.padding(end = 8.dp),
+                        size = 44.dp,
+                        tonal = true,
+                        items = buildList {
                             if (!isEmpty && !restoringConversation) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(tr("在任务中查找")) },
-                                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                                    onClick = {
-                                        showActionsMenu = false
-                                        openFind()
-                                    },
-                                )
+                                add(menuAction(tr("在任务中查找"), Icons.Outlined.Search) { openFind() })
                             }
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(tr("浏览器")) },
-                                onClick = {
-                                    showActionsMenu = false
-                                    browserTarget = lastBrowserUrl
-                                },
-                            )
+                            add(menuAction(tr("浏览器"), Icons.Outlined.Language) { browserTarget = lastBrowserUrl })
                             if (gitInfo?.isRepo == true) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(tr("Git 操作")) },
-                                    leadingIcon = { Icon(Icons.Outlined.Commit, null) },
-                                    onClick = {
-                                        showActionsMenu = false
-                                        dirtyFilesCache = emptyList()
-                                        viewModel.refreshGitInfo()
-                                        showGitActions = true
-                                    },
-                                )
+                                add(menuAction(tr("Git 操作"), Icons.Outlined.Commit) {
+                                    dirtyFilesCache = emptyList()
+                                    viewModel.refreshGitInfo()
+                                    showGitActions = true
+                                })
                             }
                             if (currentConversationId > 0L) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(tr("分享对话")) },
-                                    onClick = {
-                                        showActionsMenu = false
-                                        viewModel.shareConversation()
-                                    },
-                                )
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(tr("分享对话文本文件")) },
-                                    onClick = {
-                                        showActionsMenu = false
-                                        viewModel.sharePortableConversation()
-                                    },
-                                )
+                                add(menuAction(tr("分享对话"), Icons.Outlined.Share, divider = true) { viewModel.shareConversation() })
+                                add(menuAction(tr("分享对话文本文件"), Icons.Outlined.Description) { viewModel.sharePortableConversation() })
                             }
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(tr("从文件导入对话并继续")) },
-                                onClick = {
-                                    showActionsMenu = false
-                                    sessionFilePicker.launch(arrayOf("application/json", "application/octet-stream"))
-                                },
-                            )
-                        }
-                    }
+                            add(menuAction(tr("从文件导入对话并继续"), Icons.Outlined.FileOpen) {
+                                sessionFilePicker.launch(arrayOf("application/json", "application/octet-stream"))
+                            })
+                        },
+                    )
                 },
             )
 
@@ -1369,21 +1349,28 @@ fun ChatScreen(
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
+                val overscroll = rememberMochiOverscrollEffect()
                 LazyColumn(
                     state = listState,
+                    overscrollEffect = overscroll,
+                    contentPadding = PaddingValues(
+                        top = 8.dp,
+                        bottom = if (userAnchorIndices.size > 1) 36.dp else 4.dp,
+                    ),
                     modifier = Modifier
                         .nestedScroll(viewport.scrollConnection)
+                        .mochiContainedScroll(overscroll)
                         .align(Alignment.TopCenter)
                         .widthIn(max = Chrome.maxReadingWidth)
                         .fillMaxWidth(),
                     reverseLayout = true,
                 ) {
-                    items(
+                    withMochiItemAnimation().itemsIndexed(
                         items = timelineReversed,
-                        key = { it.stableId },
-                        contentType = { it.javaClass },
-                    ) { item ->
-                        Box(Modifier.animateItem()) {
+                        key = { _, item -> item.stableId },
+                        contentType = { _, item -> item.javaClass },
+                    ) { index, item ->
+                        Box {
                             when (item) {
                                 is TimelineItem.Message -> {
                                     if (item.message.role == "compact") {
@@ -1401,8 +1388,14 @@ fun ChatScreen(
                                                 item.message.copy(content = streamPresentation(frame.first, frame.second, motion.baseMs > 0))
                                             } else item.message
                                         } else item.message
+                                        fun adjacent(offset: Int): Boolean {
+                                            val other = timelineReversed.getOrNull(index + offset) as? TimelineItem.Message
+                                            return other != null && !other.message.isProcess && !shown.isProcess &&
+                                                other.message.role == shown.role
+                                        }
                                         MessageBubble(
                                             message = shown,
+                                            position = MochiMessagePosition.of(joinsPrevious = adjacent(1), joinsNext = adjacent(-1)),
                                             fileExists = previewFileExists,
                                             mergedCodeComments = turnCodeComments[item.message.id],
                                             highlightRanges = bubbleHighlights,

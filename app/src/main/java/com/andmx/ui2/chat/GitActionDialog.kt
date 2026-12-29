@@ -1,5 +1,10 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListDefaults
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +24,6 @@ import androidx.compose.material.icons.outlined.Commit
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import com.andmx.workspace.GitBaseline
 import com.andmx.ui2.theme.TextAction
 import ui.feice.mochi.basic.MochiMorphIndicator
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 enum class GitActionMode { MENU, COMMIT, PUSH, IDENTITY, GRAPH }
 
@@ -117,7 +120,7 @@ fun GitActionDialog(
     }
 
     when (mode) {
-        GitActionMode.MENU -> AlertDialog(
+        GitActionMode.MENU -> WorkbenchDialog(
             onDismissRequest = onDismiss,
             title = { Text(tr("提交或推送")) },
             text = {
@@ -141,112 +144,90 @@ fun GitActionDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
                     )
-                    if (hasConflicts) {
-                        TextAction(
-                            enabled = !busy,
-                            onClick = { onResolveConflicts() },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(
-                                Icons.Outlined.WarningAmber,
-                                null,
-                                Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                tr("解决冲突"),
-                                Modifier.padding(start = 8.dp),
-                                color = MaterialTheme.colorScheme.error,
+                    MochiListCard(colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        if (hasConflicts) {
+                            MochiListRow(
+                                title = tr("解决冲突"),
+                                leading = { Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp)) },
+                                enabled = !busy,
+                                destructive = true,
+                                onClick = { onResolveConflicts() },
                             )
                         }
-                    }
-                    TextAction(
-                        enabled = gitInfo.hasChanges,
-                        onClick = {
-                            message = null
-                            mode = GitActionMode.COMMIT
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Commit, null, Modifier.size(18.dp))
-                        Text(tr("提交更改"), Modifier.padding(start = 8.dp))
-                    }
-                    TextAction(
-                        enabled = gitInfo.needsPush || gitInfo.ahead > 0 || !gitInfo.hasUpstream,
-                        onClick = {
-                            message = null
-                            mode = GitActionMode.PUSH
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.CloudUpload, null, Modifier.size(18.dp))
-                        Text(tr("推送"), Modifier.padding(start = 8.dp))
-                    }
-                    TextAction(
-                        enabled = !busy && gitInfo.isRepo,
-                        onClick = {
-                            busy = true
-                            notice = null
-                            onFetch { result ->
-                                busy = false
-                                noticeOk = result.ok
-                                notice = result.message
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.CloudDownload, null, Modifier.size(18.dp))
-                        Text(tr("获取远程更新"), Modifier.padding(start = 8.dp))
-                    }
-                    TextAction(
-                        enabled = !busy && gitInfo.hasUpstream,
-                        onClick = {
-                            busy = true
-                            notice = null
-                            onPull { result ->
-                                busy = false
-                                noticeOk = result.ok
-                                notice = result.message
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Sync, null, Modifier.size(18.dp))
-                        Text(tr("拉取（快进）"), Modifier.padding(start = 8.dp))
-                    }
-                    TextAction(
-                        enabled = !busy && gitInfo.isRepo,
-                        onClick = {
-                            onPickBranch()
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.AccountTree, null, Modifier.size(18.dp))
-                        Text(tr("切换分支"), Modifier.padding(start = 8.dp))
-                    }
-                    TextAction(
-                        enabled = !busy && gitInfo.isRepo,
-                        onClick = {
-                            message = null
-                            mode = GitActionMode.GRAPH
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Commit, null, Modifier.size(18.dp))
-                        Text(tr("提交图"), Modifier.padding(start = 8.dp))
-                    }
-                    if (!gitInfo.hasIdentity) {
-                        TextAction(
-                            enabled = !busy,
+                        MochiListRow(
+                            title = tr("提交更改"),
+                            leading = { Icon(Icons.Outlined.Commit, null, Modifier.size(20.dp)) },
+                            enabled = gitInfo.hasChanges,
                             onClick = {
                                 message = null
-                                mode = GitActionMode.IDENTITY
+                                mode = GitActionMode.COMMIT
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Outlined.Person, null, Modifier.size(18.dp))
-                            Text(tr("设置提交身份"), Modifier.padding(start = 8.dp))
+                        )
+                        MochiListRow(
+                            title = tr("推送"),
+                            leading = { Icon(Icons.Outlined.CloudUpload, null, Modifier.size(20.dp)) },
+                            enabled = gitInfo.needsPush || gitInfo.ahead > 0 || !gitInfo.hasUpstream,
+                            onClick = {
+                                message = null
+                                mode = GitActionMode.PUSH
+                            },
+                        )
+                        MochiListRow(
+                            title = tr("获取远程更新"),
+                            leading = { Icon(Icons.Outlined.CloudDownload, null, Modifier.size(20.dp)) },
+                            enabled = !busy && gitInfo.isRepo,
+                            onClick = {
+                                busy = true
+                                notice = null
+                                onFetch { result ->
+                                    busy = false
+                                    noticeOk = result.ok
+                                    notice = result.message
+                                }
+                            },
+                        )
+                        MochiListRow(
+                            title = tr("拉取（快进）"),
+                            leading = { Icon(Icons.Outlined.Sync, null, Modifier.size(20.dp)) },
+                            enabled = !busy && gitInfo.hasUpstream,
+                            onClick = {
+                                busy = true
+                                notice = null
+                                onPull { result ->
+                                    busy = false
+                                    noticeOk = result.ok
+                                    notice = result.message
+                                }
+                            },
+                        )
+                        MochiListRow(
+                            title = tr("切换分支"),
+                            leading = { Icon(Icons.Outlined.AccountTree, null, Modifier.size(20.dp)) },
+                            enabled = !busy && gitInfo.isRepo,
+                            onClick = {
+                                onPickBranch()
+                                onDismiss()
+                            },
+                        )
+                        MochiListRow(
+                            title = tr("提交图"),
+                            leading = { Icon(Icons.Outlined.Commit, null, Modifier.size(20.dp)) },
+                            enabled = !busy && gitInfo.isRepo,
+                            onClick = {
+                                message = null
+                                mode = GitActionMode.GRAPH
+                            },
+                        )
+                        if (!gitInfo.hasIdentity) {
+                            MochiListRow(
+                                title = tr("设置提交身份"),
+                                leading = { Icon(Icons.Outlined.Person, null, Modifier.size(20.dp)) },
+                                enabled = !busy,
+                                onClick = {
+                                    message = null
+                                    mode = GitActionMode.IDENTITY
+                                },
+                            )
                         }
                     }
                     notice?.let {
@@ -272,7 +253,8 @@ fun GitActionDialog(
             dismissButton = { TextAction(onClick = onDismiss) { Text(tr("关闭")) } },
         )
 
-        GitActionMode.COMMIT -> AlertDialog(
+        GitActionMode.COMMIT -> WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = { if (!busy) mode = GitActionMode.MENU },
             title = { Text(tr("提交更改")) },
             text = {
@@ -307,7 +289,7 @@ fun GitActionDialog(
                             )
                         }
                     }
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = commitMessage,
                         onValueChange = { commitMessage = it },
                         label = { Text(tr("提交消息")) },
@@ -417,7 +399,7 @@ fun GitActionDialog(
             },
         )
 
-        GitActionMode.PUSH -> AlertDialog(
+        GitActionMode.PUSH -> WorkbenchDialog(
             onDismissRequest = { if (!busy) mode = GitActionMode.MENU },
             title = { Text(tr("推送更改")) },
             text = {
@@ -484,7 +466,7 @@ fun GitActionDialog(
             },
         )
 
-        GitActionMode.IDENTITY -> AlertDialog(
+        GitActionMode.IDENTITY -> WorkbenchDialog(
             onDismissRequest = { if (!identityBusy) mode = GitActionMode.MENU },
             title = { Text(tr("设置 Git 提交身份")) },
             text = {
@@ -494,7 +476,7 @@ fun GitActionDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = identityName,
                         onValueChange = { identityName = it },
                         label = { Text(tr("user.name")) },
@@ -502,7 +484,7 @@ fun GitActionDialog(
                         enabled = !identityBusy,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = identityEmail,
                         onValueChange = { identityEmail = it },
                         label = { Text(tr("user.email")) },
@@ -546,7 +528,8 @@ fun GitActionDialog(
             },
         )
 
-        GitActionMode.GRAPH -> AlertDialog(
+        GitActionMode.GRAPH -> WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = onDismiss,
             title = { Text(tr("提交图")) },
             text = {
@@ -614,7 +597,8 @@ private fun FileDiffDialog(
     diff: String,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = onDismiss,
         title = {
             Text(

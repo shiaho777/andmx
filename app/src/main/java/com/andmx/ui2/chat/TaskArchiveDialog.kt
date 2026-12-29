@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import androidx.room.withTransaction
@@ -61,7 +62,8 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
         }
     }
     val data = archive
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = dismiss,
         title = { Text(if (data == null) "任务树归档" else if (bytes == null) "只读归档" else "导出预览") },
         text = {

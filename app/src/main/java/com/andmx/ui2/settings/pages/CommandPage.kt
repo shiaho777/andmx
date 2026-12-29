@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.WorkbenchField
 import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.PageTransition
@@ -34,7 +35,6 @@ import com.andmx.settings.CustomCommand
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.settings.backAppBar
 import kotlinx.coroutines.launch
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 private sealed class CmdView {
     data object List : CmdView()
@@ -112,7 +112,7 @@ private fun CommandListView(
     ) { padding ->
         LazyColumn(Modifier.padding(padding)) {
             item {
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(tr("搜索命令...")) },

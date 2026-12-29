@@ -1,5 +1,7 @@
 package com.andmx.ui2.files
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.background
@@ -16,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,7 +56,6 @@ import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiMorphIndicator
 import ui.feice.mochi.basic.MochiWavyProgressBar
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 data class ConflictOps(
     val listFiles: suspend () -> List<ConflictFile>,
@@ -373,7 +373,8 @@ private fun ConflictFileEditorDialog(
     val showManual = manual || doc == null || !doc.hasConflicts || doc.malformed
     val allChosen = doc != null && ConflictParser.isFullyChosen(doc, choices)
 
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = { if (!busy) onDismiss() },
         title = {
             Column {
@@ -407,7 +408,7 @@ private fun ConflictFileEditorDialog(
                                 modifier = Modifier.padding(bottom = 6.dp),
                             )
                         }
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = manualText,
                             onValueChange = { manualText = it },
                             enabled = !busy,

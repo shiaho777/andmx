@@ -1,5 +1,8 @@
 package com.andmx.ui2.product
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
+import com.andmx.ui2.theme.ContentMenu
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Difference
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +62,6 @@ import ui.feice.mochi.basic.MochiMorphBox
 import ui.feice.mochi.basic.MochiMorphBoxDefaults
 import ui.feice.mochi.basic.MochiWavyProgressBar
 import ui.feice.mochi.m3.M3Checkbox
-import ui.feice.mochi.m3.M3OutlinedTextField
 import ui.feice.mochi.shape.MochiExpressiveShapes
 
 @Composable
@@ -273,7 +273,7 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
     confirmedTarget?.let { target ->
         val source = task
         if (source != null) {
-            AlertDialog(
+            WorkbenchDialog(
                 onDismissRequest = { confirmedTarget = null },
                 title = { Text(tr("确认发送这个文件")) },
                 text = {
@@ -350,7 +350,7 @@ private fun DocumentSetup(
     } else {
         Box {
             OutlinedAction(onClick = { expanded = true }) { Text(active.label) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ContentMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 choices.forEach { choice ->
                     DropdownMenuItem(text = { Text(choice.label) }, onClick = {
                         providerId = choice.provider.id
@@ -364,7 +364,7 @@ private fun DocumentSetup(
 
     OutlinedAction(onClick = onImport, enabled = canPropose) { Text(tr("导入文本文件")) }
     if (hasDocument) {
-        M3OutlinedTextField(
+        WorkbenchField(
             value = prompt,
             onValueChange = onPrompt,
             label = { Text(tr("你想修改什么？")) },

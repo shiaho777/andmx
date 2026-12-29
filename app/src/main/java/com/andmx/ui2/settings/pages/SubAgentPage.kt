@@ -1,5 +1,11 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.ActionMenu
+import com.andmx.ui2.theme.menuAction
+import androidx.compose.material.icons.outlined.MoreVert
+import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.WorkbenchDialog
+import com.andmx.ui2.theme.ContentMenu
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.theme.SheetSystemBars
@@ -24,7 +30,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -32,8 +37,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import java.io.File
@@ -46,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,7 +83,6 @@ import com.andmx.ui2.settings.ResourceRowDivider
 import com.andmx.ui2.settings.ResourceSearchField
 import com.andmx.ui2.settings.ResourceSectionHeader
 import com.andmx.ui2.settings.ResourceToolbarRow
-import com.andmx.ui2.settings.settingsTopBarColors
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import ui.feice.mochi.m3.M3Switch
@@ -141,7 +142,7 @@ fun SubAgentPage(onBack: () -> Unit) {
 
     if (deleteTarget != null) {
         val target = deleteTarget!!
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(tr("删除子智能体")) },
             text = { Text(tr("确定要删除子智能体「${target.name}」吗？此操作无法撤销。")) },
@@ -392,25 +393,25 @@ private fun AgentListView(
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
-                title = { Text(tr("子智能体")) },
-                navigationIcon = {
-                    ActionIcon(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
-                    }
-                },
+            backAppBar(
+                title = tr("子智能体"),
+                onBack = onBack,
                 actions = {
                     ActionIcon(onClick = onAdd) {
                         Icon(Icons.Outlined.Add, tr("新建子智能体"))
                     }
-                    ActionIcon(onClick = onOpenFolder) {
-                        Icon(Icons.Outlined.FolderOpen, tr("打开用户子智能体目录"))
-                    }
-                    ActionIcon(onClick = onRefresh) {
-                        Icon(Icons.Outlined.Refresh, tr("刷新"))
-                    }
+                    var actionsOpen by remember { mutableStateOf(false) }
+                    ActionMenu(
+                        expanded = actionsOpen,
+                        onExpandedChange = { actionsOpen = it },
+                        label = tr("更多"),
+                        icon = Icons.Outlined.MoreVert,
+                        items = listOf(
+                            menuAction(tr("打开用户子智能体目录"), Icons.Outlined.FolderOpen) { onOpenFolder() },
+                            menuAction(tr("刷新"), Icons.Outlined.Refresh) { onRefresh() },
+                        ),
+                    )
                 },
-                colors = settingsTopBarColors(),
             )
         },
     ) { padding ->
@@ -713,7 +714,7 @@ private fun BuiltInModelPicker(
                 )
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ContentMenu(expanded = open, onDismissRequest = { open = false }) {
             var lastGroup = ""
             options.forEach { opt ->
                 if (opt.group.isNotBlank() && opt.group != lastGroup) {
@@ -786,7 +787,7 @@ internal fun SubagentModelSelectField(
                 Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = subtle)
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ContentMenu(expanded = open, onDismissRequest = { open = false }) {
             var lastGroup = ""
             options.forEach { opt ->
                 if (opt.group.isNotBlank() && opt.group != lastGroup) {

@@ -1,5 +1,22 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.RectangleShape
+import com.andmx.ui2.theme.Chrome
+import com.andmx.ui2.theme.PrimaryAction
+import ui.feice.mochi.basic.MochiSurface
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -76,12 +93,12 @@ internal fun BrowserDialog(
     val localOrigin = remember(localDocument) { "preview-${UUID.randomUUID()}.invalid" }
     val localRoot = localDocument?.canonicalFile?.parentFile
     val localUrl = localDocument?.let { "https://$localOrigin/${Uri.encode(it.name)}" }
-    var address by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var address by remember(initialUrl, localDocument) { mutableStateOf(initialUrl) }
     var error by remember { mutableStateOf(false) }
     var inspecting by remember { mutableStateOf(false) }
     var desktop by remember { mutableStateOf(false) }
     var pendingCapture by remember { mutableStateOf<Bitmap?>(null) }
-    val web = remember {
+    val web = remember(localDocument, context) {
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -174,66 +191,84 @@ internal fun BrowserDialog(
             web.destroy()
         }
     }
-    fun navigate() {
-        val target = browserUrl(address)
-        error = target == null
-        if (target != null) web.loadUrl(target)
-    }
-
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
+        val focus = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        fun navigate() {
+            val target = browserUrl(address)
+            error = target == null
+            if (target != null) {
+                focus.clearFocus()
+                keyboard?.hide()
+                web.loadUrl(target)
+            }
+        }
+
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextAction(onClick = onClose) { Text(tr("关闭")) }
-                    TextAction(onClick = { if (web.canGoBack()) web.goBack() }) { Text(tr("返回")) }
-                    TextAction(onClick = { web.reload() }) { Text(tr("刷新")) }
-                    TextAction(onClick = {
-                        desktop = !desktop
-                        web.settings.useWideViewPort = desktop
-                        web.settings.loadWithOverviewMode = desktop
-                        web.settings.userAgentString = if (desktop) originalAgent.replace("Mobile", "") else originalAgent
-                        web.reload()
-                    }) { Text(tr(if (desktop) "移动版" else "桌面版")) }
-                }
-                if (localDocument == null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    M3OutlinedTextField(
-                        value = address,
-                        onValueChange = { address = it },
-                        label = { Text(tr("网址")) },
-                        singleLine = true,
-                        isError = error,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextAction(onClick = ::navigate) { Text(tr("打开")) }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextAction(onClick = { inspecting = !inspecting }) {
-                        Text(tr(if (inspecting) "点击网页元素" else "选取元素"))
-                    }
-                    TextAction(onClick = {
-                        if (pendingCapture == null && web.width > 0 && web.height > 0) {
-                            val scale = minOf(1f, 1600f / maxOf(web.width, web.height))
-                            pendingCapture = Bitmap.createBitmap(
-                                (web.width * scale).toInt().coerceAtLeast(1),
-                                (web.height * scale).toInt().coerceAtLeast(1),
-                                Bitmap.Config.ARGB_8888,
-                            ).also { bitmap ->
-                                val canvas = Canvas(bitmap)
-                                canvas.scale(scale, scale)
-                                web.draw(canvas)
-                            }
-                            capture.launch("web-preview.png")
+                MochiSurface(
+                    modifier = Modifier.fillMaxWidth().zIndex(1f),
+                    shape = RectangleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextAction(onClick = onClose) { Text(tr("关闭")) }
+                            TextAction(onClick = { if (web.canGoBack()) web.goBack() }) { Text(tr("返回")) }
+                            TextAction(onClick = { web.reload() }) { Text(tr("刷新")) }
+                            TextAction(onClick = {
+                                desktop = !desktop
+                                web.settings.useWideViewPort = desktop
+                                web.settings.loadWithOverviewMode = desktop
+                                web.settings.userAgentString = if (desktop) originalAgent.replace("Mobile", "") else originalAgent
+                                web.reload()
+                            }) { Text(tr(if (desktop) "移动版" else "桌面版")) }
                         }
-                    }) { Text("PNG") }
-                    TextAction(onClick = {
-                        val print = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                        print?.print("AndMX Web", web.createPrintDocumentAdapter("AndMX Web"), PrintAttributes.Builder().build())
-                    }) { Text("PDF") }
+                        if (localDocument == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            M3OutlinedTextField(
+                                value = address,
+                                onValueChange = { address = it },
+                                label = { Text(tr("网址")) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                                keyboardActions = KeyboardActions(onGo = { navigate() }),
+                                isError = error,
+                                modifier = Modifier.weight(1f),
+                                shape = Chrome.inset,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            PrimaryAction(onClick = ::navigate) { Text(tr("打开")) }
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            TextAction(onClick = { inspecting = !inspecting }) {
+                                Text(tr(if (inspecting) "点击网页元素" else "选取元素"))
+                            }
+                            TextAction(onClick = {
+                                if (pendingCapture == null && web.width > 0 && web.height > 0) {
+                                    val scale = minOf(1f, 1600f / maxOf(web.width, web.height))
+                                    pendingCapture = Bitmap.createBitmap(
+                                        (web.width * scale).toInt().coerceAtLeast(1),
+                                        (web.height * scale).toInt().coerceAtLeast(1),
+                                        Bitmap.Config.ARGB_8888,
+                                    ).also { bitmap ->
+                                        val canvas = Canvas(bitmap)
+                                        canvas.scale(scale, scale)
+                                        web.draw(canvas)
+                                    }
+                                    capture.launch("web-preview.png")
+                                }
+                            }) { Text("PNG") }
+                            TextAction(onClick = {
+                                val print = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                                print?.print("AndMX Web", web.createPrintDocumentAdapter("AndMX Web"), PrintAttributes.Builder().build())
+                            }) { Text("PDF") }
+                        }
+                        if (error) Text(tr("无法打开网址或保存页面。"), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error)
+                    }
                 }
-                if (error) Text(tr("无法打开网址或保存页面。"), Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error)
                 AndroidView(
                     factory = { web },
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
                     update = { view ->
                         view.setOnTouchListener { _, event ->
                             if (!inspecting) return@setOnTouchListener false

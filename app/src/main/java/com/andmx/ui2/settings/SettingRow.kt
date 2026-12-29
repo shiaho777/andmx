@@ -140,17 +140,15 @@ internal fun SettingsPanel(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun SettingsGroup(
+internal fun SettingsGroup(
     title: String,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        Text(
-            tr(title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
-        )
-        content()
+    MochiListSection(
+        header = tr(title),
+        modifier = Modifier.padding(top = 16.dp),
+        colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { content() }
     }
 }

@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.settings.backAppBar
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
@@ -16,15 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import com.andmx.ui2.settings.settingsTopBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,16 +49,12 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
     var expandedSeq by remember { mutableStateOf<Long?>(null) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
-                title = { Text(tr("模型调用轨迹")) },
-                navigationIcon = {
-                    ActionIcon(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
-                    }
-                },
+            backAppBar(
+                title = tr("模型调用轨迹"),
+                onBack = onBack,
                 actions = {
                     if (calls.isNotEmpty()) {
                         ActionIcon(onClick = { ModelCallTrace.clear() }) {
@@ -68,7 +62,6 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
                         }
                     }
                 },
-                colors = settingsTopBarColors(),
             )
         },
     ) { padding ->

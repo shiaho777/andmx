@@ -1,5 +1,6 @@
 package com.andmx.ui2.product
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,7 +86,7 @@ internal fun PreviewUpdateNotice(preferences: ProductPreferences) {
                 }
             }
         }
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = onClose,
             title = { Text("${tr("此版本的改动")}  v${BuildConfig.VERSION_NAME}") },
             text = { ReleaseNotes(notes) },
@@ -102,7 +102,7 @@ internal fun PreviewUpdateNotice(preferences: ProductPreferences) {
         }
     } else {
         release?.let { available ->
-            AlertDialog(
+            WorkbenchDialog(
                 onDismissRequest = { release = null },
                 title = { Text(tr("有新的 AndMX 版本")) },
                 text = { Text(available.versionName) },
@@ -225,7 +225,7 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
 
     if (sourceDialog) {
         val close = { sourceDialog = false }
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = close,
             title = { Text(tr("允许 AndMX 发起安装")) },
             text = { Text(tr("Android 需要为此来源单独授权。授权后返回这里打开安装器。")) },
@@ -241,7 +241,7 @@ internal fun PreviewUpdatePage(onBack: () -> Unit, initialRelease: PreviewReleas
 
     if (showChanges) {
         val notes = remember(app) { bundledChangelog(app) }
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = { showChanges = false },
             title = { Text(tr("此版本的改动")) },
             text = { ReleaseNotes(notes) },

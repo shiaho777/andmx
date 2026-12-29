@@ -1,5 +1,15 @@
 package com.andmx.ui2.settings.pages
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiDropdown
+import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiItem
+import com.andmx.ui2.theme.PrimaryAction
+import com.andmx.ui2.theme.WorkbenchField
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +74,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import ui.feice.mochi.m3.M3OutlinedTextField
 import ui.feice.mochi.m3.M3Switch
 import ui.feice.mochi.utils.MochiHapticProfile
 
@@ -94,7 +103,7 @@ fun AutomationsPage(onBack: () -> Unit) {
         }
     }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { backAppBar(tr("自动化"), onBack) },
     ) { padding ->
         Column(
@@ -105,68 +114,76 @@ fun AutomationsPage(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             AutomationOptions()
-            Text(tr("新建"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-            M3OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(tr("标题")) },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                singleLine = true,
-            )
-            M3OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                label = { Text(tr("到点要做的事")) },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-            M3OutlinedTextField(
-                value = cron,
-                onValueChange = { cron = it },
-                label = { Text(tr("cron，分 时 日 月 周")) },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                singleLine = true,
-            )
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("重复"), modifier = Modifier.weight(1f))
-                M3Switch(
-                    checked = recurring,
-                    onCheckedChange = { recurring = it },
-                    hapticProfile = MochiHapticProfile.Rich,
+            SettingsGroup(tr("新建")) {
+                WorkbenchField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(tr("标题")) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    singleLine = true,
                 )
-            }
-            if (conversations.isNotEmpty()) {
-                Text(tr("跑在：${conversations.firstOrNull { it.id == conversationId }?.title ?: conversations.first().title}"),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp),
+                WorkbenchField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    label = { Text(tr("到点要做的事")) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
-                conversations.take(8).forEach { conv ->
-                    TextAction(onClick = { conversationId = conv.id }) {
-                        Text(if (conv.id == conversationId || (conversationId == 0L && conv.id == conversations.first().id)) "● ${conv.title}" else conv.title)
+                WorkbenchField(
+                    value = cron,
+                    onValueChange = { cron = it },
+                    label = { Text(tr("cron，分 时 日 月 周")) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    singleLine = true,
+                )
+                SwitchRow(title = tr("重复"), checked = recurring, onCheckedChange = { recurring = it })
+                if (conversations.isNotEmpty()) {
+                    var picking by remember { mutableStateOf(false) }
+                    val selected = conversations.indexOfFirst { it.id == conversationId }.coerceAtLeast(0)
+                    val options = remember(conversations) {
+                        conversations.map { MochiItem(it.title.ifBlank { tr("新任务") }) }.toImmutableList()
+                    }
+                    MochiDropdown(
+                        expanded = picking,
+                        onExpandedChange = { picking = it },
+                        items = options,
+                        selectedIndex = selected,
+                        onItemClick = { index -> conversationId = conversations[index].id },
+                        behavior = MochiDropdownDefaults.behavior(hapticProfile = MochiHapticProfile.Rich),
+                        modifier = Modifier.fillMaxWidth(),
+                        menuWidth = 284.dp,
+                    ) {
+                        Text(
+                            tr("跑在：${options[selected].label}"),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(Icons.Outlined.KeyboardArrowDown, null)
                     }
                 }
+                PrimaryAction(
+                    onClick = {
+                        val target = conversations.firstOrNull { it.id == conversationId }?.id ?: conversations.firstOrNull()?.id ?: 0L
+                        if (target <= 0L || title.isBlank() || prompt.isBlank()) {
+                            createNote = tr("需要标题、内容和一个已有会话")
+                            return@PrimaryAction
+                        }
+                        scope.launch {
+                            val (_, err) = withContext(Dispatchers.IO) {
+                                store.create(target, title.trim(), prompt.trim(), cron.trim(), null, recurring, null, null, null, "")
+                            }
+                            createNote = err ?: tr("已添加")
+                            if (err == null) {
+                                title = ""
+                                prompt = ""
+                                tick++
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) { Text(tr("添加定时任务")) }
+                if (createNote.isNotBlank()) Text(createNote, modifier = Modifier.padding(top = 8.dp))
             }
-            OutlinedAction(
-                onClick = {
-                    val target = if (conversationId > 0L) conversationId else conversations.firstOrNull()?.id ?: 0L
-                    if (target <= 0L || title.isBlank() || prompt.isBlank()) {
-                        createNote = tr("需要标题、内容和一个已有会话")
-                        return@OutlinedAction
-                    }
-                    scope.launch {
-                        val (_, err) = withContext(Dispatchers.IO) {
-                            store.create(target, title.trim(), prompt.trim(), cron.trim(), null, recurring, null, null, null, "")
-                        }
-                        createNote = err ?: tr("已添加")
-                        if (err == null) {
-                            title = ""
-                            prompt = ""
-                            tick++
-                        }
-                    }
-                },
-                modifier = Modifier.padding(top = 8.dp),
-            ) { Text(tr("添加定时任务")) }
-            if (createNote.isNotBlank()) Text(createNote, modifier = Modifier.padding(top = 8.dp))
             if (items.isEmpty()) {
                 Text(tr("还没有定时任务。"), modifier = Modifier.padding(top = 16.dp))
             }
@@ -263,7 +280,7 @@ fun HooksPage(onBack: () -> Unit) {
         drafts = withContext(Dispatchers.IO) { readUserHooks(fs, path) }
     }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { backAppBar("Hooks", onBack) },
     ) { padding ->
         Column(
@@ -273,167 +290,166 @@ fun HooksPage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-            Text(
-                tr("项目钩子 (.andmx/hooks.json)"),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                tr("项目钩子随仓库分发，默认不执行。信任绑定到当前文件内容，文件一旦修改会重新要求审查。"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            val snapshot = projectSnapshot
-            when {
-                hostPath.isNullOrBlank() -> {
-                    Text(tr("未打开工作区。"), modifier = Modifier.padding(top = 8.dp))
-                }
-                !projectLoaded -> {
-                    Text(tr("正在读取项目钩子…"), modifier = Modifier.padding(top = 8.dp))
-                }
-                snapshot == null -> {
-                    Text(tr("当前项目没有 .andmx/hooks.json。"), modifier = Modifier.padding(top = 8.dp))
-                }
-                else -> {
-                    val previousHash = HookTrustStore.trustedHash(snapshot.workspaceKey)
-                    val status = when {
-                        snapshot.trusted -> tr("项目钩子已信任，将随会话加载执行。")
-                        previousHash != null -> tr("钩子文件已变更，需要重新审查后才能执行。")
-                        else -> tr("项目钩子未信任，不会执行。审查后点击信任。")
+            SettingsGroup(tr("项目钩子 (.andmx/hooks.json)")) {
+                Text(
+                    tr("项目钩子随仓库分发，默认不执行。信任绑定到当前文件内容，文件一旦修改会重新要求审查。"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                val snapshot = projectSnapshot
+                when {
+                    hostPath.isNullOrBlank() -> {
+                        Text(tr("未打开工作区。"), modifier = Modifier.padding(top = 8.dp))
                     }
-                    Text(
-                        status,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    Text(
-                        tr("文件指纹") + " " + snapshot.fingerprint.take(16),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (snapshot.hooks.isEmpty()) {
-                        Text(tr("文件里没有可执行的有效钩子。"), modifier = Modifier.padding(top = 8.dp))
+                    !projectLoaded -> {
+                        Text(tr("正在读取项目钩子…"), modifier = Modifier.padding(top = 8.dp))
                     }
-                    snapshot.hooks.forEach { hook ->
+                    snapshot == null -> {
+                        Text(tr("当前项目没有 .andmx/hooks.json。"), modifier = Modifier.padding(top = 8.dp))
+                    }
+                    else -> {
+                        val previousHash = HookTrustStore.trustedHash(snapshot.workspaceKey)
+                        val status = when {
+                            snapshot.trusted -> tr("项目钩子已信任，将随会话加载执行。")
+                            previousHash != null -> tr("钩子文件已变更，需要重新审查后才能执行。")
+                            else -> tr("项目钩子未信任，不会执行。审查后点击信任。")
+                        }
                         Text(
-                            "${hook.name} (${hook.event})",
+                            status,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(top = 8.dp),
                         )
+                        Text(
+                            tr("文件指纹") + " " + snapshot.fingerprint.take(16),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (snapshot.hooks.isEmpty()) {
+                            Text(tr("文件里没有可执行的有效钩子。"), modifier = Modifier.padding(top = 8.dp))
+                        }
+                        snapshot.hooks.forEach { hook ->
+                            Text(
+                                "${hook.name} (${hook.event})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            if (hook.matcher.isNotBlank()) {
+                                Text(tr("匹配器 ${hook.matcher}"), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(
+                                hook.command,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedAction(
+                                enabled = !snapshot.trusted && snapshot.hooks.isNotEmpty(),
+                                onClick = {
+                                    HookTrustStore.trust(snapshot.workspaceKey, snapshot.fingerprint)
+                                    note = tr("已信任项目钩子")
+                                },
+                            ) { Text(tr("信任并启用")) }
+                            OutlinedAction(
+                                enabled = snapshot.trusted || previousHash != null,
+                                onClick = {
+                                    HookTrustStore.revoke(snapshot.workspaceKey)
+                                    note = tr("已撤销项目钩子信任")
+                                },
+                                modifier = Modifier.padding(start = 8.dp),
+                            ) { Text(tr("撤销信任")) }
+                            TextAction(onClick = { projectRefresh++ }) { Text(tr("刷新")) }
+                        }
+                    }
+                }
+            }
+            SettingsGroup(tr("用户配置")) {
+                drafts.forEachIndexed { index, draft ->
+                    WorkbenchField(
+                        value = draft.name,
+                        onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(name = next)) },
+                        label = { Text(tr("名称")) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        singleLine = true,
+                    )
+                    Text(tr("事件"), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                    hookEvents.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { event ->
+                                TextAction(onClick = { drafts = drafts.replaceAt(index, draft.copy(event = event)) }) {
+                                    Text(if (draft.event == event) "● $event" else event)
+                                }
+                            }
+                        }
+                    }
+                    WorkbenchField(
+                        value = draft.matcher,
+                        onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(matcher = next)) },
+                        label = { Text(tr("匹配器")) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        singleLine = true,
+                    )
+                    WorkbenchField(
+                        value = draft.command,
+                        onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(command = next)) },
+                        label = { Text(tr("命令")) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                    WorkbenchField(
+                        value = draft.timeoutMs,
+                        onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(timeoutMs = next.filter { it.isDigit() })) },
+                        label = { Text(tr("超时（秒）")) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        singleLine = true,
+                    )
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("异步"), modifier = Modifier.weight(1f))
+                        M3Switch(
+                            checked = draft.async,
+                            onCheckedChange = { on -> drafts = drafts.replaceAt(index, draft.copy(async = on)) },
+                            hapticProfile = MochiHapticProfile.Rich,
+                        )
+                    }
+                    TextAction(onClick = { drafts = drafts.filterIndexed { i, _ -> i != index } }) { Text(tr("删除")) }
+                }
+                Row(Modifier.padding(top = 8.dp)) {
+                    OutlinedAction(onClick = {
+                        drafts = drafts + UserHookDraft("PreToolUse", "", "", "")
+                    }) { Text(tr("添加")) }
+                    OutlinedAction(
+                        onClick = {
+                            scope.launch {
+                                val saved = withContext(Dispatchers.IO) { writeUserHooks(fs, path, drafts) }
+                                note = if (saved) "已写入 $path" else tr("写入失败")
+                            }
+                        },
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) { Text(tr("保存")) }
+                }
+                if (note.isNotBlank()) Text(note, modifier = Modifier.padding(top = 8.dp))
+            }
+            SettingsGroup(tr("插件钩子")) {
+                if (pluginHooks.isEmpty()) {
+                    Text(tr("没有已启用的插件钩子。"), modifier = Modifier.padding(top = 8.dp))
+                }
+                pluginHooks.forEach { (event, entries) ->
+                    Text(event, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+                    entries.forEach { hook ->
+                        Text(hook.name.ifBlank { hook.command }, style = MaterialTheme.typography.bodyMedium)
                         if (hook.matcher.isNotBlank()) {
                             Text(tr("匹配器 ${hook.matcher}"), style = MaterialTheme.typography.bodySmall)
                         }
+                        Text(tr("超时 ${hook.timeoutMs} ms"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Text(
                             hook.command,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedAction(
-                            enabled = !snapshot.trusted && snapshot.hooks.isNotEmpty(),
-                            onClick = {
-                                HookTrustStore.trust(snapshot.workspaceKey, snapshot.fingerprint)
-                                note = tr("已信任项目钩子")
-                            },
-                        ) { Text(tr("信任并启用")) }
-                        OutlinedAction(
-                            enabled = snapshot.trusted || previousHash != null,
-                            onClick = {
-                                HookTrustStore.revoke(snapshot.workspaceKey)
-                                note = tr("已撤销项目钩子信任")
-                            },
-                            modifier = Modifier.padding(start = 8.dp),
-                        ) { Text(tr("撤销信任")) }
-                        TextAction(onClick = { projectRefresh++ }) { Text(tr("刷新")) }
-                    }
-                }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-            drafts.forEachIndexed { index, draft ->
-                M3OutlinedTextField(
-                    value = draft.name,
-                    onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(name = next)) },
-                    label = { Text(tr("名称")) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    singleLine = true,
-                )
-                Text(tr("事件"), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
-                hookEvents.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        row.forEach { event ->
-                            TextAction(onClick = { drafts = drafts.replaceAt(index, draft.copy(event = event)) }) {
-                                Text(if (draft.event == event) "● $event" else event)
-                            }
-                        }
-                    }
-                }
-                M3OutlinedTextField(
-                    value = draft.matcher,
-                    onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(matcher = next)) },
-                    label = { Text(tr("匹配器")) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    singleLine = true,
-                )
-                M3OutlinedTextField(
-                    value = draft.command,
-                    onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(command = next)) },
-                    label = { Text(tr("命令")) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-                M3OutlinedTextField(
-                    value = draft.timeoutMs,
-                    onValueChange = { next -> drafts = drafts.replaceAt(index, draft.copy(timeoutMs = next.filter { it.isDigit() })) },
-                    label = { Text(tr("超时（秒）")) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    singleLine = true,
-                )
-                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("异步"), modifier = Modifier.weight(1f))
-                    M3Switch(
-                        checked = draft.async,
-                        onCheckedChange = { on -> drafts = drafts.replaceAt(index, draft.copy(async = on)) },
-                        hapticProfile = MochiHapticProfile.Rich,
-                    )
-                }
-                TextAction(onClick = { drafts = drafts.filterIndexed { i, _ -> i != index } }) { Text(tr("删除")) }
-            }
-            Row(Modifier.padding(top = 8.dp)) {
-                OutlinedAction(onClick = {
-                    drafts = drafts + UserHookDraft("PreToolUse", "", "", "")
-                }) { Text(tr("添加")) }
-                OutlinedAction(
-                    onClick = {
-                        scope.launch {
-                            val saved = withContext(Dispatchers.IO) { writeUserHooks(fs, path, drafts) }
-                            note = if (saved) "已写入 $path" else tr("写入失败")
-                        }
-                    },
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text(tr("保存")) }
-            }
-            if (note.isNotBlank()) Text(note, modifier = Modifier.padding(top = 8.dp))
-            Text(tr("插件钩子"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 20.dp))
-            if (pluginHooks.isEmpty()) {
-                Text(tr("没有已启用的插件钩子。"), modifier = Modifier.padding(top = 8.dp))
-            }
-            pluginHooks.forEach { (event, entries) ->
-                Text(event, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
-                entries.forEach { hook ->
-                    Text(hook.name.ifBlank { hook.command }, style = MaterialTheme.typography.bodyMedium)
-                    if (hook.matcher.isNotBlank()) {
-                        Text(tr("匹配器 ${hook.matcher}"), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Text(tr("超时 ${hook.timeoutMs} ms"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        hook.command,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
@@ -507,55 +523,59 @@ fun ComputerUsePage(onBack: () -> Unit) {
     val settings by store.settings.collectAsState(initial = ProviderSettings())
     val scope = rememberCoroutineScope()
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { backAppBar("Android Use", onBack) },
     ) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            SwitchRow(
-                title = tr("启用 Android Use"),
-                description = tr("关闭后，新会话不再提供屏幕操作工具。"),
-                checked = settings.androidUseEnabled,
-                onCheckedChange = { on ->
-                    if (!on) ScreenCaptureService.stop(context)
-                    scope.launch { store.update { it.copy(androidUseEnabled = on) } }
-                },
-            )
-            val control by com.andmx.computeruse.ScreenControl.changes.collectAsState()
-            if (grant != null) {
-                StatusLine("当前操作", if (control.paused) "已暂停" else control.target.ifBlank { "等待操作" })
-                OutlinedAction(onClick = { com.andmx.computeruse.ScreenControl.pause(!control.paused) }) {
-                    Text(if (control.paused) "恢复并重新观察" else "暂停并接管")
+            SettingsGroup(tr("控制")) {
+                SwitchRow(
+                    title = tr("启用 Android Use"),
+                    description = tr("关闭后，新会话不再提供屏幕操作工具。"),
+                    checked = settings.androidUseEnabled,
+                    onCheckedChange = { on ->
+                        if (!on) ScreenCaptureService.stop(context)
+                        scope.launch { store.update { it.copy(androidUseEnabled = on) } }
+                    },
+                )
+                val control by com.andmx.computeruse.ScreenControl.changes.collectAsState()
+                if (grant != null) {
+                    StatusLine("当前操作", if (control.paused) "已暂停" else control.target.ifBlank { "等待操作" })
+                    OutlinedAction(onClick = { com.andmx.computeruse.ScreenControl.pause(!control.paused) }) {
+                        Text(if (control.paused) "恢复并重新观察" else "暂停并接管")
+                    }
                 }
             }
-            OutlinedAction(onClick = {
-                context.startActivity(Intent(context, com.andmx.computeruse.ControlCheckActivity::class.java))
-            }, modifier = Modifier.fillMaxWidth()) { Text("在测试页检查权限") }
-            StatusLine(tr("无障碍服务"), if (accessibility) tr("已开启") else tr("未开启"))
-            StatusLine(tr("屏幕录制"), if (grant != null) tr("这次运行已授权") else tr("尚未授权"))
-            Text(tr("无障碍用来点击、滑动和读取当前界面。屏幕录制只在这次运行里有效，进程退出后需要重新允许。"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            OutlinedAction(
-                onClick = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            ) { Text(tr("打开无障碍设置")) }
-            OutlinedAction(
-                onClick = {
-                    if (grant != null) {
-                        ScreenCaptureService.stop(context)
-                    } else context.startActivity(
-                        Intent(context, com.andmx.ui2.MainActivity2::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                            putExtra(com.andmx.ui2.MainActivity2.EXTRA_REQUEST_PROJECTION, true)
-                        },
-                    )
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text(if (grant != null) tr("停止屏幕录制") else tr("允许屏幕录制")) }
+            SettingsGroup(tr("权限")) {
+                OutlinedAction(onClick = {
+                    context.startActivity(Intent(context, com.andmx.computeruse.ControlCheckActivity::class.java))
+                }, modifier = Modifier.fillMaxWidth()) { Text("在测试页检查权限") }
+                StatusLine(tr("无障碍服务"), if (accessibility) tr("已开启") else tr("未开启"))
+                StatusLine(tr("屏幕录制"), if (grant != null) tr("这次运行已授权") else tr("尚未授权"))
+                Text(tr("无障碍用来点击、滑动和读取当前界面。屏幕录制只在这次运行里有效，进程退出后需要重新允许。"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                OutlinedAction(
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                ) { Text(tr("打开无障碍设置")) }
+                OutlinedAction(
+                    onClick = {
+                        if (grant != null) {
+                            ScreenCaptureService.stop(context)
+                        } else context.startActivity(
+                            Intent(context, com.andmx.ui2.MainActivity2::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                putExtra(com.andmx.ui2.MainActivity2.EXTRA_REQUEST_PROJECTION, true)
+                            },
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) { Text(if (grant != null) tr("停止屏幕录制") else tr("允许屏幕录制")) }
+            }
         }
     }
 }
@@ -588,7 +608,7 @@ fun BrowserSettingsPage(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { backAppBar(tr("浏览器控制"), onBack) },
     ) { padding ->
         Column(
@@ -650,7 +670,7 @@ fun ShortcutsPage(onBack: () -> Unit) {
         scope.launch { store.update { it.copy(shortcutBindings = SessionShortcuts.serialize(next)) } }
     }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { backAppBar(tr("键盘快捷键"), onBack) },
     ) { padding ->
         Column(
@@ -684,7 +704,7 @@ fun ShortcutsPage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            M3OutlinedTextField(
+            WorkbenchField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(tr("搜索快捷键")) },
@@ -739,7 +759,7 @@ fun WorkspaceIgnorePage(onBack: () -> Unit) {
         saved = loaded
     }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { backAppBar(tr("工作区搜索"), onBack) },
     ) { padding ->
         Column(Modifier.padding(padding).padding(16.dp).fillMaxSize()) {
@@ -747,7 +767,7 @@ fun WorkspaceIgnorePage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            M3OutlinedTextField(
+            WorkbenchField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp),

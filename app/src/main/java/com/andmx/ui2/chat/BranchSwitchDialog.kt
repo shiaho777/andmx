@@ -1,5 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +18,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import com.andmx.workspace.GitBaseline
 import com.andmx.ui2.theme.TextAction
 import ui.feice.mochi.basic.MochiMorphIndicator
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 private enum class BranchDialogStep {
     LIST,
@@ -253,7 +253,8 @@ private fun ListBranchesDialog(
     onCreate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(tr("切换 Git 分支")) },
         text = {
@@ -265,7 +266,7 @@ private fun ListBranchesDialog(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = query,
                     onValueChange = onQueryChange,
                     placeholder = { Text(tr("搜索分支")) },
@@ -383,7 +384,7 @@ private fun CreateBranchDialog(
     onConfirm: () -> Unit,
     onBack: () -> Unit,
 ) {
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = { if (!busy) onBack() },
         title = { Text(tr("创建并检出新分支")) },
         text = {
@@ -393,7 +394,7 @@ private fun CreateBranchDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = name,
                     onValueChange = onNameChange,
                     label = { Text(tr("分支名")) },
@@ -445,7 +446,8 @@ private fun BlockedDialog(
     val files = result?.affectedFiles.orEmpty().ifEmpty {
         result?.dirtyFiles.orEmpty().map { it.path }
     }
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = { if (!busy) onCancel() },
         icon = {
             Icon(
@@ -523,7 +525,8 @@ private fun ConflictsBlockedDialog(
     val files = result?.affectedFiles.orEmpty().ifEmpty {
         result?.dirtyFiles.orEmpty().map { it.path }
     }
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = { if (!busy) onCancel() },
         icon = {
             Icon(
@@ -592,7 +595,8 @@ private fun CommitAndSwitchDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = { if (!busy) onCancel() },
         title = { Text(tr("提交更改")) },
         text = {
@@ -633,7 +637,7 @@ private fun CommitAndSwitchDialog(
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                     )
                 }
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = commitMessage,
                     onValueChange = onMessageChange,
                     label = { Text(tr("提交消息")) },

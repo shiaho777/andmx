@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import ui.feice.mochi.effect.content.MochiCounterText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -134,7 +135,8 @@ internal fun FontSettings(prefs: ProviderSettings, save: SaveAppearance) {
         val reading = picker == "reading"
         val selected = if (reading) prefs.readingFont else prefs.uiFont
         var removing by rememberSaveable { mutableStateOf<String?>(null) }
-        AlertDialog(
+        WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = { picker = null },
             title = { Text(tr(if (reading) "阅读字体" else "界面字体")) },
             text = {
@@ -159,7 +161,7 @@ internal fun FontSettings(prefs: ProviderSettings, save: SaveAppearance) {
             confirmButton = { TextAction(onClick = { picker = null }) { Text(tr("关闭")) } },
         )
         removing?.let { id ->
-            AlertDialog(
+            WorkbenchDialog(
                 onDismissRequest = { removing = null },
                 title = { Text(tr("删除字体")) },
                 text = { Text(label(id) + "\n" + tr("仅删除应用内的副本。正在使用此字体的选项将恢复默认。")) },

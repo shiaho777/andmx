@@ -1,5 +1,7 @@
 package com.andmx.ui2.markdown
 
+import com.andmx.ui2.theme.WorkbenchDialog
+import com.andmx.ui2.theme.ContentMenu
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
 import android.net.Uri
@@ -44,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.andmx.ui2.theme.pressAction
 import kotlinx.coroutines.delay
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -487,7 +488,7 @@ private fun LinkAwareText(
             },
             onTextLayout = { layout = it },
         )
-        DropdownMenu(
+        ContentMenu(
             expanded = menuUrl != null,
             onDismissRequest = { menuUrl = null },
         ) {
@@ -617,7 +618,8 @@ private fun MermaidBlock(code: String) {
 @Composable
 private fun MermaidDiagramDialog(code: String, onDismiss: () -> Unit) {
     var renderError by remember { mutableStateOf<String?>(null) }
-    androidx.compose.material3.AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = onDismiss,
         title = { DisableSelection { Text(tr("Mermaid 图表")) } },
         text = {

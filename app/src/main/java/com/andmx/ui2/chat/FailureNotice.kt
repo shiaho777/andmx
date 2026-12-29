@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -46,7 +47,8 @@ internal fun FailureNotice(message: String, close: () -> Unit, settings: (Settin
     }, dismissAction = {
         TextAction(onClick = close) { Text("关闭", color = MaterialTheme.colorScheme.inversePrimary) }
     }) { Text(hint) }
-    if (details) AlertDialog(
+    if (details) WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = { details = false },
         title = { Text("诊断详情") },
         text = {

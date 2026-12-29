@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat.voice
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.basic.MochiMorphIndicator
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,7 +68,7 @@ fun VoiceMicButton(state: VoiceCapsuleState) {
         if (granted) state.begin() else launcher.launch(Manifest.permission.RECORD_AUDIO)
     }
     if (offerDownload) {
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = { offerDownload = false },
             title = { Text(tr("语音输入")) },
             text = { Text(tr("启用离线转写需下载模型")) },

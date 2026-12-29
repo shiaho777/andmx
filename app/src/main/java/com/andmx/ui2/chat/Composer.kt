@@ -1,5 +1,25 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.basic.MochiSheet
+import ui.feice.mochi.basic.rememberMochiSheetState
+import ui.feice.mochi.basic.MochiSheetDetent
+import ui.feice.mochi.basic.MochiSheetHeader
+import ui.feice.mochi.basic.MochiSheetPresentation
+import ui.feice.mochi.basic.MochiSheetScaffold
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.list.MochiListIconTile
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.Folder
+import ui.feice.mochi.basic.MochiChipGroup
+import ui.feice.mochi.basic.MochiRemovableChip
+import ui.feice.mochi.basic.MochiComposerReplyBanner
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.PaddingValues
+import com.andmx.ui2.theme.ContentMenu
 import com.andmx.ui2.theme.windowWidthDp
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.ui.semantics.Role
@@ -49,7 +69,6 @@ import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -421,18 +440,16 @@ fun Composer(
                 }
                 VoiceCapsuleBar(voiceState)
                 if (attachments.isNotEmpty()) {
-                    FlowRow(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    MochiChipGroup(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
-                        attachments.forEachIndexed { i, att ->
-                            ContextChipView(
-                                icon = Icons.Outlined.AttachFile,
-                                label = att.name,
-                                onRemove = { onRemoveAttachment(i) },
+                        attachments.forEachIndexed { index, attachment ->
+                            MochiRemovableChip(
+                                label = attachment.name,
+                                onRemove = { onRemoveAttachment(index) },
+                                modifier = Modifier.widthIn(max = 220.dp),
+                                removeDescription = tr("移除") + " " + attachment.name,
                             )
                         }
                     }
@@ -443,6 +460,24 @@ fun Composer(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
+                    val replies = contextChips.filter { it.kind == ContextChipKind.MESSAGE }
+                    if (replies.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 126.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            replies.forEach { chip ->
+                                key(chip.id) {
+                                    MochiComposerReplyBanner(
+                                        sender = chip.label,
+                                        previewText = chip.payload.take(240).replace('\n', ' '),
+                                        onDismiss = { onRemoveContextChip(chip.id) },
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (contextChips.isNotEmpty()) {
                         FlowRow(
                             Modifier
@@ -451,7 +486,7 @@ fun Composer(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            contextChips.forEach { chip ->
+                            contextChips.filterNot { it.kind == ContextChipKind.MESSAGE }.forEach { chip ->
                                 MentionChipView(
                                     kind = chip.kind,
                                     label = chip.label,
@@ -651,7 +686,7 @@ private fun InputHistoryMenu(
     var expanded by remember { mutableStateOf(false) }
     Box {
         CircleIcon(Icons.Outlined.History, tr("历史提示词")) { expanded = true }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ContentMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             history.take(50).forEach { entry ->
                 val whenSent = com.andmx.ui2.drawer.historySentLabel(entry.sentAt)
                 DropdownMenuItem(
@@ -696,67 +731,87 @@ private fun PlusMenu(
     onInsertCommand: () -> Unit,
     onInsertSkill: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        CircleIcon(Icons.Outlined.Add, tr("添加上下文")) { expanded = true }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            PlusMenuItem(Icons.Outlined.AttachFile, tr("添加图片"), tr("从相册或文件选择图片")) {
-                expanded = false
-                onAddAttachment()
-            }
-            if (onAddVideo != null) {
-                PlusMenuItem(Icons.Outlined.AttachFile, tr("添加视频"), tr("每条消息最多 20 MiB 视频")) {
-                    expanded = false
-                    onAddVideo()
+    val sheet = rememberMochiSheetState(initial = MochiSheetDetent.Large)
+    CircleIcon(Icons.Outlined.Add, tr("添加上下文")) { sheet.show() }
+    MochiSheet(
+        state = sheet,
+        presentation = MochiSheetPresentation.Adaptive,
+        color = MaterialTheme.colorScheme.background,
+        hideNavigationBar = false,
+    ) {
+        val rows = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface)
+        MochiSheetScaffold(
+            header = {
+                MochiSheetHeader(
+                    title = tr("添加上下文"),
+                    actions = {
+                        ActionIcon(onClick = sheet::hide, style = MochiButtonStyle.Tonal) {
+                            Icon(Icons.Outlined.Close, tr("关闭"))
+                        }
+                    },
+                )
+            },
+        ) {
+            MochiListCard(colors = rows) {
+                PlusMenuItem(Icons.Outlined.Image, tr("添加图片"), tr("从相册或文件选择图片")) {
+                    sheet.hide()
+                    onAddAttachment()
                 }
-            }
-            PlusMenuItem(
-                Icons.AutoMirrored.Outlined.InsertDriveFile,
-                tr("添加文档给模型"),
-                tr("文本/代码/JSON 等可读文档会直接内联为上下文"),
-            ) {
-                expanded = false
-                onAddDocument()
-            }
-            PlusMenuItem(Icons.AutoMirrored.Outlined.InsertDriveFile, "放入项目", "先检查目标，不发送给模型") {
-                expanded = false
-                onProjectImport()
-            }
-            // 上游 app-clipboard-image 等价：剪贴板含图片时提供直接粘贴为附件。
-            val clipCtx = androidx.compose.ui.platform.LocalContext.current
-            val clipImage = remember {
-                val cm = clipCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as? android.content.ClipboardManager
-                val clip = cm?.primaryClip
-                (0 until (clip?.itemCount ?: 0))
-                    .mapNotNull { clip?.getItemAt(it)?.uri }
-                    .firstOrNull { u ->
-                        runCatching {
-                            clipCtx.contentResolver.getType(u)?.startsWith("image/") == true
-                        }.getOrDefault(false)
+                if (onAddVideo != null) {
+                    PlusMenuItem(Icons.Outlined.Videocam, tr("添加视频"), tr("每条消息最多 20 MiB 视频")) {
+                        sheet.hide()
+                        onAddVideo()
                     }
-            }
-            if (clipImage != null) {
-                PlusMenuItem(Icons.Outlined.ContentPaste, tr("粘贴剪贴板图片"), tr("将剪贴板中的图片添加为附件")) {
-                    expanded = false
-                    onPasteClipboardImage(clipImage)
+                }
+                PlusMenuItem(
+                    Icons.AutoMirrored.Outlined.InsertDriveFile,
+                    tr("添加文档给模型"),
+                    tr("文本/代码/JSON 等可读文档会直接内联为上下文"),
+                ) {
+                    sheet.hide()
+                    onAddDocument()
+                }
+                PlusMenuItem(Icons.Outlined.Folder, "放入项目", "先检查目标，不发送给模型") {
+                    sheet.hide()
+                    onProjectImport()
+                }
+                val clipCtx = androidx.compose.ui.platform.LocalContext.current
+                val clipImage = remember {
+                    val cm = clipCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as? android.content.ClipboardManager
+                    val clip = cm?.primaryClip
+                    (0 until (clip?.itemCount ?: 0))
+                        .mapNotNull { clip?.getItemAt(it)?.uri }
+                        .firstOrNull { u ->
+                            runCatching {
+                                clipCtx.contentResolver.getType(u)?.startsWith("image/") == true
+                            }.getOrDefault(false)
+                        }
+                }
+                if (clipImage != null) {
+                    PlusMenuItem(Icons.Outlined.ContentPaste, tr("粘贴剪贴板图片"), tr("将剪贴板中的图片添加为附件")) {
+                        sheet.hide()
+                        onPasteClipboardImage(clipImage)
+                    }
                 }
             }
-            PlusMenuItem(Icons.AutoMirrored.Outlined.InsertDriveFile, tr("插入 @ 引用"), tr("引用工作区文件")) {
-                expanded = false
-                onInsertMention()
-            }
-            PlusMenuItem(Icons.AutoMirrored.Outlined.Chat, tr("插入 # 会话"), tr("关联历史对话上下文")) {
-                expanded = false
-                onInsertConversation()
-            }
-            PlusMenuItem(Icons.Outlined.Terminal, tr("插入 / 命令"), tr("调用已保存的命令或子智能体")) {
-                expanded = false
-                onInsertCommand()
-            }
-            if (!com.andmx.android.Workbench.read().slim) PlusMenuItem(Icons.Outlined.Bolt, "插入 \$ 技能", tr("调用已安装的技能")) {
-                expanded = false
-                onInsertSkill()
+            MochiListCard(colors = rows) {
+                PlusMenuItem(Icons.AutoMirrored.Outlined.InsertDriveFile, tr("插入 @ 引用"), tr("引用工作区文件")) {
+                    sheet.hide()
+                    onInsertMention()
+                }
+                PlusMenuItem(Icons.AutoMirrored.Outlined.Chat, tr("插入 # 会话"), tr("关联历史对话上下文")) {
+                    sheet.hide()
+                    onInsertConversation()
+                }
+                PlusMenuItem(Icons.Outlined.Terminal, tr("插入 / 命令"), tr("调用已保存的命令或子智能体")) {
+                    sheet.hide()
+                    onInsertCommand()
+                }
+                if (!com.andmx.android.Workbench.read().slim) PlusMenuItem(Icons.Outlined.Bolt, "插入 \$ 技能", tr("调用已安装的技能")) {
+                    sheet.hide()
+                    onInsertSkill()
+                }
             }
         }
     }
@@ -769,19 +824,15 @@ private fun PlusMenuItem(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    DropdownMenuItem(
-        text = {
-            Column {
-                Text(tr(title), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    tr(subtitle),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    MochiListRow(
+        title = tr(title),
+        subtitle = tr(subtitle),
+        leadingStyle = MochiListLeadingStyle.Tile,
+        leading = {
+            val colors = MaterialTheme.colorScheme
+            MochiListIconTile(colors.primaryContainer, contentColor = colors.onPrimaryContainer, size = 36.dp) {
+                Icon(icon, null, Modifier.size(19.dp), tint = colors.onPrimaryContainer)
             }
-        },
-        leadingIcon = {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         },
         onClick = onClick,
     )

@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.list.MochiListStatusChip
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,7 +48,8 @@ fun WorkflowsDialog(
     onArchive: () -> Unit = {},
 ) {
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = onDismiss,
         title = { Text(tr("工作流")) },
         text = {
@@ -115,7 +116,8 @@ fun WorkflowRunDetailDialog(
     onResume: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = onDismiss,
         title = { Text(snapshot.task.take(40)) },
         text = {
@@ -349,7 +351,8 @@ fun WorkflowArtifactDialog(
     artifact: ChatViewModel.WorkflowArtifactView,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = onDismiss,
         title = { Text(artifact.label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {

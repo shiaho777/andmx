@@ -200,24 +200,25 @@ internal fun AutomationOptions() {
     fun save(change: (ProviderSettings) -> ProviderSettings) {
         scope.launch { store.update(change) }
     }
-    StackedSettingRow(
-        title = tr("闲时窗口"),
-        description = tr("OffPeak 任务排入每日该时刻启动的闲时窗口（本地时间）。"),
-    ) {
-        SegmentedRow(
-            options = listOf(
-                "0" to "0:00",
-                "2" to "2:00",
-                "4" to "4:00",
-                "6" to "6:00",
-                "22" to "22:00",
-            ),
-            selected = s.offPeakStartHour.toString(),
-            onSelect = { value -> save { it.copy(offPeakStartHour = value.toInt()) } },
-            modifier = Modifier.fillMaxWidth(),
-        )
+    SettingsPanel(tr("定时任务")) {
+        StackedSettingRow(
+            title = tr("闲时窗口"),
+            description = tr("OffPeak 任务排入每日该时刻启动的闲时窗口（本地时间）。"),
+        ) {
+            SegmentedRow(
+                options = listOf(
+                    "0" to "0:00",
+                    "2" to "2:00",
+                    "4" to "4:00",
+                    "6" to "6:00",
+                    "22" to "22:00",
+                ),
+                selected = s.offPeakStartHour.toString(),
+                onSelect = { value -> save { it.copy(offPeakStartHour = value.toInt()) } },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
-    PanelDivider()
     SettingsPanel("实验功能") {
         SwitchRow(
             title = tr("启用动态工作流工具"),

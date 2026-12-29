@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,11 +33,16 @@ fun settingsTopBarColors() = TopAppBarDefaults.topAppBarColors(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun backAppBar(title: String, onBack: () -> Unit) {
+fun backAppBar(
+    title: String,
+    onBack: () -> Unit,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
     MochiTitleBar(
         title = tr(title),
         background = MaterialTheme.colorScheme.background,
         barHeight = 60.dp,
+        actions = actions,
         navigationIcon = {
             ActionIcon(onClick = onBack, style = MochiButtonStyle.Tonal) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))

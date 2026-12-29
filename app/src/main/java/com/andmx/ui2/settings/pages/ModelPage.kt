@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -151,7 +152,7 @@ private fun ModelListView(
     // One card is roughly this tall; crossing it counts as a slot change.
     val stepPx = with(density) { PROVIDER_CARD_STEP_DP.dp.toPx() }
     saveError?.let { error ->
-        androidx.compose.material3.AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = onDismissSaveError,
             confirmButton = {
                 TextAction(onClick = onDismissSaveError) { Text(tr("知道了")) }

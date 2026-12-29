@@ -1,5 +1,6 @@
 package com.andmx.ui2.markdown
 
+import com.andmx.ui2.theme.WorkbenchField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,6 @@ import kotlinx.serialization.json.Json
 import ui.feice.mochi.basic.MochiRadioButton
 import ui.feice.mochi.basic.MochiWavyProgressBar
 import ui.feice.mochi.m3.M3Checkbox
-import ui.feice.mochi.m3.M3OutlinedTextField
 import ui.feice.mochi.m3.M3Switch
 import ui.feice.mochi.utils.MochiHapticProfile
 
@@ -141,7 +141,7 @@ internal fun InteractiveCard(spec: InteractiveCardSpec) {
                 spec.fields.forEach { field ->
                     val value = values[field.id].orEmpty()
                     when (field.type) {
-                        "text" -> M3OutlinedTextField(
+                        "text" -> WorkbenchField(
                             value = value,
                             onValueChange = { set(field.id, it.take(300)) },
                             label = { Text(field.label) },

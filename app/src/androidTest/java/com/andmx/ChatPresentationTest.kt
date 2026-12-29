@@ -8,7 +8,9 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,6 +23,7 @@ import com.andmx.ui2.chat.InputHistoryEntry
 import com.andmx.ui2.chat.MessageBubble
 import com.andmx.ui2.chat.ReasoningCard
 import com.andmx.ui2.chat.ReasoningItem
+import com.andmx.ui2.chat.SideChatDialog
 import com.andmx.ui2.markdown.CodeBlockThemed
 import com.andmx.ui2.markdown.CodeThemes
 import com.andmx.ui2.settings.tr
@@ -93,6 +96,24 @@ class ChatPresentationTest {
             compose.onNodeWithText(tr(label)).performClick()
             compose.runOnIdle { assertEquals(expected, action) }
         }
+    }
+
+    @Test
+    fun sideChatKeepsExcerptSeparateAndSendsOnce() {
+        val submitted = mutableListOf<String>()
+        compose.setContent {
+            AndMX2Theme {
+                SideChatDialog(
+                    excerpt = "Selected answer",
+                    onSubmit = { submitted.add(it) },
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Selected answer").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("  Explain the second step  ")
+        compose.onNodeWithContentDescription("发送").performClick()
+        compose.runOnIdle { assertEquals(listOf("Explain the second step"), submitted) }
     }
 
     @Test

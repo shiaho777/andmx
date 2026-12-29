@@ -1,5 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Box
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import kotlin.math.roundToInt
 import com.andmx.ui2.theme.TextAction
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 data class SelectionActions(
     val onCopy: (String) -> Unit,
@@ -117,7 +117,7 @@ fun SelectableWithToolbar(
     val annotateText = annotating
     if (annotateText != null) {
         var comment by remember(annotateText) { mutableStateOf("") }
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = { annotating = null },
             title = { Text(tr("批注选中内容")) },
             text = {
@@ -129,7 +129,7 @@ fun SelectableWithToolbar(
                         maxLines = 4,
                     )
                     Spacer(Modifier.height(8.dp))
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = comment,
                         onValueChange = { comment = it },
                         placeholder = { Text(tr("写下你的点评…")) },

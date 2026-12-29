@@ -1,5 +1,7 @@
 package com.andmx.ui2.files
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.ContentMenu
 import ui.feice.mochi.effect.glow.mochiPressIndication
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -22,7 +24,6 @@ import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -48,7 +49,6 @@ import kotlinx.coroutines.launch
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.FloatingAction
 import com.andmx.ui2.theme.TextAction
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -152,7 +152,7 @@ fun FileBrowser(
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            M3OutlinedTextField(
+            WorkbenchField(
                 value = query,
                 onValueChange = onQueryChange,
                 placeholder = { Text(tr("搜索文件...")) },
@@ -382,7 +382,7 @@ private fun FileRow(
                 onLongClick = { menu = true }
             )
         )
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        ContentMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (!file.isDirectory) {
                 DropdownMenuItem(text = { Text(tr("添加到聊天")) }, onClick = { menu = false; onAddToChat() })
             }

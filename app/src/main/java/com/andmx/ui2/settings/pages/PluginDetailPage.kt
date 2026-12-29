@@ -1,5 +1,7 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,7 +37,6 @@ import kotlinx.coroutines.*
 import com.andmx.ui2.settings.SettingsGroup
 import com.andmx.ui2.settings.backAppBar
 import com.andmx.ui2.theme.TextAction
-import ui.feice.mochi.m3.M3OutlinedTextField
 import ui.feice.mochi.m3.M3Switch
 import ui.feice.mochi.utils.MochiHapticProfile
 
@@ -51,7 +51,7 @@ fun PluginDetailPage(
     val m = plugin.manifest
     var confirmUninstall by remember { mutableStateOf(false) }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = { backAppBar(m.name, onBack) },
     ) { padding ->
@@ -140,7 +140,7 @@ fun PluginDetailPage(
     }
 
     if (confirmUninstall && onUninstall != null) {
-        AlertDialog(
+        WorkbenchDialog(
             onDismissRequest = { confirmUninstall = false },
             title = { Text(tr("卸载 ${m.name}？")) },
             text = { Text(tr("将删除 ${plugin.dir}，此操作不可撤销。")) },
@@ -250,7 +250,7 @@ private fun PluginSettings(id: String) {
                 "choice" -> field.choices.joinToString(" / ")
                 else -> field.key
             }
-            M3OutlinedTextField(
+            WorkbenchField(
                 value = drafts[field.key].orEmpty(),
                 onValueChange = {
                     drafts[field.key] = it

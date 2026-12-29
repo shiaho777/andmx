@@ -1,5 +1,9 @@
 package com.andmx.ui2.settings.pages
 
+import ui.feice.mochi.basic.MochiButtonStyle
+import com.andmx.ui2.settings.backAppBar
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import android.content.Context
@@ -24,21 +28,18 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,7 +89,6 @@ import java.util.UUID
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiMorphIndicator
 import ui.feice.mochi.m3.M3Checkbox
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 private sealed class TestState {
     data object Idle : TestState()
@@ -237,18 +237,16 @@ fun ProviderEditPage(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
-                title = { Text(if (initial == null) tr("添加供应商") else tr("编辑供应商")) },
-                navigationIcon = {
-                    ActionIcon(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
-                    }
-                },
+            backAppBar(
+                title = if (initial == null) tr("添加供应商") else tr("编辑供应商"),
+                onBack = onBack,
                 actions = {
-                    ActionIcon(onClick = { onSave(build()) }, enabled = canSave) {
+                    ActionIcon(
+                        style = MochiButtonStyle.Tonal,
+                        onClick = { onSave(build()) }, enabled = canSave) {
                         Icon(Icons.Outlined.Check, tr("保存"))
                     }
                 }
@@ -283,7 +281,7 @@ fun ProviderEditPage(
         ) {
             SettingsGroup(tr("基本信息")) {
                 StackedSettingRow(title = tr("名称"), description = tr("在聊天时用于识别该供应商")) {
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = name,
                         onValueChange = { name = it },
                         placeholder = { Text(tr("例如 OpenAI / DeepSeek")) },
@@ -312,7 +310,7 @@ fun ProviderEditPage(
 
             SettingsGroup(tr("连接")) {
                 StackedSettingRow(title = "Base URL") {
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = baseUrl,
                         onValueChange = { baseUrl = it },
                         placeholder = { Text("https://api.example.com/v1") },
@@ -326,7 +324,7 @@ fun ProviderEditPage(
                     title = "API Key",
                     description = tr("设置 API Key 后即可启用。")
                 ) {
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
                         placeholder = { Text(tr("输入 API Key")) },
@@ -403,7 +401,7 @@ fun ProviderEditPage(
 
                 if (catalogue.isNotEmpty() || selectedModels.isNotEmpty()) {
                     StackedSettingRow(title = tr("搜索过滤")) {
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = modelQuery,
                             onValueChange = { modelQuery = it },
                             placeholder = { Text(tr("按模型 ID 过滤…")) },
@@ -528,7 +526,7 @@ fun ProviderEditPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = manualModel,
                             onValueChange = { manualModel = it },
                             placeholder = { Text(tr("手动输入模型 ID")) },
@@ -689,7 +687,7 @@ private fun SelectedModelsEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = def.displayName.orEmpty(),
                     onValueChange = { raw ->
                         onPatch(id) { it.copy(displayName = raw.ifBlank { null }) }
@@ -703,7 +701,7 @@ private fun SelectedModelsEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
                 )
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = windowText,
                     onValueChange = { raw ->
                         val digits = raw.filter { it.isDigit() }.take(9)
@@ -755,7 +753,7 @@ private fun SelectedModelsEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                 )
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = maxOutText,
                     onValueChange = { raw ->
                         val digits = raw.filter { it.isDigit() }.take(8)
@@ -1134,7 +1132,7 @@ private fun ReasoningEditor(
         ReasoningChoice.THINKING -> {
             val budgetOk = validateThinkingBudget(budgetText)
             Spacer(Modifier.height(8.dp))
-            M3OutlinedTextField(
+            WorkbenchField(
                 value = budgetText,
                 onValueChange = { raw ->
                     val digits = raw.filter { it.isDigit() }.take(8)
@@ -1207,7 +1205,8 @@ private fun AddModelDialog(
     val contextValue = contextWindow.toIntOrNull() ?: 0
     val canSave = problem == null
 
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = onDismiss,
         title = { Text(tr("添加模型")) },
         text = {
@@ -1216,7 +1215,7 @@ private fun AddModelDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = modelId,
                     onValueChange = { modelId = it },
                     label = { Text(tr("模型 ID")) },
@@ -1235,7 +1234,7 @@ private fun AddModelDialog(
                     }
                 )
                 Spacer(Modifier.height(12.dp))
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = displayName,
                     onValueChange = { displayName = it },
                     label = { Text(tr("显示名称")) },
@@ -1244,7 +1243,7 @@ private fun AddModelDialog(
                     singleLine = true
                 )
                 Spacer(Modifier.height(12.dp))
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = contextWindow,
                     onValueChange = { raw -> contextWindow = raw.filter { it.isDigit() }.take(9) },
                     label = { Text(tr("上下文窗口")) },
@@ -1261,7 +1260,7 @@ private fun AddModelDialog(
                     )
                 )
                 Spacer(Modifier.height(12.dp))
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = maxOutput,
                     onValueChange = { raw -> maxOutput = raw.filter { it.isDigit() }.take(8) },
                     label = { Text(tr("最大输出 Token")) },

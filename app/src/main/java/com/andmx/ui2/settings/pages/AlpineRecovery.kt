@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -59,7 +60,7 @@ internal fun AlpineRecoverySection() {
     }
     OutlinedAction(onClick = { open = true; preflight = ""; run { "" } }) { Text(tr(if (safe) "Alpine · 安全模式已开启" else "Alpine 启动与救援")) }
     if (!open) return
-    AlertDialog(onDismissRequest = { if (!busy) open = false }, title = { Text(tr("Alpine 启动与救援")) },
+    WorkbenchDialog(onDismissRequest = { if (!busy) open = false }, title = { Text(tr("Alpine 启动与救援")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recovery.issue(context)?.let { Text(it.advice, color = MaterialTheme.colorScheme.error) }
@@ -109,7 +110,7 @@ internal fun AlpineRecoverySection() {
         },
         confirmButton = { TextAction(enabled = !busy, onClick = { open = false }) { Text("关闭") } },
     )
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("恢复插件开关？") },
+    if (confirm) WorkbenchDialog(onDismissRequest = { confirm = false }, title = { Text("恢复插件开关？") },
         text = { Text("按最近一次正常引导时的状态恢复同版本插件，隔离新增和变更版本的插件，并退出安全模式。保留项目、文件和凭据。") },
         confirmButton = { TextAction(onClick = {
             confirm = false

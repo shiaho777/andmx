@@ -1,12 +1,18 @@
 package com.andmx.ui2.settings.pages
 
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import kotlinx.collections.immutable.persistentListOf
+import com.andmx.ui2.theme.WorkbenchField
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +37,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.andmx.ui2.theme.PrimaryAction
 import com.andmx.ui2.theme.TextAction
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
 fun PersonalizationPage(onBack: () -> Unit) {
@@ -69,34 +74,38 @@ fun PersonalizationPage(onBack: () -> Unit) {
             Text(tr("应用到本机 Agent 的后续会话；远程设备需单独配置。"),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (original != null) {
-                M3OutlinedTextField(
-                    value = draft.language,
-                    onValueChange = { draft = draft.copy(language = it.take(64)) },
-                    label = { Text(tr("模型回复语言")) },
-                    placeholder = { Text(tr("留空时由模型根据对话决定")) },
-                    singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
-                )
-                M3OutlinedTextField(
-                    value = draft.style,
-                    onValueChange = { draft = draft.copy(style = it) },
-                    label = { Text(tr("回复风格")) },
-                    placeholder = { Text(tr("例如：回答保持简洁，先给结论，再给理由。")) },
-                    minLines = 3, enabled = !saving, modifier = Modifier.fillMaxWidth(),
-                )
-                M3OutlinedTextField(
-                    value = draft.instructions,
-                    onValueChange = { draft = draft.copy(instructions = it) },
-                    label = { Text(tr("全局指令")) },
-                    supportingText = {
-                        Text(tr(when {
-                            tooLarge -> "全局指令最多 100 KB，请精简后再保存。"
-                            original.preferences.instructions.isNotBlank() -> "已合并显示旧指令。编辑此栏并保存后，内容将统一写入 ~/.andmx/AGENTS.md。"
-                            else -> "保存在 ~/.andmx/AGENTS.md"
-                        }))
-                    },
-                    minLines = 6, maxLines = 20, enabled = !saving,
-                    isError = tooLarge, modifier = Modifier.fillMaxWidth(),
-                )
+                MochiListCard(colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        WorkbenchField(
+                            value = draft.language,
+                            onValueChange = { draft = draft.copy(language = it.take(64)) },
+                            label = { Text(tr("模型回复语言")) },
+                            placeholder = { Text(tr("留空时由模型根据对话决定")) },
+                            singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
+                        )
+                        WorkbenchField(
+                            value = draft.style,
+                            onValueChange = { draft = draft.copy(style = it) },
+                            label = { Text(tr("回复风格")) },
+                            placeholder = { Text(tr("例如：回答保持简洁，先给结论，再给理由。")) },
+                            minLines = 3, enabled = !saving, modifier = Modifier.fillMaxWidth(),
+                        )
+                        WorkbenchField(
+                            value = draft.instructions,
+                            onValueChange = { draft = draft.copy(instructions = it) },
+                            label = { Text(tr("全局指令")) },
+                            supportingText = {
+                                Text(tr(when {
+                                    tooLarge -> "全局指令最多 100 KB，请精简后再保存。"
+                                    original.preferences.instructions.isNotBlank() -> "已合并显示旧指令。编辑此栏并保存后，内容将统一写入 ~/.andmx/AGENTS.md。"
+                                    else -> "保存在 ~/.andmx/AGENTS.md"
+                                }))
+                            },
+                            minLines = 6, maxLines = 20, enabled = !saving,
+                            isError = tooLarge, modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryAction(
                         enabled = dirty && !tooLarge && !saving,
@@ -126,10 +135,14 @@ fun PersonalizationPage(onBack: () -> Unit) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
-    if (discard) AlertDialog(
+    MochiDialog(
+        visible = discard,
+        title = tr("放弃未保存的修改？"),
         onDismissRequest = { discard = false },
-        title = { Text(tr("放弃未保存的修改？")) },
-        dismissButton = { TextAction(onClick = { discard = false }) { Text(tr("继续编辑")) } },
-        confirmButton = { TextAction(onClick = onBack) { Text(tr("放弃修改")) } },
+        dismissOnOutsideTap = true,
+        actions = persistentListOf(
+            MochiDialogAction(tr("继续编辑"), MochiDialogActionRole.Cancel),
+            MochiDialogAction(tr("放弃修改"), MochiDialogActionRole.Destructive, onClick = onBack),
+        ),
     )
 }

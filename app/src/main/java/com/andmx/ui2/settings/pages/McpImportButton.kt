@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -58,7 +59,8 @@ internal fun McpImportButton(reserved: List<String>, ready: Boolean, onImport: (
         Text(if (busy) "正在检查配置…" else "从 Codex TOML 或 Claude Code JSON 批量导入")
     }
     if (list.isEmpty()) return
-    AlertDialog(
+    WorkbenchDialog(
+        scrollBody = false,
         onDismissRequest = { list = emptyList() },
         title = { Text("选择 MCP 服务器") },
         text = {

@@ -75,7 +75,7 @@ fun IndexPage(onBack: () -> Unit) {
     val indexFoldersChecked = s.indexNewFolders && s.indexNewFoldersUserConfigured
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = { backAppBar(tr("索引库"), onBack) },
     ) { padding ->

@@ -1,10 +1,11 @@
 package com.andmx.ui2.files
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,13 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.andmx.ui2.theme.TextAction
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
 fun NewFileDialog(onDismiss: () -> Unit, onCreate: (String, Boolean) -> Unit) {
     var name by remember { mutableStateOf("") }
     var isDir by remember { mutableStateOf(false) }
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("新建")) },
         text = {
@@ -36,7 +36,7 @@ fun NewFileDialog(onDismiss: () -> Unit, onCreate: (String, Boolean) -> Unit) {
                     )
                     MochiChip(selected = isDir, onClick = { isDir = true }, label = tr("文件夹"))
                 }
-                M3OutlinedTextField(
+                WorkbenchField(
                     value = name,
                     onValueChange = { name = it },
                     placeholder = { Text(if (isDir) tr("文件夹名称") else tr("文件名，如 notes.md")) },
@@ -58,11 +58,11 @@ fun NewFileDialog(onDismiss: () -> Unit, onCreate: (String, Boolean) -> Unit) {
 @Composable
 fun RenameFileDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("重命名")) },
         text = {
-            M3OutlinedTextField(
+            WorkbenchField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
@@ -81,7 +81,7 @@ fun RenameFileDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String)
 
 @Composable
 fun DeleteFileDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("删除")) },
         text = { Text(tr("确定删除「$name」吗？此操作会从磁盘移除，无法撤销。")) },

@@ -1,5 +1,7 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchField
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +20,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +44,6 @@ import com.andmx.workspace.RemoteWorkspaceSpec
 import com.andmx.workspace.SshAuthMethod
 import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiMorphIndicator
-import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
 fun RemoteWorkspaceDialog(
@@ -86,7 +86,8 @@ fun RemoteWorkspaceDialog(
     }
 
     when (step) {
-        0 -> AlertDialog(
+        0 -> WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = onDismiss,
             title = { Text(tr("连接远程环境")) },
             text = {
@@ -163,7 +164,8 @@ fun RemoteWorkspaceDialog(
             dismissButton = { TextAction(onClick = onDismiss) { Text(tr("取消")) } },
         )
 
-        1 -> AlertDialog(
+        1 -> WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = { if (!busy) onDismiss() },
             title = { Text(tr("SSH 远程连接")) },
             text = {
@@ -172,7 +174,7 @@ fun RemoteWorkspaceDialog(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = editing.host,
                         onValueChange = { editing = editing.copy(host = it) },
                         label = { Text(tr("主机")) },
@@ -180,7 +182,7 @@ fun RemoteWorkspaceDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     )
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = editing.port.toString(),
                         onValueChange = { v ->
                             editing = editing.copy(port = v.toIntOrNull() ?: editing.port)
@@ -189,7 +191,7 @@ fun RemoteWorkspaceDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     )
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = editing.username,
                         onValueChange = { editing = editing.copy(username = it) },
                         label = { Text(tr("用户名")) },
@@ -197,7 +199,7 @@ fun RemoteWorkspaceDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     )
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = editing.label,
                         onValueChange = { editing = editing.copy(label = it) },
                         label = { Text(tr("显示名称（可选）")) },
@@ -225,7 +227,7 @@ fun RemoteWorkspaceDialog(
                         )
                     }
                     if (editing.authMethod == SshAuthMethod.PRIVATE_KEY.name) {
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = editing.privateKeyPath,
                             onValueChange = { editing = editing.copy(privateKeyPath = it) },
                             label = { Text(tr("私钥")) },
@@ -233,7 +235,7 @@ fun RemoteWorkspaceDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         )
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = editing.passphrase,
                             onValueChange = { editing = editing.copy(passphrase = it) },
                             label = { Text(tr("私钥口令（可选）")) },
@@ -241,7 +243,7 @@ fun RemoteWorkspaceDialog(
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         )
                     } else {
-                        M3OutlinedTextField(
+                        WorkbenchField(
                             value = editing.password,
                             onValueChange = { editing = editing.copy(password = it) },
                             label = { Text(tr("密码")) },
@@ -250,7 +252,7 @@ fun RemoteWorkspaceDialog(
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         )
                     }
-                    M3OutlinedTextField(
+                    WorkbenchField(
                         value = editing.remotePath,
                         onValueChange = { editing = editing.copy(remotePath = it) },
                         label = { Text(tr("初始远程目录（可选）")) },
@@ -309,7 +311,8 @@ fun RemoteWorkspaceDialog(
             },
         )
 
-        2 -> AlertDialog(
+        2 -> WorkbenchDialog(
+            scrollBody = false,
             onDismissRequest = { if (!busy) onDismiss() },
             title = {
                 Text(
@@ -408,7 +411,8 @@ fun RemoteWorkspaceDialog(
 
         else -> {
             val spec = connectedSpec
-            AlertDialog(
+            WorkbenchDialog(
+                scrollBody = false,
                 onDismissRequest = { if (!busy) onDismiss() },
                 title = { Text(tr("选择远程目录")) },
                 text = {

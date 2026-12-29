@@ -1,10 +1,10 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +19,7 @@ fun ModelSwitchGuardDialog(
     onForceSwitch: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    AlertDialog(
+    WorkbenchDialog(
         onDismissRequest = onCancel,
         title = { Text(tr("切换到 ${guard.modelLabel}")) },
         text = {
