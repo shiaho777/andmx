@@ -191,7 +191,16 @@ private class ComposerKeyboard : PlatformTextInputInterceptor {
         pendingSelection = if (active?.setSelection(selection.start, selection.end) == true) null else selection
     }
 
-    fun insertNewline() = active?.commitText("\n", 1) == true
+    fun insertNewline(): Boolean {
+        val connection = active ?: return false
+        connection.beginBatchEdit()
+        return try {
+            connection.finishComposingText()
+            connection.commitText("\n", 1)
+        } finally {
+            connection.endBatchEdit()
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)

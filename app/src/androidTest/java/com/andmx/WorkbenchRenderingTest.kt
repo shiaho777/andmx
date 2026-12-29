@@ -1,5 +1,12 @@
 package com.andmx
 
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performTextInputSelection
@@ -162,6 +169,53 @@ class WorkbenchRenderingTest {
         input.performTextInput(" all")
         input.performKeyInput { pressKey(Key.Enter) }
         compose.runOnIdle { assertEquals("/goal \nverify all check\nfixtures", sent) }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun shiftEnterKeepsTheWordBeingComposed() {
+        val draft = mutableStateOf("/goal replace ")
+        val connection = AtomicReference<InputConnection>()
+        val ime = PlatformTextInputInterceptor { request, _ ->
+            connection.set(request.createInputConnection(EditorInfo()))
+            awaitCancellation()
+        }
+        compose.setContent {
+            AndMX2Theme {
+                InterceptPlatformTextInput(ime) {
+                    Composer(
+                        value = draft.value,
+                        onValueChange = { draft.value = it },
+                        onSend = { error("Shift+Enter must not send") },
+                        isLoading = false,
+                        onStop = {},
+                        modelLabel = "",
+                        selectedModel = "",
+                        activeProviderId = "",
+                        providers = emptyList(),
+                        onSwitchModel = { _, _ -> },
+                        reasoningEffort = "",
+                        reasoning = null,
+                        onReasoningSelected = {},
+                    )
+                }
+            }
+        }
+        val input = compose.onNode(hasSetTextAction())
+        input.performClick()
+        compose.waitUntil(5_000) { connection.get() != null }
+        compose.runOnIdle {
+            check(connection.get().setSelection(draft.value.length, draft.value.length))
+            check(connection.get().setComposingText("check", 1))
+        }
+        compose.runOnIdle { assertEquals("/goal replace check", draft.value) }
+        input.performKeyInput {
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.Enter)
+            keyUp(Key.ShiftLeft)
+        }
+        input.performTextInput("fixtures")
+        compose.runOnIdle { assertEquals("/goal replace check\nfixtures", draft.value) }
     }
 
     @Test
