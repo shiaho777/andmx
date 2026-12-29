@@ -83,6 +83,12 @@ object SlashCommands {
         Spec("/locale", "查看或设置界面语言", aliases = listOf("/language"), keywords = listOf("语言", "locale")),
     )
 
+    fun suggestionQuery(text: String): String? = when (text.firstOrNull()) {
+        '/' -> text
+        '、', '／' -> "/" + text.drop(1)
+        else -> null
+    }
+
     fun suggestions(
         query: String,
         limit: Int = 12,

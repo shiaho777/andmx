@@ -206,7 +206,7 @@ class SmokeTest {
             .assertIsDisplayed()
             .performTextInput("offline-smoke-no-matching-task")
         compose.onNodeWithContentDescription("清除").assertIsDisplayed().performClick()
-        compose.onNode(hasSetTextAction() and hasText("搜索任务、文件、命令和设置")).performTextInput("/compact")
+        compose.onNode(hasSetTextAction() and hasText("搜索任务、文件、命令和设置")).performTextInput("／comp")
         compose.onNode(hasText("/compact") and hasText("压缩当前上下文")).assertIsDisplayed()
         compose.onNodeWithContentDescription("关闭搜索").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("切换侧边栏").performClick()

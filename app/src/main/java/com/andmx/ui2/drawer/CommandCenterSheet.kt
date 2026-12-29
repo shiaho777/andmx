@@ -96,7 +96,7 @@ fun CommandCenterSheet(
     }
     val commands = remember(term, slim, extraCommands) {
         if (term.isBlank() || term.contains(' ')) emptyList()
-        else SlashCommands.suggestions("/" + term.removePrefix("/"), extras = extraCommands)
+        else SlashCommands.suggestions(SlashCommands.suggestionQuery(term) ?: "/$term", extras = extraCommands)
             .filterNot { slim && it.name in setOf("/skill", "/plugins") }
     }
     val filteredFiles = remember(query, files) {

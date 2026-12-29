@@ -14,6 +14,17 @@ class SlashCommandsTest {
     }
 
     @Test
+    fun keyboardPunctuationFindsTheSameCommandsWithoutChangingPlainText() {
+        for (term in listOf("/comp", "／comp", "、comp")) {
+            val query = requireNotNull(SlashCommands.suggestionQuery(term))
+            assertEquals("/comp", query)
+            assertEquals("/compact", SlashCommands.suggestions(query).first().name)
+        }
+        assertEquals(null, SlashCommands.suggestionQuery("comp"))
+        assertEquals(null, SlashCommands.suggestionQuery("notes/comp"))
+    }
+
+    @Test
     fun suggestionsIgnorePlainText() {
         assertTrue(SlashCommands.suggestions("hello world").isEmpty())
         assertTrue(SlashCommands.suggestions("  not / a command").isEmpty())

@@ -648,13 +648,7 @@ fun ChatScreen(
     }
     val slashSuggestions by remember(inputText, extraCommands, slim) {
         derivedStateOf {
-            val t = inputText
-            // 中文 IME 的 、/／ 归一为 / 触发斜杠命令联想。
-            val normalized = when {
-                t.startsWith("/") -> t
-                t.startsWith("、") || t.startsWith("／") -> "/" + t.drop(1)
-                else -> null
-            }
+            val normalized = SlashCommands.suggestionQuery(inputText)
             if (normalized != null && !normalized.contains(' ')) {
                 SlashCommands.suggestions(normalized, if (slim) 10 else 8, extras = extraCommands)
                     .filterNot { slim && it.name in setOf("/skill", "/plugins") }.take(8)
@@ -1883,7 +1877,7 @@ fun ChatScreen(
                         settingsInitialPage = SettingsPage.HOME
                     },
                     initialPage = settingsInitialPage,
-                    onOpenRuns = { showSettings = false; viewModel.openWorkflows() },
+                    onOpenRuns = { viewModel.openWorkflows() },
                     onCollaborate = { showSettings = false; showCollaboration = true },
                 )
             }
