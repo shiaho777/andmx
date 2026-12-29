@@ -57,22 +57,30 @@ internal class DraftTransform {
     var origin by mutableStateOf(Offset.Zero)
     var source by mutableStateOf(Rect.Zero)
     var bodyTop by mutableFloatStateOf(0f)
+}
 
-    fun header() = Modifier.graphicsLayer {
-        val available = (bodyTop - origin.y) * progress.value - EditorGap.toPx()
+private fun Modifier.draftHeader(transform: DraftTransform?): Modifier {
+    if (transform == null) return this
+    return graphicsLayer {
+        val available = (transform.bodyTop - transform.origin.y) * transform.progress.value - EditorGap.toPx()
         val fraction = (available / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
         transformOrigin = TransformOrigin(.5f, 1f)
         scaleX = fraction
         scaleY = fraction
     }
+}
 
-    fun frame(scrim: Color) = Modifier.drawWithCache {
-        val amount = progress.value.coerceIn(0f, 1f)
+private fun Modifier.draftFrame(transform: DraftTransform?, scrim: Color): Modifier {
+    if (transform == null) return this
+    return drawWithCache {
+        val amount = transform.progress.value.coerceIn(0f, 1f)
         if (amount == 0f) return@drawWithCache onDrawWithContent {}
+        val source = transform.source
         if (amount == 1f || source.isEmpty) return@drawWithCache onDrawWithContent { drawContent() }
+        val origin = transform.origin
         val bounds = lerp(source.translate(-origin), Rect(Offset.Zero, size), amount)
         val clip = Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(24.dp.toPx() * (1f - amount)))) }
-        val offset = bounds.top - (bodyTop - origin.y) * (1f - amount)
+        val offset = bounds.top - (transform.bodyTop - origin.y) * (1f - amount)
         onDrawWithContent {
             drawRect(scrim, alpha = .15f * amount)
             clipPath(clip) {
@@ -179,15 +187,17 @@ internal fun DraftEditor(
     val palette = MaterialTheme.colorScheme
     val length = value.text.length
     val overflow = length > DraftStore.MAX_CHARS
-    val frame = transform?.frame(palette.scrim) ?: Modifier
-    Surface(Modifier.fillMaxSize().semantics { dialog() }.then(frame), color = palette.background) {
+    Surface(
+        modifier = Modifier.fillMaxSize().semantics { dialog() }.draftFrame(transform, palette.scrim),
+        color = palette.background,
+    ) {
         Column(
             Modifier.safeDrawingPadding().widthIn(max = Chrome.maxReadingWidth)
                 .fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(EditorGap),
         ) {
             Row(
-                Modifier.fillMaxWidth().then(transform?.header() ?: Modifier),
+                Modifier.fillMaxWidth().draftHeader(transform),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tr("编辑草稿"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
