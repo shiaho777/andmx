@@ -151,7 +151,7 @@ fun SettingsScreen(
         onBack = backFromPage,
         modifier = modifier.fillMaxSize(),
         source = { it },
-        defaultTransition = MochiPageTransition.MaterialContainerTransform,
+        pageTransition = { MochiPageTransition.MaterialContainerTransform },
         windowGlass = false,
     ) { name ->
         Box(

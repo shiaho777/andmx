@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.andmx.settings.ProviderSettings
 import com.andmx.settings.SettingsStore
 import com.andmx.ui2.settings.SegmentedRow
+import com.andmx.ui2.settings.ExpandableSettingsPanel
 import com.andmx.ui2.settings.SettingsPanel
 import com.andmx.ui2.settings.StackedSettingRow
 import com.andmx.ui2.settings.SwitchRow
@@ -92,7 +93,7 @@ fun GeneralPage(onBack: () -> Unit, open: (SettingsPage) -> Unit) {
             }
 
             val options = Workbench.read()
-            SettingsPanel("移动工作台") {
+            ExpandableSettingsPanel("移动工作台") {
                 SwitchRow(
                     title = "精简模式",
                     description = "隐藏技能、插件和语音入口，保留已有配置。进行中的任务和审批仍可处理。",
@@ -268,7 +269,7 @@ internal fun ChatDisplayPage(onBack: () -> Unit) {
     }
     SettingsScaffold("对话显示", onBack) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            SettingsPanel(tr("消息流")) {
+            ExpandableSettingsPanel("消息流") {
                 SwitchRow(
                     title = tr("显示思考过程"),
                     description = tr("在消息流中展示完整的模型思考内容；关闭时每轮仍展示第一次思考。"),

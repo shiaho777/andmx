@@ -1,6 +1,7 @@
 package com.andmx
 
 import com.andmx.ui2.settings.tr
+import com.andmx.ui2.settings.pages.GeneralPage
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,6 +23,17 @@ import org.junit.Test
 
 class MobileWorkbenchUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun advancedSettingsReturnTheFollowingSectionToItsOriginalPosition() {
+        compose.setContent { AndMX2Theme { GeneralPage({}, {}) } }
+        val expand = tr("展开高级选项")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(expand).fetchSemanticsNodes().isNotEmpty() }
+        val next = compose.onNodeWithText(tr("输入与交互"))
+        val top = next.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithText(expand).performClick()
+        compose.onNodeWithText(tr("收起高级选项")).performClick()
+        assertEquals(top, next.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
 
     @Test fun slimModeReleasesAndRestoresViewerSubscription() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext

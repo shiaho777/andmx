@@ -8,7 +8,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import ui.feice.mochi.navigation.mochiNavSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
@@ -221,7 +220,7 @@ private fun ComposerField(
                         decorationBox = { input ->
                             Box(
                                 Modifier.fillMaxWidth().heightIn(min = defaults.PlatterMinHeight)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp).draftTextTransition(),
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 if (value.text.isEmpty() && placeholder.isNotEmpty()) {
@@ -494,7 +493,7 @@ internal fun Composer(
         if (planOverlayActive) PlanOverlayChip(onExit = onExitPlanMode)
         MochiSurface(
             modifier = Modifier.fillMaxWidth()
-                .mochiNavSource(DraftSource, corner, colors.surface)
+                .then(input.container)
                 .border(1.dp, if (inputFocused) colors.outline else colors.outlineVariant, shape),
             shape = shape,
             color = colors.surface,

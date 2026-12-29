@@ -23,7 +23,10 @@ import androidx.compose.ui.unit.dp
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.SlidingChoices
 import com.andmx.ui2.theme.controlFeedback
+import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.list.MochiListSectionHeader
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.m3.M3Switch
 import ui.feice.mochi.m3.M3SwitchDefaults
@@ -127,6 +130,19 @@ fun SegmentedRow(
         modifier = modifier,
         enabled = enabled,
     ) { onSelect(options[it].first) }
+}
+
+@Composable
+internal fun ExpandableSettingsPanel(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+        MochiListSectionHeader(tr(title))
+        MochiSurface(
+            shape = MochiRoundedRectangle(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { content() }
+        }
+    }
 }
 
 @Composable

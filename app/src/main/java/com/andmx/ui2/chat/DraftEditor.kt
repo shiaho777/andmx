@@ -1,18 +1,33 @@
 package com.andmx.ui2.chat
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.dialog
@@ -26,25 +41,51 @@ import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.PrimaryAction
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import ui.feice.mochi.anim.MochiSprings
 import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.effect.content.MochiCounterText
-import ui.feice.mochi.navigation.MochiNavHost
-import ui.feice.mochi.navigation.MochiPageTransition
-import ui.feice.mochi.navigation.mochiNavSharedElement
-import ui.feice.mochi.navigation.rememberMochiNavigator
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.theme.MochiTheme
 
-private const val ChatRoute = "chat"
-internal const val DraftSource = "draft-input"
+private val DraftMotion = MochiSprings.smooth<Float>(360, visibilityThreshold = 0.008f)
+private val EditorGap = 12.dp
 
-internal fun Modifier.draftTextTransition() =
-    fillMaxWidth().mochiNavSharedElement("draft-text", contentScale = ContentScale.Fit)
+internal class DraftTransform {
+    val progress = Animatable(0f)
+    var origin by mutableStateOf(Offset.Zero)
+    var source by mutableStateOf(Rect.Zero)
+    var bodyTop by mutableFloatStateOf(0f)
+
+    fun header() = Modifier.graphicsLayer {
+        val available = (bodyTop - origin.y) * progress.value - EditorGap.toPx()
+        val fraction = (available / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        transformOrigin = TransformOrigin(.5f, 1f)
+        scaleX = fraction
+        scaleY = fraction
+    }
+
+    fun frame(scrim: Color) = Modifier.drawWithCache {
+        val amount = progress.value.coerceIn(0f, 1f)
+        if (amount == 0f) return@drawWithCache onDrawWithContent {}
+        if (amount == 1f || source.isEmpty) return@drawWithCache onDrawWithContent { drawContent() }
+        val bounds = lerp(source.translate(-origin), Rect(Offset.Zero, size), amount)
+        val clip = Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(24.dp.toPx() * (1f - amount)))) }
+        val offset = bounds.top - (bodyTop - origin.y) * (1f - amount)
+        onDrawWithContent {
+            drawRect(scrim, alpha = .15f * amount)
+            clipPath(clip) {
+                translate(top = offset) { this@onDrawWithContent.drawContent() }
+            }
+        }
+    }
+}
 
 internal class DraftInput(
     val field: TextFieldValue,
     val focus: FocusRequester,
+    val container: Modifier,
     val update: (TextFieldValue) -> Unit,
     val expand: () -> Unit,
 )
@@ -59,26 +100,28 @@ internal fun DraftEditorHost(
     attachments: Int = 0,
     content: @Composable ColumnScope.(DraftInput) -> Unit,
 ) {
-    val navigator = rememberMochiNavigator(ChatRoute)
-    val route = "editor/$draftId"
+    var expanded by rememberSaveable(draftId) { mutableStateOf(false) }
+    val transform = remember(draftId) { DraftTransform() }
+    val progress = transform.progress
+    val showingEditor by remember(transform) { derivedStateOf { progress.value > 0f } }
+    val reduced = LocalMotion.current.enterMs == 0
+    val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     var editing by remember(draftId) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     val field = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
     SideEffect { if (editing != field) editing = field }
-    fun update(page: String, next: TextFieldValue) {
-        if (navigator.current != page) return
+    fun update(fromEditor: Boolean, next: TextFieldValue) {
+        if (expanded != fromEditor) return
         val changed = next.text != editing.text
         editing = next
         if (changed) onValueChange(next.text)
     }
 
-    val expanded = navigator.current == route
     val imeVisible = WindowInsets.isImeVisible
     var editorHadKeyboard by remember(draftId) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(navigator.current, draftId, imeVisible) {
+    LaunchedEffect(expanded, draftId, imeVisible) {
         when {
             expanded -> editorHadKeyboard = editorHadKeyboard == true || imeVisible
-            navigator.canPop -> navigator.popToRootImmediately()
             editorHadKeyboard != null -> {
                 val refocus = imeVisible || editorHadKeyboard == false
                 editorHadKeyboard = null
@@ -87,30 +130,39 @@ internal fun DraftEditorHost(
             }
         }
     }
-    val input = DraftInput(field, focus, { update(ChatRoute, it) }) {
-        if (!navigator.canPop) {
+    LaunchedEffect(transform, expanded, reduced) {
+        val target = if (expanded) 1f else 0f
+        if (reduced) progress.snapTo(target) else progress.animateTo(target, DraftMotion)
+    }
+    val container = Modifier.onGloballyPositioned { transform.source = it.boundsInRoot() }
+        .drawWithContent { if (!showingEditor) drawContent() }
+    val input = DraftInput(field, focus, container, { update(false, it) }) {
+        if (!expanded) {
             editing = editing.copy(composition = null)
-            navigator.push(route, MochiPageTransition.MaterialContainerTransform, from = DraftSource)
+            expanded = true
         }
     }
-    MochiNavHost(
-        navigator = navigator,
-        defaultTransition = MochiPageTransition.MaterialContainerTransform,
-        modifier = Modifier.fillMaxSize(),
-        windowGlass = false,
-        durationScale = if (LocalMotion.current.enterMs == 0) 0f else 1f,
-    ) { page ->
-        when (page) {
-            ChatRoute -> Column(if (expanded) modifier.clearAndSetSemantics {} else modifier) {
-                content(input)
-            }
-            route -> DraftEditor(
+    Box(Modifier.fillMaxSize().onGloballyPositioned { transform.origin = it.positionInRoot() }) {
+        Column(if (expanded) modifier.clearAndSetSemantics {} else modifier) {
+            content(input)
+        }
+        if (expanded || showingEditor) {
+            DraftEditor(
                 value = field,
                 attachments = attachments,
-                change = { update(page, it) },
-                close = { navigator.pop() },
-                expanded = expanded,
+                change = { update(true, it) },
+                close = { expanded = false },
+                transform = transform,
             )
+        }
+        PredictiveBackHandler(enabled = expanded) { events ->
+            try {
+                events.collect { if (!reduced) progress.snapTo(1f - it.progress * 0.5f) }
+                expanded = false
+            } catch (cancelled: CancellationException) {
+                if (expanded && !reduced) scope.launch { progress.animateTo(1f, DraftMotion) }
+                throw cancelled
+            }
         }
     }
 }
@@ -121,35 +173,30 @@ internal fun DraftEditor(
     attachments: Int,
     change: (TextFieldValue) -> Unit,
     close: () -> Unit,
-    expanded: Boolean = true,
+    transform: DraftTransform? = null,
 ) {
     val focus = remember { FocusRequester() }
-    val motion = LocalMotion.current
-    val header = remember { Animatable(if (motion.enterMs == 0) 1f else 0f) }
-    LaunchedEffect(expanded) {
-        if (expanded) delay(motion.fastMs.toLong())
-        header.animateTo(if (expanded) 1f else 0f, if (expanded) motion.defaultSpatial else motion.fastEffects)
-    }
     val palette = MaterialTheme.colorScheme
     val length = value.text.length
     val overflow = length > DraftStore.MAX_CHARS
-    Surface(Modifier.fillMaxSize().semantics { dialog() }, color = palette.background) {
+    val frame = transform?.frame(palette.scrim) ?: Modifier
+    Surface(Modifier.fillMaxSize().semantics { dialog() }.then(frame), color = palette.background) {
         Column(
             Modifier.safeDrawingPadding().widthIn(max = Chrome.maxReadingWidth)
                 .fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(EditorGap),
         ) {
             Row(
-                Modifier.fillMaxWidth().clipToBounds().graphicsLayer {
-                    translationY = size.height * (header.value - 1f)
-                },
+                Modifier.fillMaxWidth().then(transform?.header() ?: Modifier),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tr("编辑草稿"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 PrimaryAction(onClick = close) { Text(tr("完成")) }
             }
             MochiSurface(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f).onGloballyPositioned {
+                    transform?.bodyTop = it.positionInRoot().y
+                },
                 shape = MochiRoundedRectangle(28.dp),
                 color = palette.surface,
             ) {
@@ -160,7 +207,7 @@ internal fun DraftEditor(
                     textStyle = MochiTheme.textStyles.body.copy(color = palette.onSurface),
                     cursorBrush = SolidColor(palette.primary),
                     decorationBox = { editor ->
-                        Box(Modifier.wrapContentHeight(Alignment.Top).draftTextTransition()) {
+                        Box(Modifier.wrapContentHeight(Alignment.Top).fillMaxWidth()) {
                             if (value.text.isEmpty()) {
                                 Text(tr("输入需求、代码或错误信息"), style = MochiTheme.textStyles.body, color = palette.onSurfaceVariant)
                             }
