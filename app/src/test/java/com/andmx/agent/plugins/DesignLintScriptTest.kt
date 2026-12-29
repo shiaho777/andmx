@@ -109,7 +109,7 @@ class DesignLintScriptTest {
     fun cleanComposePasses() {
         val compose = """
             Text(
-                style = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
+                style = TextStyle(fontSize = 16.sp, lineHeight = 25.sp),
                 modifier = Modifier.padding(16.dp).clip(RoundedCornerShape(20.dp)),
                 color = Color(0xFF30312E),
             )

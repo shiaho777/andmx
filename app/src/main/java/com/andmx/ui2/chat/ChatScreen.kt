@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.ui.platform.LocalFocusManager
 import com.andmx.workspace.WorkspaceIndex
 import com.andmx.ui2.product.LocalOpenProductIntro
 import ui.feice.mochi.basic.MochiToolbarScaffold
@@ -992,6 +993,7 @@ fun ChatScreen(
             }
             val isEmpty = timeline.isEmpty() && !restoringConversation
             val composerFocus = remember { FocusRequester() }
+            val focusManager = LocalFocusManager.current
             fun hasDraft() = inputText.isNotEmpty() || attachments.isNotEmpty() || contextChips.isNotEmpty() || importingVideo
 
             @Composable
@@ -1802,7 +1804,7 @@ fun ChatScreen(
                     onSelect = { prompt ->
                         if (canSuggest()) {
                             inputText = prompt
-                            composerFocus.requestFocus()
+                            composerFocus.focusComposer(focusManager)
                             keyboard?.show()
                         }
                     },

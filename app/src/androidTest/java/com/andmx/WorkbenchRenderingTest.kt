@@ -1,5 +1,6 @@
 package com.andmx
 
+import androidx.compose.ui.test.assertIsFocused
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -143,7 +144,7 @@ class WorkbenchRenderingTest {
         input.performClick().performTextInput("/go")
         compose.onNodeWithText("/goal").assertIsDisplayed()
         input.performKeyInput { pressKey(Key.Tab) }
-        input.performTextInput("replace check")
+        input.assertIsFocused().performTextInput("replace check")
         input.performKeyInput {
             keyDown(Key.ShiftLeft)
             pressKey(Key.Enter)

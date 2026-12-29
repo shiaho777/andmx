@@ -1,5 +1,9 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.border
 import android.view.inputmethod.ExtractedTextRequest
 import com.andmx.ui2.theme.WorkbenchSheet
@@ -20,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.andmx.ui2.theme.DestinationTile
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.focusGroup
 import ui.feice.mochi.basic.MochiComposerBar
 import ui.feice.mochi.basic.MochiComposerBarDefaults
@@ -153,6 +156,10 @@ import ui.feice.mochi.m3.M3Slider
 import ui.feice.mochi.shape.MochiExpressiveShapes
 import ui.feice.mochi.utils.MochiHapticProfile
 
+internal fun FocusRequester.focusComposer(focusManager: FocusManager) {
+    if (requestFocus()) focusManager.moveFocus(FocusDirection.Enter)
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 private class ComposerKeyboard : PlatformTextInputInterceptor {
     private var active: InputConnection? = null
@@ -264,6 +271,7 @@ fun Composer(
         if (modelMenuToken > 0) modelMenuOpen = true
     }
     val keyboard = remember(draftId) { ComposerKeyboard() }
+    val focusManager = LocalFocusManager.current
     var inputFocused by remember { mutableStateOf(false) }
     var editFull by remember(draftId) { mutableStateOf(false) }
     var editing by remember(draftId) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
@@ -280,16 +288,19 @@ fun Composer(
     }
     LaunchedEffect(editFull, restoreFocus) {
         if (!editFull && restoreFocus) {
-            inputFocusRequester.requestFocus()
+            inputFocusRequester.focusComposer(focusManager)
             restoreFocus = false
         }
     }
     val fieldRevision = remember(draftId) { mutableIntStateOf(0) }
     val replaceField = value != editing.text && value.isNotEmpty() && editing.text.isNotEmpty()
     val revision = fieldRevision.intValue + if (replaceField) 1 else 0
-    if (replaceField) SideEffect {
-        fieldRevision.intValue = revision
-        if (inputFocused && !editFull) restoreFocus = true
+    if (replaceField) {
+        val wasEditing = inputFocused && !editFull
+        SideEffect {
+            fieldRevision.intValue = revision
+            if (wasEditing) restoreFocus = true
+        }
     }
     var historyBrowse by remember { mutableStateOf<HistoryBrowseState?>(null) }
     val suggestions = when {
