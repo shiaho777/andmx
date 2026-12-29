@@ -1,17 +1,10 @@
 package com.andmx.ui2.chat
 
-import androidx.compose.foundation.layout.requiredSize
-import com.andmx.R
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import ui.feice.mochi.basic.MochiContextMenu
-import ui.feice.mochi.basic.MochiMorphBox
-import ui.feice.mochi.basic.MochiMorphBoxDefaults
-import ui.feice.mochi.shape.MochiExpressiveShapes
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiMessagePosition
 import ui.feice.mochi.basic.MochiMessageRow
-import androidx.compose.foundation.layout.PaddingValues
 import com.andmx.ui2.theme.ActionMenu
 import com.andmx.ui2.theme.menuAction
 import com.andmx.ui2.theme.windowWidthDp
@@ -92,7 +85,6 @@ fun MessageBubble(
     } else {
         AssistantProcessBlock(
             message = message,
-            position = position,
             modifier = modifier,
             onRegenerate = onRegenerate,
             onCopy = onCopy,
@@ -245,7 +237,6 @@ private fun MessageMenu(label: String, items: List<MochiItem>) {
 @Composable
 private fun AssistantProcessBlock(
     message: ChatMessage,
-    position: MochiMessagePosition,
     modifier: Modifier = Modifier,
     onRegenerate: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
@@ -290,17 +281,11 @@ private fun AssistantProcessBlock(
         ChatFind.rebase(message.content, visibleText, highlightRanges)
             .map { com.andmx.ui2.markdown.MarkdownHighlight(it.start, it.endExclusive, it.isCurrent) }
     }
-    val contentInset = Modifier.padding(start = Chrome.gutter)
+    val contentInset = Modifier.padding(horizontal = Chrome.gutter)
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                end = Chrome.gutter,
-                top = if (process) 4.dp else 10.dp,
-                bottom = if (process) 4.dp else 8.dp,
-            ),
+        modifier.fillMaxWidth().padding(vertical = if (process) 4.dp else 6.dp),
     ) {
-        val reply = @Composable {
+        Box(contentInset) {
             StreamingText(
                 text = visibleText,
                 isStreaming = message.isStreaming,
@@ -308,29 +293,6 @@ private fun AssistantProcessBlock(
                 highlightRanges = markdownHighlights,
                 selectionActions = selectionActions,
             )
-        }
-        if (process) {
-            Box(contentInset) { reply() }
-        } else {
-            val ready = !message.isStreaming && message.content.isNotBlank()
-            val items = if (!ready) emptyList() else listOfNotNull(
-                onQuote?.let { menuAction(tr("引用"), Icons.Outlined.FormatQuote, action = it) },
-                onRegenerate?.let { menuAction(tr("重新生成"), Icons.Outlined.Refresh, action = it) },
-                onBranch?.let { menuAction(tr("分支"), Icons.Outlined.AccountTree, action = it) },
-            )
-            val palette = MaterialTheme.colorScheme
-            MochiMessageBubble(
-                outgoing = false,
-                modifier = contentInset,
-                position = position,
-                colors = MochiMessageBubbleColors(palette.surface, palette.onSurface),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
-            ) {
-                Column {
-                    AssistantHeading(message, if (ready) onCopy else null, items)
-                    reply()
-                }
-            }
         }
         if (showPreview) {
             Row(
@@ -368,46 +330,46 @@ private fun AssistantProcessBlock(
                 modifier = contentInset.padding(top = 8.dp),
             )
         }
+        if (!process && !message.isStreaming && message.content.isNotBlank()) {
+            val items = listOfNotNull(
+                onQuote?.let { menuAction(tr("引用"), Icons.Outlined.FormatQuote, action = it) },
+                onRegenerate?.let { menuAction(tr("重新生成"), Icons.Outlined.Refresh, action = it) },
+                onBranch?.let { menuAction(tr("分支"), Icons.Outlined.AccountTree, action = it) },
+            )
+            AssistantActions(message, onCopy, items, contentInset)
+        }
     }
 }
 
 @Composable
-private fun AssistantHeading(
+private fun AssistantActions(
     message: ChatMessage,
     onCopy: (() -> Unit)?,
     items: List<MochiItem>,
     modifier: Modifier = Modifier,
 ) {
-    val palette = MaterialTheme.colorScheme
     val time = formatMessageTime(message.createdAt.takeIf { it > 0L } ?: message.sortKey, message.completedAt)
+    if (time.isBlank() && items.isEmpty() && onCopy == null) return
     Row(
-        modifier.fillMaxWidth().padding(bottom = 6.dp),
+        modifier.fillMaxWidth().padding(top = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val identity = @Composable {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MochiMorphBox(
-                    shape = if (message.isStreaming) MochiExpressiveShapes.Circle else MochiExpressiveShapes.Cookie6Sided,
-                    colors = MochiMorphBoxDefaults.colors(palette.primaryContainer, palette.onPrimaryContainer),
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(painterResource(R.drawable.ic_launcher_foreground), null,
-                        Modifier.requiredSize(44.dp), tint = palette.onPrimaryContainer)
-                }
-                Text("AndMX", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+        val caption = @Composable {
+            Text(
+                text = time,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
+        if (time.isNotBlank()) {
+            if (items.isEmpty()) caption() else {
+                MochiContextMenu(items = items, menuWidth = 236.dp, blurBackdrop = false, content = caption)
             }
         }
-        if (items.isEmpty()) identity() else {
-            MochiContextMenu(items = items, menuWidth = 236.dp, blurBackdrop = false, content = identity)
-        }
-        Text(
-            text = time,
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-        )
+        Spacer(Modifier.weight(1f))
         if (onCopy != null) ActionChip(Icons.Outlined.ContentCopy, tr("复制"), onClick = onCopy)
         MessageMenu(tr("更多操作"), items)
     }
@@ -433,7 +395,7 @@ private fun ActionChip(
             imageVector = icon,
             contentDescription = label,
             tint = if (active == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(18.dp),
         )
     }
 }

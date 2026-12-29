@@ -32,7 +32,6 @@ import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.DestinationTile
 import ui.feice.mochi.basic.MochiAlign
-import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiPopoverBox
 import ui.feice.mochi.basic.MochiPopoverDefaults
 import ui.feice.mochi.list.MochiListCard
@@ -86,7 +85,7 @@ internal fun TaskMenu(
             }
         },
     ) {
-        ActionIcon(onClick = { open = !open }, modifier = Modifier.size(46.dp), style = MochiButtonStyle.Tonal) {
+        ActionIcon(onClick = { open = !open }, modifier = Modifier.size(46.dp)) {
             Icon(Icons.Outlined.MoreVert, tr("更多操作"))
         }
     }

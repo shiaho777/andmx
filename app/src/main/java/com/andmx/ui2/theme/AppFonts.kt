@@ -34,9 +34,9 @@ private fun miSansFace(weight: FontWeight, axis: Int) = Font(
 )
 
 internal val MiSans = FontFamily(
-    miSansFace(FontWeight.Normal, 315),
-    miSansFace(FontWeight.Medium, 380),
-    miSansFace(FontWeight.SemiBold, 450),
+    miSansFace(FontWeight.Normal, 350),
+    miSansFace(FontWeight.Medium, 410),
+    miSansFace(FontWeight.SemiBold, 480),
     miSansFace(FontWeight.Bold, 520),
 )
 

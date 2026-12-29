@@ -18,7 +18,7 @@ val AndMXTypography = Typography(
     bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
     labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
     labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium),
 )
 
 internal fun Typography.mochiStyles() = MochiTextStyles(
@@ -29,13 +29,13 @@ internal fun Typography.mochiStyles() = MochiTextStyles(
     labelLarge, labelMedium, labelSmall,
     largeTitle = headlineLarge,
     navTitle = titleMedium,
-    body = bodyLarge,
+    body = bodyLarge.copy(fontWeight = FontWeight.Medium),
     subhead = bodyMedium,
     footnote = bodySmall,
 )
 
 object AndMXType {
-    val chatBody = TextStyle(fontSize = 15.sp, lineHeight = 23.sp)
+    val chatBody = TextStyle(fontSize = 16.sp, lineHeight = 25.sp)
     val chatBodyMuted = TextStyle(fontSize = 13.5.sp, lineHeight = 20.sp)
     val cardTitle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     val cardMeta = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
@@ -43,5 +43,5 @@ object AndMXType {
     val code = TextStyle(fontSize = 13.sp, lineHeight = 19.sp)
     val stat = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
     val statLarge = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-    val input = TextStyle(fontSize = 14.sp, lineHeight = 21.sp)
+    val input = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)
 }

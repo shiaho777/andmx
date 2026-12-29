@@ -1,5 +1,11 @@
 package com.andmx.ui2.drawer
 
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import com.andmx.ui2.theme.WorkbenchField
 import ui.feice.mochi.basic.MochiDialogDismissReason
 import com.andmx.ui2.theme.WorkbenchDialog
@@ -28,7 +34,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -61,7 +66,6 @@ import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.PrimaryAction
-import com.andmx.ui2.theme.SlidingChoices
 import com.andmx.ui2.theme.TextAction
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiEmptyState
@@ -78,16 +82,16 @@ fun NewTaskButton(onClick: () -> Unit) {
 }
 
 @Composable
-fun ViewModeSegmented(
-    viewMode: ViewMode,
-    onViewChange: (ViewMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SlidingChoices(
-        labels = listOf(tr("分组"), tr("项目")),
-        selected = if (viewMode == ViewMode.GROUPED) 0 else 1,
-        modifier = modifier.widthIn(max = 166.dp).clip(Chrome.panel).background(MaterialTheme.colorScheme.surfaceContainerLow),
-    ) { onViewChange(if (it == 0) ViewMode.GROUPED else ViewMode.BY_PROJECT) }
+internal fun RowScope.DrawerShortcut(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.weight(1f).heightIn(min = 48.dp).clip(Chrome.control).pressAction(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -98,6 +102,9 @@ fun TaskToolbar(
     onSortChange: (SortMode) -> Unit,
     allExpanded: Boolean,
     canToggleExpand: Boolean,
+    runningCount: Int,
+    runningOnly: Boolean,
+    onToggleRunning: () -> Unit,
     onToggleExpandAll: () -> Unit,
     showArchived: Boolean,
     onToggleArchived: () -> Unit,
@@ -108,7 +115,7 @@ fun TaskToolbar(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
+            .padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showArchived) {
@@ -137,27 +144,30 @@ fun TaskToolbar(
         }
 
         Box(Modifier.weight(1f)) {
-            ViewModeSegmented(viewMode = viewMode, onViewChange = onViewChange)
-        }
-
-        if (canToggleExpand) {
-            Spacer(Modifier.width(2.dp))
-            ToolbarIcon(
-                icon = if (allExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
-                contentDescription = if (allExpanded) tr("收起全部") else tr("展开全部"),
-                selected = false,
-                onClick = onToggleExpandAll,
-            )
-        }
-
-        Box {
-            ToolbarIcon(
-                icon = Icons.AutoMirrored.Outlined.Sort,
-                contentDescription = tr("排序"),
-                selected = false,
-                onClick = { sortMenu = true },
-            )
+            Row(
+                Modifier.heightIn(min = 48.dp).clip(Chrome.control).pressAction { sortMenu = true }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    tr(if (viewMode == ViewMode.GROUPED) "分组" else "项目"),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(Icons.Outlined.KeyboardArrowDown, tr("视图与排序"), Modifier.size(20.dp))
+            }
             ContentMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                ViewMode.entries.forEach { mode ->
+                    DropdownMenuItem(
+                        text = { Text(tr(if (mode == ViewMode.GROUPED) "分组" else "项目")) },
+                        trailingIcon = { if (viewMode == mode) Icon(Icons.Outlined.Check, null) },
+                        onClick = { onViewChange(mode); sortMenu = false },
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text(tr("排序方式"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -183,24 +193,41 @@ fun TaskToolbar(
                         sortMenu = false
                     },
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (onNewGroup != null) {
                     DropdownMenuItem(
                         text = { Text(tr("新建分组")) },
-                        onClick = {
-                            onNewGroup()
-                            sortMenu = false
-                        },
+                        onClick = { sortMenu = false; onNewGroup() },
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text(tr("归档任务")) },
+                    leadingIcon = { Icon(Icons.Outlined.Archive, null) },
+                    onClick = { sortMenu = false; onToggleArchived() },
+                )
             }
         }
-
-        ToolbarIcon(
-            icon = Icons.Outlined.Archive,
-            contentDescription = tr("归档"),
-            selected = false,
-            onClick = onToggleArchived,
-        )
+        if (runningCount > 0) {
+            Text(
+                "${tr("进行中")} $runningCount",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (runningOnly) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 138.dp).clip(Chrome.control)
+                    .then(if (runningOnly) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
+                    .semantics { selected = runningOnly }.pressAction(onClick = onToggleRunning)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+            )
+        }
+        if (canToggleExpand) {
+            ToolbarIcon(
+                icon = if (allExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
+                contentDescription = if (allExpanded) tr("收起全部") else tr("展开全部"),
+                selected = false,
+                onClick = onToggleExpandAll,
+            )
+        }
     }
 }
 

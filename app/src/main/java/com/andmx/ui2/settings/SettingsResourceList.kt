@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -73,7 +72,7 @@ fun ResourceSearchField(
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
-        shape = CircleShape,
+        shape = MochiRoundedRectangle(16.dp),
         placeholder = { Text(tr(placeholder), style = MaterialTheme.typography.bodyLarge) },
         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(22.dp)) },
         trailingIcon = if (value.isEmpty()) null else {

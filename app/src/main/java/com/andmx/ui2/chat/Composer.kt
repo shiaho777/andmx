@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.foundation.border
 import android.view.inputmethod.ExtractedTextRequest
 import com.andmx.ui2.theme.WorkbenchSheet
 import com.andmx.ui2.settings.ResourceSearchField
@@ -460,7 +461,7 @@ fun Composer(
         }
 
         val colors = MaterialTheme.colorScheme
-        val shape = rememberMochiAnimatedCornerShape(if (inputFocused) 22.dp else 34.dp)
+        val shape = rememberMochiAnimatedCornerShape(if (inputFocused) 18.dp else 24.dp)
         val replies = contextChips.filter { it.kind == ContextChipKind.MESSAGE }
         val hasFiles = attachments.isNotEmpty() || contextChips.any { it.kind != ContextChipKind.MESSAGE }
         VoiceCapsuleBar(voiceState)
@@ -470,53 +471,11 @@ fun Composer(
         ExtensionSlotHost(ExtensionSlotIds.COMPOSER_STATUS, Modifier.fillMaxWidth())
         if (planOverlayActive) PlanOverlayChip(onExit = onExitPlanMode)
         MochiSurface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().border(1.dp, if (inputFocused) colors.outline else colors.outlineVariant, shape),
             shape = shape,
-            color = colors.surfaceContainer,
+            color = colors.surface,
         ) {
-            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    PlusMenu(
-                        onAddAttachment = onAddAttachment,
-                        onProjectImport = onProjectImport,
-                        onAddDocument = onAddDocument,
-                        onAddVideo = onAddVideo,
-                        onPasteClipboardImage = onPasteClipboardImage,
-                        onInsertMention = onInsertMention,
-                        onInsertConversation = onInsertConversation,
-                        onInsertCommand = onInsertCommand,
-                        onInsertSkill = onInsertSkill,
-                    )
-                    ModelPill(
-                        modelLabel = modelLabel,
-                        selectedModel = selectedModel,
-                        activeProviderId = activeProviderId,
-                        providers = providers,
-                        onSwitchModel = onSwitchModel,
-                        expanded = modelMenuOpen,
-                        onExpandedChange = { modelMenuOpen = it },
-                        onManageModels = onManageModels,
-                        reasoning = reasoning,
-                        effort = reasoningEffort,
-                        onSelectEffort = onReasoningSelected,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (inputHistory.isNotEmpty()) {
-                        InputHistoryMenu(history = inputHistory, onPick = onPickHistory)
-                    }
-                    if (inputFocused || value.isNotEmpty()) {
-                        CircleIcon(Icons.Outlined.OpenInFull, tr("全屏编辑")) {
-                            keyboard.selection()?.let { editing = fieldValue.copy(selection = it) }
-                            editFull = true
-                        }
-                    }
-                    if (!workbench.slim) VoiceMicButton(voiceState)
-                    if (isLoading && canSend) StopButton(onStop)
-                }
+            Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                 key(draftId, revision) {
                     InterceptPlatformTextInput(keyboard) {
                         MochiComposerBar(
@@ -609,6 +568,48 @@ fun Composer(
                             },
                         )
                     }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    PlusMenu(
+                        onAddAttachment = onAddAttachment,
+                        onProjectImport = onProjectImport,
+                        onAddDocument = onAddDocument,
+                        onAddVideo = onAddVideo,
+                        onPasteClipboardImage = onPasteClipboardImage,
+                        onInsertMention = onInsertMention,
+                        onInsertConversation = onInsertConversation,
+                        onInsertCommand = onInsertCommand,
+                        onInsertSkill = onInsertSkill,
+                    )
+                    ModelPill(
+                        modelLabel = modelLabel,
+                        selectedModel = selectedModel,
+                        activeProviderId = activeProviderId,
+                        providers = providers,
+                        onSwitchModel = onSwitchModel,
+                        expanded = modelMenuOpen,
+                        onExpandedChange = { modelMenuOpen = it },
+                        onManageModels = onManageModels,
+                        reasoning = reasoning,
+                        effort = reasoningEffort,
+                        onSelectEffort = onReasoningSelected,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (inputHistory.isNotEmpty()) {
+                        InputHistoryMenu(history = inputHistory, onPick = onPickHistory)
+                    }
+                    if (inputFocused || value.isNotEmpty()) {
+                        CircleIcon(Icons.Outlined.OpenInFull, tr("全屏编辑")) {
+                            keyboard.selection()?.let { editing = fieldValue.copy(selection = it) }
+                            editFull = true
+                        }
+                    }
+                    if (!workbench.slim) VoiceMicButton(voiceState)
+                    if (isLoading && canSend) StopButton(onStop)
                 }
             }
         }
@@ -715,10 +716,9 @@ private fun PlusMenu(
     onInsertSkill: () -> Unit,
 ) {
     val sheet = rememberMochiSheetState(initial = MochiSheetDetent.Large)
-    MochiComposerIconButton(
-        onClick = sheet::show,
-        colors = MochiComposerBarDefaults.colors(buttonContainer = MaterialTheme.colorScheme.primary, buttonContent = MaterialTheme.colorScheme.onPrimary),
-    ) { Icon(Icons.Outlined.Add, tr("添加上下文"), tint = MaterialTheme.colorScheme.onPrimary) }
+    ActionIcon(onClick = sheet::show, modifier = Modifier.size(40.dp)) {
+        Icon(Icons.Outlined.Add, tr("添加上下文"), Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+    }
     MochiSheet(
         state = sheet,
         presentation = MochiSheetPresentation.Adaptive,
@@ -914,7 +914,7 @@ private fun ModelPill(
             ) { label ->
                 Text(
                     tr(label.ifBlank { "选择模型" }),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = if (label.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -1091,7 +1091,7 @@ private fun QueueButton(guide: Boolean, onSend: () -> Unit) {
 
 @Composable
 private fun CircleIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
-    ActionIcon(onClick = onClick, modifier = Modifier.size(44.dp), style = MochiButtonStyle.Tonal) {
+    ActionIcon(onClick = onClick, modifier = Modifier.size(40.dp), style = MochiButtonStyle.Text) {
         Icon(
             icon,
             contentDescription = tr(desc),

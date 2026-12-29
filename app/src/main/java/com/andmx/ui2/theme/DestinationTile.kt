@@ -4,8 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +28,6 @@ internal fun DestinationTile(
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     accent: Boolean = false,
     compact: Boolean = false,
 ) {
@@ -39,8 +36,8 @@ internal fun DestinationTile(
     val pressed by source.collectIsPressedAsState()
     val corners = rememberMochiAnimatedCornerShape(when {
         pressed -> 12.dp
-        compact -> 21.dp
-        else -> 28.dp
+        compact -> 18.dp
+        else -> 16.dp
     })
     val ink = if (accent) palette.onPrimaryContainer else palette.onSurface
     MochiSurface(
@@ -48,11 +45,11 @@ internal fun DestinationTile(
         shape = corners,
         color = if (accent) palette.primaryContainer else palette.surface,
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = if (compact) 4.dp else 16.dp, vertical = if (compact) 10.dp else 15.dp),
-            horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start,
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (compact) Arrangement.Center else Arrangement.SpaceBetween) {
+        if (compact) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 MochiMorphBox(
                     shape = when {
                         pressed -> MochiExpressiveShapes.Circle
@@ -61,18 +58,21 @@ internal fun DestinationTile(
                     },
                     colors = if (accent) MochiMorphBoxDefaults.colors(palette.primary, palette.onPrimary)
                         else MochiMorphBoxDefaults.colors(palette.primaryContainer, palette.onPrimaryContainer),
-                    modifier = Modifier.size(if (compact) 38.dp else 42.dp),
+                    modifier = Modifier.size(34.dp),
                 ) {
-                    Icon(icon, null, Modifier.size(22.dp), tint = if (accent) palette.onPrimary else palette.onPrimaryContainer)
+                    Icon(icon, null, Modifier.size(20.dp), tint = if (accent) palette.onPrimary else palette.onPrimaryContainer)
                 }
-                if (!compact) Icon(Icons.Outlined.NorthEast, null, Modifier.size(18.dp), tint = ink)
+                Spacer(Modifier.height(6.dp))
+                Text(title, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-            Text(title, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
-                color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (!compact && !subtitle.isNullOrBlank()) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+        } else {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(icon, null, Modifier.size(22.dp), tint = ink)
+                Text(title, style = MaterialTheme.typography.titleMedium, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

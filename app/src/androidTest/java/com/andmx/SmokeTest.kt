@@ -191,6 +191,11 @@ class SmokeTest {
         compose.onNodeWithContentDescription("切换侧边栏").assertIsDisplayed().performClick()
         compose.onNodeWithText("全局搜索").assertIsDisplayed()
         compose.onNodeWithText("运行中心").assertIsDisplayed()
+        compose.onNodeWithText("进行中", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("视图与排序").assertIsDisplayed().performClick()
+        compose.onNodeWithText("更新时间").assertIsDisplayed()
+        compose.onNodeWithText("归档任务").performClick()
+        compose.onNodeWithContentDescription("返回任务").assertIsDisplayed().performClick()
         compose.onNodeWithText("设置").assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("全局搜索").assertIsNotDisplayed()

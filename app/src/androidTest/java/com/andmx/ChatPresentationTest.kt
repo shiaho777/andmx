@@ -22,6 +22,8 @@ import com.andmx.ui2.chat.MessageBubble
 import com.andmx.ui2.chat.ReasoningCard
 import com.andmx.ui2.chat.ReasoningItem
 import com.andmx.ui2.chat.TaskMenu
+import com.andmx.ui2.chat.TurnEntry
+import com.andmx.ui2.chat.TurnNavigator
 import com.andmx.ui2.markdown.CodeBlockThemed
 import com.andmx.ui2.markdown.CodeThemes
 import com.andmx.ui2.settings.tr
@@ -35,6 +37,27 @@ import org.junit.runner.RunWith
 class ChatPresentationTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun turnMenuJumpsByNumberAndCloses() {
+        var target = 0
+        compose.setContent {
+            AndMX2Theme {
+                TurnNavigator(
+                    turn = 2,
+                    total = 2,
+                    onPrev = {},
+                    onNext = {},
+                    turns = listOf(TurnEntry(1, "First question", 0, 2, 1), TurnEntry(2, "Follow-up", 3, 4, 0)),
+                    onJumpToTurn = { target = it },
+                )
+            }
+        }
+        compose.onNodeWithText(tr("回合") + " 2/2").assertIsDisplayed().performClick()
+        compose.onNodeWithText("First question").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, target) }
+        compose.onNodeWithText("Follow-up").assertDoesNotExist()
+    }
 
     @Test
     fun reasoningKeepsManualExpansionWhenStreamingEndsAndHistoryOmitsUnknownDuration() {

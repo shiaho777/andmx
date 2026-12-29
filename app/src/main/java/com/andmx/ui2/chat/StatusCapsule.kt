@@ -1,11 +1,11 @@
 package com.andmx.ui2.chat
 
+import androidx.compose.ui.platform.LocalDensity
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.AndMXType
 import com.andmx.ui2.theme.Chrome
-import com.andmx.ui2.theme.blockSurface
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -88,6 +88,7 @@ fun StatusCapsule(
     compactRunning: Boolean = false,
     compactResult: String? = null,
     modifier: Modifier = Modifier,
+    turnNavigation: (@Composable () -> Unit)? = null,
 ) {
     val hasSteps = planSteps.isNotEmpty()
     val activeWorkflows = activeWorkflowRuns(workflows)
@@ -97,8 +98,17 @@ fun StatusCapsule(
 
     val hasProgress = goal.hasGoal || hasSteps || activeWorkflows.isNotEmpty() ||
         runningAgents > 0 || gitInfo?.branch?.isNotBlank() == true
+    val needsFullWidth = contextPct > 0.85f || activeWorkflows.isNotEmpty() || runningAgents > 0 ||
+        (hasSteps && !gitInfo?.branch.isNullOrBlank()) || LocalDensity.current.fontScale > 1.3f
     val anythingToShow = hasProgress || subAgents.isNotEmpty() || contextTokens > 0 || turnMetrics != null
-    if (!anythingToShow) return
+    if (!anythingToShow) {
+        if (turnNavigation != null) {
+            Box(modifier.fillMaxWidth().padding(horizontal = Chrome.gutter), contentAlignment = Alignment.CenterEnd) {
+                turnNavigation()
+            }
+        }
+        return
+    }
 
     // auto 默认收起（用户可手动展开），
     // expanded 强制展开，collapsed 强制收起。
@@ -113,101 +123,104 @@ fun StatusCapsule(
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = Chrome.gutter, vertical = 4.dp),
+            .padding(horizontal = Chrome.gutter),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .blockSurface(shape = Chrome.inset)
-                .pressAction { expanded = !expanded }
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (activeWorkflows.isNotEmpty()) {
-                val first = activeWorkflows.first()
-                StatusDot(Icons.Outlined.AccountTree, MaterialTheme.colorScheme.tertiary)
-                Text(
-                    first.task.ifBlank { first.runId },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 180.dp),
-                )
-                Text(
-                    first.status.name,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                )
-                if (activeWorkflows.size > 1) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).heightIn(min = 40.dp).clip(Chrome.control)
+                    .pressAction { expanded = !expanded }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (activeWorkflows.isNotEmpty()) {
+                    val first = activeWorkflows.first()
+                    StatusDot(Icons.Outlined.AccountTree, MaterialTheme.colorScheme.tertiary)
                     Text(
-                        "+${activeWorkflows.size - 1}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                val done = planSteps.count { it.status == UpdatePlanTool.StepStatus.COMPLETED }
-                val total = planSteps.size
-                if (goal.hasGoal) StatusDot(Icons.Outlined.Flag, MaterialTheme.colorScheme.tertiary)
-                if (hasSteps) {
-                    StatusDot(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.primary)
-                    Text(
-                        "$done/$total",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (runningAgents > 0) {
-                    StatusDot(Icons.Outlined.AccountTree, MaterialTheme.colorScheme.secondary)
-                    Text(tr("$runningAgents 代理"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                val branch = gitInfo?.branch.orEmpty()
-                if (branch.isNotBlank()) {
-                    StatusDot(Icons.Outlined.Commit, MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        branch,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        first.task.ifBlank { first.runId },
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 120.dp),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    if ((gitInfo?.dirtyFileCount ?: 0) > 0) {
+                    Text(
+                        first.status.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    )
+                    if (activeWorkflows.size > 1) {
                         Text(
-                            "●${gitInfo?.dirtyFileCount}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                            "+${activeWorkflows.size - 1}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    val ahead = gitInfo?.ahead ?: 0
-                    val behind = gitInfo?.behind ?: 0
-                    if (ahead > 0 || behind > 0) {
+                } else {
+                    val done = planSteps.count { it.status == UpdatePlanTool.StepStatus.COMPLETED }
+                    val total = planSteps.size
+                    if (goal.hasGoal) StatusDot(Icons.Outlined.Flag, MaterialTheme.colorScheme.tertiary)
+                    if (hasSteps) {
+                        StatusDot(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.primary)
                         Text(
-                            (if (ahead > 0) "↑$ahead " else "") + (if (behind > 0) "↓$behind" else ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            "$done/$total",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (runningAgents > 0) {
+                        StatusDot(Icons.Outlined.AccountTree, MaterialTheme.colorScheme.secondary)
+                        Text(tr("$runningAgents 代理"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val branch = gitInfo?.branch.orEmpty()
+                    if (branch.isNotBlank()) {
+                        StatusDot(Icons.Outlined.Commit, MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            branch,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if ((gitInfo?.dirtyFileCount ?: 0) > 0) {
+                            Text(
+                                "●${gitInfo?.dirtyFileCount}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                            )
+                        }
+                        val ahead = gitInfo?.ahead ?: 0
+                        val behind = gitInfo?.behind ?: 0
+                        if (ahead > 0 || behind > 0) {
+                            Text(
+                                (if (ahead > 0) "↑$ahead " else "") + (if (behind > 0) "↓$behind" else ""),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            )
+                        }
                     }
                 }
+                if (!hasProgress) {
+                    Text(tr("任务详情"), style = MaterialTheme.typography.labelMedium)
+                }
+                if (contextPct > 0.85f) {
+                    Text(tr("上下文即将用满"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                }
+                Icon(
+                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    null,
+                    Modifier.size(14.dp).rotate(chevronRotation).alpha(0.7f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            if (!hasProgress) {
-                Text(tr("任务详情"), style = MaterialTheme.typography.labelMedium)
-            }
-            Spacer(Modifier.weight(1f))
-            if (contextPct > 0.85f) {
-                Text(tr("上下文即将用满"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-            }
-            Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                null,
-                Modifier.size(14.dp).rotate(chevronRotation).alpha(0.7f),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!needsFullWidth) turnNavigation?.invoke()
+        }
+        if (needsFullWidth && turnNavigation != null) {
+            Box(Modifier.align(Alignment.End)) { turnNavigation() }
         }
 
         AnimatedVisibility(

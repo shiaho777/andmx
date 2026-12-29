@@ -1,8 +1,9 @@
 package com.andmx.ui2.settings.pages
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedVisibility
 import com.andmx.ui2.theme.LocalMotion
-import com.andmx.ui2.theme.TonalAction
+import com.andmx.ui2.theme.TextAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -321,9 +322,9 @@ internal fun ChatDisplayPage(onBack: () -> Unit) {
 internal fun AdvancedSettings(initiallyOpen: Boolean = false, content: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(initiallyOpen) }
     val motion = LocalMotion.current
-    TonalAction(
+    TextAction(
         onClick = { expanded = !expanded },
-        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         Text(tr(if (expanded) "收起高级选项" else "展开高级选项"))
         Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)

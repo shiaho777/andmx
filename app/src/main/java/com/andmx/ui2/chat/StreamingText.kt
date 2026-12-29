@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.AndMXType
 import ui.feice.mochi.m3.M3LoadingIndicator
 import androidx.compose.foundation.background
 import com.andmx.ui2.theme.LocalMotion
@@ -41,7 +42,7 @@ fun StreamingText(
                 markdown = text,
                 streaming = isStreaming,
                 contentColor = contentColor,
-                bodySizeSp = if (muted) 13.5f else 15f,
+                bodySizeSp = if (muted) AndMXType.chatBodyMuted.fontSize.value else AndMXType.chatBody.fontSize.value,
                 highlightRanges = highlightRanges,
                 selectionActions = selectionActions,
             )

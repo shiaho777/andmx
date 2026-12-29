@@ -110,4 +110,5 @@
     <string name="str_slim_preview">导出预览</string>
     <string name="str_slim_about_subtitle">项目文档、许可证与反馈</string>
     <string name="str_slim_commands">斜杠命令</string>
+    <string name="str_task_view_sort">视图与排序</string>
 </resources>

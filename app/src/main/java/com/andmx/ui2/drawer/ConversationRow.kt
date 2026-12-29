@@ -1,5 +1,7 @@
 package com.andmx.ui2.drawer
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
 import com.andmx.ui2.theme.ActionMenu
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -79,13 +80,13 @@ fun ConversationRow(
 ) {
     val unread = conversation.unreadAt != null
     var menuOpen by remember { mutableStateOf(false) }
-    val shape = rememberMochiAnimatedCornerShape(if (selected || menuOpen) 23.dp else 14.dp)
+    val shape = rememberMochiAnimatedCornerShape(if (selected || menuOpen) 14.dp else 10.dp)
     val selection by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = LocalMotion.current.defaultEffects,
         label = "taskSelection",
     )
-    val bg = lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primaryContainer, selection)
+    val bg = lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.primaryContainer, selection)
     val titleColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
     val ts = activityTimestamp(
@@ -118,7 +119,7 @@ fun ConversationRow(
                 )
                 .then(
                     if (multiLine) Modifier.padding(vertical = 10.dp)
-                    else Modifier.height(56.dp),
+                    else Modifier.heightIn(min = 52.dp),
                 )
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +170,7 @@ fun ConversationRow(
                 Column(Modifier.weight(1f)) {
                     Text(
                         title,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = titleColor,
@@ -207,7 +208,7 @@ fun ConversationRow(
             } else {
                 Text(
                     title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = titleColor,

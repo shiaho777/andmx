@@ -1,5 +1,6 @@
 package com.andmx.ui2.settings
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,15 +39,15 @@ fun SettingRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
-            Text(tr(title), style = MaterialTheme.typography.bodyLarge)
+            Text(tr(title), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
             if (description != null) {
                 Text(
                     tr(description),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp)
                 )
@@ -96,18 +97,18 @@ fun StackedSettingRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp)
+            .padding(vertical = 10.dp)
     ) {
-        Text(tr(title), style = MaterialTheme.typography.bodyLarge)
+        Text(tr(title), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
         if (description != null) {
             Text(
                 tr(description),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         control()
     }
 }

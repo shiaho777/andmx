@@ -1,13 +1,12 @@
 package com.andmx.ui2.drawer
 
+import androidx.compose.material3.HorizontalDivider
 import com.andmx.ui2.settings.ResourceSearchField
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.foundation.layout.size
-import com.andmx.ui2.theme.DestinationTile
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.Settings
-import com.andmx.ui2.theme.TonalAction
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -75,7 +74,6 @@ import com.andmx.workspace.ChangeTracker
 import com.andmx.workspace.ProjectManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import ui.feice.mochi.basic.MochiChip
 
 private const val VISIBLE_LIMIT = 20
 
@@ -249,6 +247,9 @@ fun ConversationDrawer(
     val runningCount = remember(conversations, streamingConversationIds) {
         conversations.count { it.id in streamingConversationIds }
     }
+    LaunchedEffect(runningCount) {
+        if (runningCount == 0) showRunningOnly = false
+    }
     val groupKeys = remember(conversations, taskGroups, viewMode) {
         buildGroupKeys(conversations, taskGroups, viewMode)
     }
@@ -312,15 +313,15 @@ fun ConversationDrawer(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp)
-                                .padding(top = 12.dp, bottom = 6.dp),
+                                .padding(top = 8.dp),
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Text("AndMX", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                                TonalAction(onClick = { closeAnd(onOpenSettings) }) {
+                                TextAction(onClick = { closeAnd(onOpenSettings) }) {
                                     Icon(Icons.Outlined.Settings, null, Modifier.size(19.dp))
                                     Text(tr("设置"))
                                 }
@@ -329,15 +330,13 @@ fun ConversationDrawer(
                                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                DestinationTile(tr("全局搜索"), Icons.Outlined.Search, { closeAnd(onOpenSearch) },
-                                    Modifier.weight(1f), compact = true, accent = true)
-                                DestinationTile(tr("运行中心"), Icons.Outlined.TaskAlt, { closeAnd(onOpenRuns) },
-                                    Modifier.weight(1f), compact = true)
+                                DrawerShortcut(tr("全局搜索"), Icons.Outlined.Search) { closeAnd(onOpenSearch) }
+                                DrawerShortcut(tr("运行中心"), Icons.Outlined.TaskAlt) { closeAnd(onOpenRuns) }
                                 if (!com.andmx.android.Workbench.read().slim) {
-                                    DestinationTile(tr("技能"), Icons.Outlined.AutoAwesome, { closeAnd(onOpenSkills) },
-                                        Modifier.weight(1f), compact = true)
+                                    DrawerShortcut(tr("技能"), Icons.Outlined.AutoAwesome) { closeAnd(onOpenSkills) }
                                 }
                             }
+                            HorizontalDivider(Modifier.padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
                             ExtensionSlotHost(ExtensionSlotIds.SIDE_PANE_LAUNCHER, Modifier.fillMaxWidth())
                         }
                     }
@@ -354,7 +353,10 @@ fun ConversationDrawer(
                             drawerPrefs.edit().putString(KEY_SORT_MODE, it.name).apply()
                         },
                         allExpanded = collapsedGroups.isEmpty(),
-                        canToggleExpand = !showArchived,
+                        canToggleExpand = groupKeys.isNotEmpty(),
+                        runningCount = runningCount,
+                        runningOnly = showRunningOnly,
+                        onToggleRunning = { showRunningOnly = !showRunningOnly },
                         onToggleExpandAll = {
                             if (collapsedGroups.isEmpty()) collapseAll(groupKeys) else expandAll()
                         },
@@ -381,25 +383,8 @@ fun ConversationDrawer(
                         Spacer(Modifier.height(2.dp))
                     }
 
-                    if (!showArchived) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            MochiChip(
-                                selected = !showRunningOnly,
-                                onClick = { showRunningOnly = false },
-                                label = tr("全部"),
-                            )
-                            MochiChip(
-                                selected = showRunningOnly,
-                                onClick = { showRunningOnly = true },
-                                label = "${tr("进行中")} ($runningCount)",
-                            )
-                        }
-                    }
                     val source = if (showArchived) archived else conversations
-                    val onlyRunning = !showArchived && showRunningOnly
+                    val onlyRunning = !showArchived && runningCount > 0 && showRunningOnly
                     val filtered = remember(source, searchTerm, messageMatches, onlyRunning, streamingConversationIds, sortMode) {
                         val active = if (onlyRunning) source.filter { it.id in streamingConversationIds } else source
                         if (searchTerm.isBlank()) {

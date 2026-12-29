@@ -38,7 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.workspace.ProjectManager
-import com.andmx.ui2.theme.TonalAction
+import com.andmx.ui2.theme.TextAction
 import ui.feice.mochi.basic.MochiSearchBar
 
 @Composable
@@ -60,7 +60,6 @@ fun EmptyWorkspaceHeader(
     modifier: Modifier = Modifier,
 ) {
     val showBranch = hasWorkspace && isGitRepo && branch.isNotBlank()
-    val branchLabel = branch
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -68,28 +67,26 @@ fun EmptyWorkspaceHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
-        WorkspacePill(
+        WorkspaceSelector(
             label = if (hasWorkspace) projectName.ifBlank { tr("当前工作区") } else tr("选择项目"),
             path = hostPath,
             candidates = candidates,
             onSelectWorkspace = onSelectWorkspace,
             onOpenFolder = onOpenFolder,
             onOpenRemote = onOpenRemote,
-            modifier = Modifier.widthIn(max = 150.dp),
+            modifier = Modifier.weight(1f, fill = false).widthIn(max = 150.dp),
         )
         if (showBranch) {
-            BranchPill(
-                branch = branchLabel,
+            BranchSelector(
+                branch = branch,
                 dirty = hasChanges,
                 dirtyFileCount = dirtyFileCount,
                 onClick = onPickBranch,
-                modifier = Modifier
-                    .padding(start = 0.dp)
-                    .widthIn(max = 140.dp),
+                modifier = Modifier.weight(1f, fill = false).widthIn(max = 140.dp),
             )
         }
         if (showBranch && (hasChanges || ahead > 0)) {
-            PillButton(
+            WorkspaceAction(
                 icon = Icons.Outlined.CloudUpload,
                 text = tr("提交"),
                 onClick = onGitActions,
@@ -100,7 +97,7 @@ fun EmptyWorkspaceHeader(
 }
 
 @Composable
-private fun WorkspacePill(
+private fun WorkspaceSelector(
     label: String,
     path: String?,
     candidates: List<String>,
@@ -113,7 +110,7 @@ private fun WorkspacePill(
     var query by remember { mutableStateOf("") }
 
     Box(modifier) {
-        PillButton(
+        WorkspaceAction(
             icon = if (path?.startsWith("ssh://") == true) Icons.Outlined.Dns else Icons.Outlined.Folder,
             text = label,
             onClick = {
@@ -219,14 +216,14 @@ private fun WorkspacePill(
 }
 
 @Composable
-private fun BranchPill(
+private fun BranchSelector(
     branch: String,
     dirty: Boolean,
     dirtyFileCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PillButton(
+    WorkspaceAction(
         icon = Icons.Outlined.AccountTree,
         text = branch,
         onClick = onClick,
@@ -241,7 +238,7 @@ private fun BranchPill(
 }
 
 @Composable
-private fun PillButton(
+private fun WorkspaceAction(
     icon: ImageVector,
     text: String,
     onClick: () -> Unit,
@@ -249,9 +246,9 @@ private fun PillButton(
     trailing: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    TonalAction(
+    TextAction(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 48.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Icon(
@@ -265,7 +262,7 @@ private fun PillButton(
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 6.dp),
+            modifier = Modifier.weight(1f, fill = false).padding(start = 6.dp),
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (trailing != null) {

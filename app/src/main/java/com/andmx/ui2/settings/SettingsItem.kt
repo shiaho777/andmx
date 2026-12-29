@@ -28,10 +28,14 @@ fun SettingsItem(
         onClick = onClick,
         chevron = showArrow,
         leadingStyle = MochiListLeadingStyle.Tile,
-        leadingSize = 42.dp,
+        leadingSize = 36.dp,
         leading = {
-            MochiListIconTile(colors.primaryContainer, contentColor = colors.onPrimaryContainer, size = 42.dp, cornerRadius = 16.dp) {
-                Icon(icon, null, Modifier.size(23.dp), tint = colors.onPrimaryContainer)
+            if (subtitle == null) {
+                Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+            } else {
+                MochiListIconTile(colors.primaryContainer, contentColor = colors.onPrimaryContainer, size = 36.dp, cornerRadius = 12.dp) {
+                    Icon(icon, null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
+                }
             }
         },
     )

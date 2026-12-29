@@ -1,17 +1,13 @@
 package com.andmx.ui2.settings
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import com.andmx.ui2.settings.pages.AdvancedSettings
 import com.andmx.ui2.settings.pages.DiagnosticsItem
 import com.andmx.exec.alpine.RuntimeRecovery
 import androidx.compose.ui.platform.LocalContext
 import ui.feice.mochi.navigation.MochiLargeTitleScaffold
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
-import com.andmx.ui2.theme.DestinationTile
 import com.andmx.ui2.theme.settleContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -90,7 +86,6 @@ import com.andmx.ui2.settings.pages.WorkspaceIgnorePage
 import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.PageTransition
-import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListSection
@@ -259,7 +254,7 @@ private fun SettingsHome(
             modifier = Modifier.widthIn(max = Chrome.maxReadingWidth).fillMaxSize(),
             background = MaterialTheme.colorScheme.background,
             navigationIcon = {
-                ActionIcon(onClick = onClose, style = MochiButtonStyle.Tonal) {
+                ActionIcon(onClick = onClose) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
                 }
             },
@@ -279,34 +274,7 @@ private fun SettingsHome(
                 )
             } else {
                 Column(Modifier.settleContent(query.isBlank())) {
-                    if (query.isBlank()) {
-                        SettingsTiles(filtered.first().second, onOpen)
-                        SettingsList(filtered.drop(1), onOpen, concise = true)
-                    } else {
-                        SettingsList(filtered, onOpen)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsTiles(pages: List<SettingsPage>, onOpen: (SettingsPage) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        pages.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { page ->
-                    DestinationTile(
-                        title = tr(page.title),
-                        icon = page.icon,
-                        onClick = { onOpen(page) },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        accent = page == SettingsPage.GENERAL,
-                    )
+                    SettingsList(filtered, onOpen, concise = query.isBlank())
                 }
             }
         }
@@ -319,16 +287,22 @@ private fun SettingsList(
     onOpen: (SettingsPage) -> Unit,
     concise: Boolean = false,
 ) {
-    groups.forEach { (title, items) ->
+    val rowModifier = if (concise && LocalDensity.current.fontScale <= 1.15f) {
+        Modifier.heightIn(max = 60.dp)
+    } else Modifier
+    groups.forEachIndexed { index, (title, items) ->
         MochiListSection(
-            header = title.takeIf { it.isNotBlank() }?.let { tr(it) },
-            modifier = Modifier.padding(top = 16.dp),
+            header = title.takeIf { !concise && it.isNotBlank() }?.let { tr(it) },
+            modifier = Modifier.padding(top = if (concise && index == 0) 0.dp else 16.dp),
             colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface),
         ) {
             items.forEach { item ->
                 key(item) {
-                    if (concise) SettingsItem(item.icon, item.title, onClick = { onOpen(item) })
-                    else SettingsLink(item) { onOpen(item) }
+                    if (concise) {
+                        SettingsItem(item.icon, item.title, onClick = { onOpen(item) }, modifier = rowModifier)
+                    } else {
+                        SettingsLink(item) { onOpen(item) }
+                    }
                 }
             }
         }

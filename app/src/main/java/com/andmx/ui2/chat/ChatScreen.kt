@@ -108,7 +108,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.m3.M3LoadingIndicator
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1131,7 +1130,7 @@ fun ChatScreen(
                     modifier = Modifier
                         .widthIn(max = Chrome.maxReadingWidth)
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = Chrome.gutter, vertical = 6.dp)
                         .then(composerBoundsModifier),
                 )
             }
@@ -1142,7 +1141,7 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ActionIcon(onClick = { drawerOpen = !drawerOpen }, modifier = Modifier.size(46.dp), style = MochiButtonStyle.Tonal) {
+                ActionIcon(onClick = { drawerOpen = !drawerOpen }, modifier = Modifier.size(46.dp)) {
                     Icon(Icons.Outlined.Menu, tr("切换侧边栏"))
                 }
                 Column(
@@ -1313,79 +1312,74 @@ fun ChatScreen(
                         TextAction(onClick = ::closeFind) { Text(tr("关闭")) }
                     }
                 }
+                val timelineScope = rememberCoroutineScope()
+                val turnNavigation: (@Composable () -> Unit)? = if (userAnchorIndices.size > 1) {
+                    {
+                        var rank by remember(userAnchorIndices) { mutableIntStateOf(0) }
+                        var jumping by remember(userAnchorIndices) { mutableStateOf(false) }
+                        LaunchedEffect(listState, userAnchorIndices) {
+                            snapshotFlow {
+                                val visible = listState.layoutInfo.visibleItemsInfo
+                                navigatorRank(
+                                    anchors = userAnchorIndices,
+                                    topVisibleIndex = visible.maxOfOrNull { it.index } ?: 0,
+                                    atBottom = listState.firstVisibleItemIndex == 0 &&
+                                        listState.firstVisibleItemScrollOffset == 0,
+                                )
+                            }.collect { derived ->
+                                if (!jumping) rank = derived
+                            }
+                        }
+                        fun jumpTo(next: Int) {
+                            val clamped = next.coerceIn(0, userAnchorIndices.lastIndex)
+                            if (clamped == rank && clamped != 0) return
+                            rank = clamped
+                            jumping = true
+                            timelineScope.launch {
+                                try {
+                                    if (clamped == 0) {
+                                        viewport.latest()
+                                    } else {
+                                        viewport.following = false
+                                        listState.scrollAnchorToTop(userAnchorIndices[clamped])
+                                    }
+                                } finally {
+                                    jumping = false
+                                }
+                            }
+                        }
+                        LaunchedEffect(turnDelta) {
+                            if (turnDelta == 0) return@LaunchedEffect
+                            val dir = turnDelta
+                            turnDelta = 0
+                            jumpTo(rank + dir)
+                        }
+                        val turnEntries = remember(timelineReversed) {
+                            val raw = TurnIndex.from(timelineReversed)
+                            raw.map { it.copy(number = raw.size - it.number + 1) }
+                        }
+                        TurnNavigator(
+                            turn = userAnchorIndices.size - rank,
+                            total = userAnchorIndices.size,
+                            onPrev = { jumpTo(rank + 1) },
+                            onNext = { jumpTo(rank - 1) },
+                            turns = turnEntries,
+                            onJumpToTurn = { number ->
+                                jumpTo(userAnchorIndices.size - number)
+                            },
+                        )
+                    }
+                } else null
                 MochiToolbarScaffold(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     background = MaterialTheme.colorScheme.background,
                     toolbar = {
-                        val timelineScope = rememberCoroutineScope()
-                        if (userAnchorIndices.size > 1) {
-                            var rank by remember(userAnchorIndices) { mutableIntStateOf(0) }
-                            var jumping by remember(userAnchorIndices) { mutableStateOf(false) }
-                            LaunchedEffect(listState, userAnchorIndices) {
-                                snapshotFlow {
-                                    val visible = listState.layoutInfo.visibleItemsInfo
-                                    navigatorRank(
-                                        anchors = userAnchorIndices,
-                                        topVisibleIndex = visible.maxOfOrNull { it.index } ?: 0,
-                                        atBottom = listState.firstVisibleItemIndex == 0 &&
-                                            listState.firstVisibleItemScrollOffset == 0,
-                                    )
-                                }.collect { derived ->
-                                    if (!jumping) rank = derived
-                                }
-                            }
-                            fun jumpTo(next: Int) {
-                                val clamped = next.coerceIn(0, userAnchorIndices.lastIndex)
-                                if (clamped == rank && clamped != 0) return
-                                rank = clamped
-                                jumping = true
-                                timelineScope.launch {
-                                    try {
-                                        if (clamped == 0) {
-                                            viewport.latest()
-                                        } else {
-                                            viewport.following = false
-                                            listState.scrollAnchorToTop(userAnchorIndices[clamped])
-                                        }
-                                    } finally {
-                                        jumping = false
-                                    }
-                                }
-                            }
-                            LaunchedEffect(turnDelta) {
-                                if (turnDelta == 0) return@LaunchedEffect
-                                val dir = turnDelta
-                                turnDelta = 0
-                                jumpTo(rank + dir)
-                            }
-                            val turnEntries = remember(timelineReversed) {
-                                val raw = TurnIndex.from(timelineReversed)
-                                raw.map { it.copy(number = raw.size - it.number + 1) }
-                            }
-                            TurnNavigator(
-                                turn = userAnchorIndices.size - rank,
-                                total = userAnchorIndices.size,
-                                onPrev = { jumpTo(rank + 1) },
-                                onNext = { jumpTo(rank - 1) },
-                                turns = turnEntries,
-                                onJumpToTurn = { number ->
-                                    jumpTo(userAnchorIndices.size - number)
-                                },
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 14.dp, bottom = 6.dp),
-                            )
-                        }
                         val showBackToBottom by remember(viewport) {
                             derivedStateOf { viewport.restored && !viewport.following && listState.canScrollBackward }
                         }
-                        Column(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 8.dp),
-                        ) {
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = showBackToBottom,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                             enter = fadeIn(motion.enter) + slideInVertically(motion.enterOffset) { it / 3 },
                             exit = fadeOut(motion.enter) + slideOutVertically(motion.enterOffset) { it / 3 },
                         ) {
@@ -1419,7 +1413,6 @@ fun ChatScreen(
                                 )
                             }
                         }
-                        }
                     },
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -1429,7 +1422,7 @@ fun ChatScreen(
                             overscrollEffect = overscroll,
                             contentPadding = PaddingValues(
                                 top = 14.dp,
-                                bottom = if (userAnchorIndices.size > 1) 36.dp else 4.dp,
+                                bottom = 4.dp,
                             ),
                             modifier = Modifier
                                 .nestedScroll(viewport.scrollConnection)
@@ -1635,6 +1628,7 @@ fun ChatScreen(
                     viewModel.refreshWorkflowRuns()
                 }
                 StatusCapsule(
+                    turnNavigation = turnNavigation,
                     modifier = Modifier.widthIn(max = Chrome.maxReadingWidth).align(Alignment.CenterHorizontally),
                     goal = goal,
                     onPauseGoal = viewModel::pauseGoal,

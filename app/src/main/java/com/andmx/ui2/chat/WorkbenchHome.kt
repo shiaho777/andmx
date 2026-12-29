@@ -63,7 +63,7 @@ internal fun TaskSuggestions(
     val motion = LocalMotion.current
     AnimatedVisibility(visible, modifier = modifier, enter = motion.riseIn(), exit = motion.riseOut()) {
         BoxWithConstraints(Modifier.widthIn(max = Chrome.maxReadingWidth).fillMaxWidth()) {
-            val compact = maxHeight < 126.dp
+            val compact = maxWidth < 320.dp
             Row(
                 Modifier.padding(horizontal = Chrome.gutter, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -102,5 +102,5 @@ private fun RowScope.Suggestion(
     primary: Boolean,
     onClick: () -> Unit,
 ) {
-    DestinationTile(label, icon, onClick, Modifier.weight(1f), compact = compact, accent = primary)
+    DestinationTile(label, icon, onClick, Modifier.weight(1f), accent = primary, compact = compact)
 }
