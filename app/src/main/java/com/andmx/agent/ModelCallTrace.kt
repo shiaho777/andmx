@@ -1,11 +1,13 @@
 package com.andmx.agent
 
+import kotlinx.coroutines.CoroutineDispatcher
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import android.content.Context
 import com.andmx.data.DiagnosticText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -13,7 +15,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 模型调用轨迹：逐次 LLM 调用的可回放记录。
@@ -113,17 +114,16 @@ object ModelCallTrace {
      * their own with a unique file so unrelated test classes cannot race on
      * the process-wide object.
      */
-    internal class Store {
+    internal class Store(dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+        private class Snapshot(val file: File, val calls: List<Call>)
+
         private val _calls = kotlinx.coroutines.flow.MutableStateFlow<List<Call>>(emptyList())
         val calls: kotlinx.coroutines.flow.StateFlow<List<Call>> = _calls
 
-        private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val ioScope = CoroutineScope(SupervisorJob() + dispatcher)
         private val writeMutex = Mutex()
-        @Volatile private var traceFile: File? = null
-        @Volatile private var stateVersion = 0L
-        @Volatile private var persistedVersion = -1L
-        @Volatile private var stateEpoch = 0L
-        private val pendingWrites = AtomicInteger(0)
+        private var traceFile: File? = null
+        private var pending: Snapshot? = null
         private var seqCounter = 0L
 
         fun install(file: File) {
@@ -136,13 +136,8 @@ object ModelCallTrace {
                     it.copy(inputPreview = DiagnosticText.clean(it.inputPreview), outputPreview = DiagnosticText.clean(it.outputPreview))
                 }
                 seqCounter = loaded.maxOfOrNull { it.seq } ?: 0L
-                persistedVersion = stateVersion
-                if (loaded != _calls.value) {
-                    val migrated = _calls.value
-                    val version = ++stateVersion
-                    val epoch = stateEpoch
-                    ioScope.launch { persist(migrated, version, epoch) }
-                }
+                pending = null
+                if (loaded != _calls.value) scheduleWrite()
             }
         }
 
@@ -173,33 +168,21 @@ object ModelCallTrace {
             )
             val next = (_calls.value + call).takeLast(MAX_CALLS)
             _calls.value = next
-            val version = ++stateVersion
-            val epoch = stateEpoch
-            pendingWrites.incrementAndGet()
-            ioScope.launch {
-                try {
-                    persist(next, version, epoch)
-                } finally {
-                    pendingWrites.decrementAndGet()
-                }
-            }
+            scheduleWrite()
             call
         }
 
         fun clear() {
             synchronized(this) {
                 _calls.value = emptyList()
-                val version = ++stateVersion
-                val epoch = stateEpoch
-                pendingWrites.incrementAndGet()
-                ioScope.launch {
-                    try {
-                        persist(emptyList(), version, epoch)
-                    } finally {
-                        pendingWrites.decrementAndGet()
-                    }
-                }
+                scheduleWrite()
             }
+        }
+
+        private fun scheduleWrite() {
+            val file = traceFile ?: return
+            pending = Snapshot(file, _calls.value)
+            ioScope.launch { persist() }
         }
 
         fun summary(): Pair<Int, Int> {
@@ -207,36 +190,39 @@ object ModelCallTrace {
             return list.size to list.sumOf { it.totalTokens }
         }
 
-        suspend fun flush() {
-            persist(_calls.value, stateVersion, stateEpoch)
-            val deadline = System.currentTimeMillis() + 5_000
-            while (pendingWrites.get() > 0 && System.currentTimeMillis() < deadline) {
-                delay(2)
-            }
-            persist(_calls.value, stateVersion, stateEpoch)
-        }
+        suspend fun flush() = persist()
 
         fun resetInMemory() {
             synchronized(this) {
                 traceFile = null
+                pending = null
                 _calls.value = emptyList()
                 seqCounter = 0L
-                stateVersion = 0L
-                persistedVersion = -1L
-                stateEpoch += 1
             }
         }
 
-        private suspend fun persist(calls: List<Call>, version: Long, epoch: Long) {
-            val file = traceFile ?: return
+        private suspend fun persist() {
             writeMutex.withLock {
-                if (epoch != stateEpoch) return
-                if (version < persistedVersion) return
-                val text = runCatching { codec.encodeToString(calls) }.getOrElse { return }
-                runCatching {
-                    file.parentFile?.mkdirs()
-                    file.writeText(text)
-                }.onSuccess { persistedVersion = version }
+                while (true) {
+                    val snapshot = synchronized(this) { pending } ?: return
+                    val file = snapshot.file
+                    val directory = file.absoluteFile.parentFile ?: return
+                    runCatching {
+                        directory.mkdirs()
+                        val temp = File.createTempFile("model-traces-", ".tmp", directory)
+                        try {
+                            temp.writeText(codec.encodeToString(snapshot.calls))
+                            synchronized(this) {
+                                if (pending === snapshot) {
+                                    Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                                    pending = null
+                                }
+                            }
+                        } finally {
+                            temp.delete()
+                        }
+                    }.getOrElse { return }
+                }
             }
         }
     }

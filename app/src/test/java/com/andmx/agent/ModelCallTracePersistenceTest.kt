@@ -1,5 +1,7 @@
 package com.andmx.agent
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlin.coroutines.CoroutineContext
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
@@ -60,6 +62,27 @@ class ModelCallTracePersistenceTest {
         store.flush()
         assertTrue("fixture-value" !in traceFile.readText())
         assertEquals("world", decode().single().outputPreview)
+    }
+
+    @Test
+    fun delayedMigrationCannotRewriteAFileAfterFlush() = runBlocking {
+        record()
+        store.flush()
+        traceFile.writeText(traceFile.readText().replace("hello", "secret=fixture-value"))
+        val queued = ArrayDeque<Runnable>()
+        val delayed = ModelCallTrace.Store(object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                queued.addLast(block)
+            }
+        })
+        delayed.install(traceFile)
+        delayed.flush()
+        assertTrue("fixture-value" !in traceFile.readText())
+        assertEquals("world", decode().single().outputPreview)
+        assertTrue(queued.isNotEmpty())
+        traceFile.writeText("[]")
+        while (queued.isNotEmpty()) queued.removeFirst().run()
+        assertTrue(decode().isEmpty())
     }
 
     @Test
