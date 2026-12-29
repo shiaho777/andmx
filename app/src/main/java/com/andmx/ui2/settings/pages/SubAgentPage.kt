@@ -1,5 +1,7 @@
 package com.andmx.ui2.settings.pages
 
+import com.andmx.ui2.theme.WorkbenchSheet
+import ui.feice.mochi.basic.MochiSheetHeader
 import com.andmx.ui2.theme.ActionMenu
 import com.andmx.ui2.theme.menuAction
 import androidx.compose.material.icons.outlined.MoreVert
@@ -8,7 +10,6 @@ import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.ContentMenu
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiRoundedRectangle
-import com.andmx.ui2.theme.SheetSystemBars
 import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.PageTransition
 import com.andmx.ui2.theme.ActionIcon
@@ -42,8 +43,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import java.io.File
 import androidx.compose.material3.ListItem
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -170,15 +169,9 @@ fun SubAgentPage(onBack: () -> Unit) {
     }
 
     if (showFolderSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showFolderSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            SheetSystemBars()
+        WorkbenchSheet(onDismiss = { showFolderSheet = false }) {
+            MochiSheetHeader(title = tr("用户子智能体目录"))
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-                Text(tr("用户子智能体目录"),
-                    style = MaterialTheme.typography.titleMedium,
-                )
                 Text(
                     folderPath,
                     style = MaterialTheme.typography.bodySmall,

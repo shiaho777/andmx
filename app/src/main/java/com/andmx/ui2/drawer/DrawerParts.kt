@@ -82,19 +82,6 @@ fun NewTaskButton(onClick: () -> Unit) {
 }
 
 @Composable
-fun DrawerQuickAction(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    MochiListRow(
-        title = label,
-        onClick = onClick,
-        leading = { Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary) },
-    )
-}
-
-@Composable
 fun ViewModeSegmented(
     viewMode: ViewMode,
     onViewChange: (ViewMode) -> Unit,

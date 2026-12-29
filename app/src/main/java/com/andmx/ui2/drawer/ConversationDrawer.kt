@@ -1,5 +1,11 @@
 package com.andmx.ui2.drawer
 
+import androidx.compose.foundation.layout.size
+import com.andmx.ui2.theme.DestinationTile
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Settings
+import com.andmx.ui2.theme.TonalAction
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -71,8 +77,6 @@ import com.andmx.workspace.ProjectManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.list.MochiListCard
-import ui.feice.mochi.list.MochiListDefaults
 
 private const val VISIBLE_LIMIT = 20
 
@@ -279,8 +283,8 @@ fun ConversationDrawer(
         gesturesEnabled = open || drawerState.isOpen,
         drawerContent = {
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            val left = if (rtl) 22.dp else 0.dp
-            val right = if (rtl) 0.dp else 22.dp
+            val left = if (rtl) 32.dp else 0.dp
+            val right = if (rtl) 0.dp else 32.dp
             ModalDrawerSheet(
                 drawerState = drawerState,
                 drawerContainerColor = MaterialTheme.colorScheme.background,
@@ -328,24 +332,29 @@ fun ConversationDrawer(
                                 .padding(horizontal = 8.dp)
                                 .padding(top = 12.dp, bottom = 6.dp),
                         ) {
-                            NewTaskButton(onClick = ::newTask)
-                            Spacer(Modifier.height(10.dp))
-                            MochiListCard(colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface)) {
-                                DrawerQuickAction(
-                                    icon = Icons.Outlined.Search,
-                                    label = tr("搜索任务"),
-                                    onClick = { searchOpen = true },
-                                )
-                                DrawerQuickAction(
-                                    icon = Icons.Outlined.Terminal,
-                                    label = tr("搜索命令"),
-                                    onClick = { closeAnd(onOpenSearch) },
-                                )
-                                if (!com.andmx.android.Workbench.read().slim) DrawerQuickAction(
-                                    icon = Icons.Outlined.AutoAwesome,
-                                    label = tr("技能"),
-                                    onClick = { closeAnd(onOpenSkills) },
-                                )
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text("AndMX", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                                TonalAction(onClick = { closeAnd(onOpenSettings) }) {
+                                    Icon(Icons.Outlined.Settings, null, Modifier.size(19.dp))
+                                    Text(tr("设置"))
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                DestinationTile(tr("搜索任务"), Icons.Outlined.Search, { searchOpen = true },
+                                    Modifier.weight(1f), compact = true, accent = true)
+                                DestinationTile(tr("搜索命令"), Icons.Outlined.Terminal, { closeAnd(onOpenSearch) },
+                                    Modifier.weight(1f), compact = true)
+                                if (!com.andmx.android.Workbench.read().slim) {
+                                    DestinationTile(tr("技能"), Icons.Outlined.AutoAwesome, { closeAnd(onOpenSkills) },
+                                        Modifier.weight(1f), compact = true)
+                                }
                             }
                             ExtensionSlotHost(ExtensionSlotIds.SIDE_PANE_LAUNCHER, Modifier.fillMaxWidth())
                         }
@@ -544,9 +553,13 @@ fun ConversationDrawer(
                         )
                     }
 
-                    DrawerFooter(
-                        onOpenSettings = { closeAnd(onOpenSettings) },
-                    )
+                    if (searchOpen || showArchived) {
+                        DrawerFooter(onOpenSettings = { closeAnd(onOpenSettings) })
+                    } else {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            NewTaskButton(onClick = ::newTask)
+                        }
+                    }
                     } // end tasks pane
                 }
             }

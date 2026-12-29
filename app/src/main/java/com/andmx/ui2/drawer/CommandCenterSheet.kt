@@ -1,6 +1,7 @@
 package com.andmx.ui2.drawer
 
-import com.andmx.ui2.theme.SheetSystemBars
+import com.andmx.ui2.theme.WorkbenchSheet
+import ui.feice.mochi.basic.MochiSheetHeader
 import com.andmx.ui2.settings.ResourceSearchField
 import com.andmx.ui2.settings.tr
 import androidx.compose.foundation.layout.Arrangement
@@ -13,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import com.andmx.ui2.theme.AndMXType
-import com.andmx.ui2.theme.Chrome
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bolt
@@ -27,9 +26,6 @@ import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListRow
@@ -74,7 +69,6 @@ fun CommandCenterSheet(
     onInsertFile: (String) -> Unit = {},
 ) {
     if (!open) return
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val filtered = remember(query, items) {
@@ -99,27 +93,14 @@ fun CommandCenterSheet(
         else files.filter { it.contains(q, true) }.take(8)
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = Chrome.sheet,
-    ) {
-        SheetSystemBars()
+    WorkbenchSheet(onDismiss = onDismiss) {
+        MochiSheetHeader(title = tr("搜索"))
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
-            Text(tr("搜索"),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = AndMXType.stat.fontSize,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            )
-            Spacer(Modifier.height(10.dp))
             ResourceSearchField(
                 value = query,
                 onValueChange = { query = it },

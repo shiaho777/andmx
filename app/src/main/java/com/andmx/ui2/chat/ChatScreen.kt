@@ -1,5 +1,11 @@
 package com.andmx.ui2.chat
 
+import ui.feice.mochi.basic.MochiToolbarScaffold
+import ui.feice.mochi.effect.mask.MochiFadeEdges
+import ui.feice.mochi.effect.mask.mochiFadeMask
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.heightIn
+import com.andmx.ui2.theme.settleContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.itemsIndexed
 import ui.feice.mochi.basic.MochiMessagePosition
@@ -7,12 +13,6 @@ import ui.feice.mochi.list.withMochiItemAnimation
 import ui.feice.mochi.effect.overscroll.rememberMochiOverscrollEffect
 import ui.feice.mochi.effect.overscroll.mochiContainedScroll
 import com.andmx.ui2.theme.WorkbenchDialog
-import com.andmx.ui2.theme.ActionMenu
-import com.andmx.ui2.theme.menuAction
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.FileOpen
 import com.andmx.ui2.theme.pressAction
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -43,20 +43,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Commit
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -277,7 +271,6 @@ fun ChatScreen(
 
     val lastBrowserUrl by viewModel.lastBrowserUrl.collectAsState()
     var browserTarget by remember(currentConversationId) { mutableStateOf<String?>(null) }
-    var showActionsMenu by remember { mutableStateOf(false) }
     var showBackgroundTasks by remember { mutableStateOf(false) }
     var selectionError by remember { mutableStateOf<String?>(null) }
     var sideChatExcerpt by remember { mutableStateOf<String?>(null) }
@@ -1007,30 +1000,6 @@ fun ChatScreen(
                 Composer(
                     draftId = currentConversationId,
                     inputFocusRequester = composerFocus,
-                    contextHeader = if (isEmpty) {
-                        {
-                            EmptyWorkspaceHeader(
-                                hasWorkspace = hostPath != null,
-                                projectName = projectName,
-                                hostPath = hostPath,
-                                branch = branch,
-                                isGitRepo = gitInfo?.isRepo == true,
-                                hasChanges = gitInfo?.hasChanges == true,
-                                dirtyFileCount = gitInfo?.dirtyFileCount ?: 0,
-                                ahead = gitInfo?.ahead ?: 0,
-                                candidates = remember(hostPath) { viewModel.workspaceCandidates() },
-                                onSelectWorkspace = { viewModel.selectProject(it) },
-                                onOpenFolder = { workspacePicker.launch(null) },
-                                onOpenRemote = { showRemoteDialog = true },
-                                onPickBranch = { showBranchDialog = true },
-                                onGitActions = {
-                                    dirtyFilesCache = emptyList()
-                                    viewModel.refreshGitInfo()
-                                    showGitActions = true
-                                },
-                            )
-                        }
-                    } else null,
                     onManageModels = {
                         settingsInitialPage = SettingsPage.MODEL
                         showSettings = true
@@ -1162,78 +1131,49 @@ fun ChatScreen(
                     modifier = Modifier
                         .widthIn(max = Chrome.maxReadingWidth)
                         .fillMaxWidth()
-                        .padding(horizontal = Chrome.gutter, vertical = 8.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                         .then(composerBoundsModifier),
                 )
             }
 
-            TopAppBar(
-                title = {
-                    Column(Modifier.padding(start = 8.dp)) {
-                        Text(
-                            if (isEmpty) "AndMX"
-                            else conversationTitle.ifBlank { projectName.ifBlank { "AndMX" } },
-                            style = if (isEmpty) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                        if (timeline.isNotEmpty() && projectName.isNotBlank()) {
-                            Text(
-                                projectName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    ActionIcon(onClick = { drawerOpen = !drawerOpen }, modifier = Modifier.padding(start = 8.dp), style = MochiButtonStyle.Tonal) {
-                        Icon(Icons.Outlined.Menu, tr("切换侧边栏"))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    actionIconContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
-                actions = {
-                    ActionMenu(
-                        expanded = showActionsMenu,
-                        onExpandedChange = { showActionsMenu = it },
-                        label = tr("更多操作"),
-                        icon = Icons.Outlined.MoreVert,
-                        modifier = Modifier.padding(end = 8.dp),
-                        size = 44.dp,
-                        tonal = true,
-                        items = buildList {
-                            if (!isEmpty && !restoringConversation) {
-                                add(menuAction(tr("在任务中查找"), Icons.Outlined.Search) { openFind() })
-                            }
-                            add(menuAction(tr("浏览器"), Icons.Outlined.Language) { browserTarget = lastBrowserUrl })
-                            if (gitInfo?.isRepo == true) {
-                                add(menuAction(tr("Git 操作"), Icons.Outlined.Commit) {
-                                    dirtyFilesCache = emptyList()
-                                    viewModel.refreshGitInfo()
-                                    showGitActions = true
-                                })
-                            }
-                            if (currentConversationId > 0L) {
-                                add(menuAction(tr("分享对话"), Icons.Outlined.Share, divider = true) { viewModel.shareConversation() })
-                                add(menuAction(tr("分享对话文本文件"), Icons.Outlined.Description) { viewModel.sharePortableConversation() })
-                            }
-                            add(menuAction(tr("从文件导入对话并继续"), Icons.Outlined.FileOpen) {
-                                sessionFilePicker.launch(arrayOf("application/json", "application/octet-stream"))
-                            })
-                        },
+            Row(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ActionIcon(onClick = { drawerOpen = !drawerOpen }, modifier = Modifier.size(46.dp), style = MochiButtonStyle.Tonal) {
+                    Icon(Icons.Outlined.Menu, tr("切换侧边栏"))
+                }
+                Column(
+                    Modifier.weight(1f).settleContent(currentConversationId),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        if (isEmpty) "AndMX" else conversationTitle.ifBlank { projectName.ifBlank { "AndMX" } },
+                        style = if (isEmpty) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
-                },
-            )
-
-            if (!isEmpty) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (!isEmpty && projectName.isNotBlank()) {
+                        Text(projectName, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+                TaskMenu(
+                    onFind = if (!isEmpty && !restoringConversation) ::openFind else null,
+                    onBrowser = { browserTarget = lastBrowserUrl },
+                    onGit = if (gitInfo?.isRepo != true) null else ({
+                        dirtyFilesCache = emptyList()
+                        viewModel.refreshGitInfo()
+                        showGitActions = true
+                    }),
+                    onShare = if (currentConversationId > 0L) ({ viewModel.shareConversation() }) else null,
+                    onExport = if (currentConversationId > 0L) ({ viewModel.sharePortableConversation() }) else null,
+                    onImport = { sessionFilePicker.launch(arrayOf("application/json", "application/octet-stream")) },
+                )
+            }
             ExtensionSlotHost(ExtensionSlotIds.NAV_PRIMARY, Modifier.fillMaxWidth())
 
             if (restoringConversation) {
@@ -1244,6 +1184,30 @@ fun ChatScreen(
                     M3LoadingIndicator(Modifier.size(24.dp), size = 24.dp)
                 }
             } else if (isEmpty) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.widthIn(max = Chrome.maxReadingWidth).padding(horizontal = Chrome.gutter)) {
+                        EmptyWorkspaceHeader(
+                            hasWorkspace = hostPath != null,
+                            projectName = projectName,
+                            hostPath = hostPath,
+                            branch = branch,
+                            isGitRepo = gitInfo?.isRepo == true,
+                            hasChanges = gitInfo?.hasChanges == true,
+                            dirtyFileCount = gitInfo?.dirtyFileCount ?: 0,
+                            ahead = gitInfo?.ahead ?: 0,
+                            candidates = remember(hostPath) { viewModel.workspaceCandidates() },
+                            onSelectWorkspace = { viewModel.selectProject(it) },
+                            onOpenFolder = { workspacePicker.launch(null) },
+                            onOpenRemote = { showRemoteDialog = true },
+                            onPickBranch = { showBranchDialog = true },
+                            onGitActions = {
+                                dirtyFilesCache = emptyList()
+                                viewModel.refreshGitInfo()
+                                showGitActions = true
+                            },
+                        )
+                    }
+                }
                 WorkbenchTitle(
                     Modifier.weight(1f),
                     drafting = hasDraft(),
@@ -1348,310 +1312,319 @@ fun ChatScreen(
                         TextAction(onClick = ::closeFind) { Text(tr("关闭")) }
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                val overscroll = rememberMochiOverscrollEffect()
-                LazyColumn(
-                    state = listState,
-                    overscrollEffect = overscroll,
-                    contentPadding = PaddingValues(
-                        top = 8.dp,
-                        bottom = if (userAnchorIndices.size > 1) 36.dp else 4.dp,
-                    ),
-                    modifier = Modifier
-                        .nestedScroll(viewport.scrollConnection)
-                        .mochiContainedScroll(overscroll)
-                        .align(Alignment.TopCenter)
-                        .widthIn(max = Chrome.maxReadingWidth)
-                        .fillMaxWidth(),
-                    reverseLayout = true,
-                ) {
-                    withMochiItemAnimation().itemsIndexed(
-                        items = timelineReversed,
-                        key = { _, item -> item.stableId },
-                        contentType = { _, item -> item.javaClass },
-                    ) { index, item ->
-                        Box {
-                            when (item) {
-                                is TimelineItem.Message -> {
-                                    if (item.message.role == "compact") {
-                                        CompactMarkerRow(item.message.content)
-                                        return@Box
-                                    }
-                                    val findMi = findMessageIndexById[item.message.id]
-                                    val bubbleHighlights = if (findOpen && findMi != null) {
-                                        ChatFind.highlightsFor(findHits, findMi, activeFindIndex)
-                                    } else emptyList()
-                                    Column {
-                                        val shown = if (item.message.isStreaming) {
-                                            val frame by viewModel.liveAssistant.frame.collectAsState()
-                                            if (frame.first == item.message.id.toString()) {
-                                                item.message.copy(content = streamPresentation(frame.first, frame.second, motion.baseMs > 0))
-                                            } else item.message
-                                        } else item.message
-                                        fun adjacent(offset: Int): Boolean {
-                                            val other = timelineReversed.getOrNull(index + offset) as? TimelineItem.Message
-                                            return other != null && !other.message.isProcess && !shown.isProcess &&
-                                                other.message.role == shown.role
+                MochiToolbarScaffold(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    background = MaterialTheme.colorScheme.background,
+                    toolbar = {
+                        val timelineScope = rememberCoroutineScope()
+                        if (userAnchorIndices.size > 1) {
+                            var rank by remember(userAnchorIndices) { mutableIntStateOf(0) }
+                            var jumping by remember(userAnchorIndices) { mutableStateOf(false) }
+                            LaunchedEffect(listState, userAnchorIndices) {
+                                snapshotFlow {
+                                    val visible = listState.layoutInfo.visibleItemsInfo
+                                    navigatorRank(
+                                        anchors = userAnchorIndices,
+                                        topVisibleIndex = visible.maxOfOrNull { it.index } ?: 0,
+                                        atBottom = listState.firstVisibleItemIndex == 0 &&
+                                            listState.firstVisibleItemScrollOffset == 0,
+                                    )
+                                }.collect { derived ->
+                                    if (!jumping) rank = derived
+                                }
+                            }
+                            fun jumpTo(next: Int) {
+                                val clamped = next.coerceIn(0, userAnchorIndices.lastIndex)
+                                if (clamped == rank && clamped != 0) return
+                                rank = clamped
+                                jumping = true
+                                timelineScope.launch {
+                                    try {
+                                        if (clamped == 0) {
+                                            viewport.latest()
+                                        } else {
+                                            viewport.following = false
+                                            listState.scrollAnchorToTop(userAnchorIndices[clamped])
                                         }
-                                        MessageBubble(
-                                            message = shown,
-                                            position = MochiMessagePosition.of(joinsPrevious = adjacent(1), joinsNext = adjacent(-1)),
-                                            fileExists = previewFileExists,
-                                            mergedCodeComments = turnCodeComments[item.message.id],
-                                            highlightRanges = bubbleHighlights,
-                                            selectionActions = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
-                                                SelectionActions(
-                                                    onCopy = { viewModel.copyMessage(it) },
-                                                    onQuote = { text ->
-                                                        val quote = ChatFind.quote(text)
-                                                        if (quote.isNotEmpty()) {
-                                                            inputText = if (inputText.isBlank()) quote else inputText.trimEnd() + "\n" + quote
+                                    } finally {
+                                        jumping = false
+                                    }
+                                }
+                            }
+                            LaunchedEffect(turnDelta) {
+                                if (turnDelta == 0) return@LaunchedEffect
+                                val dir = turnDelta
+                                turnDelta = 0
+                                jumpTo(rank + dir)
+                            }
+                            val turnEntries = remember(timelineReversed) {
+                                val raw = TurnIndex.from(timelineReversed)
+                                raw.map { it.copy(number = raw.size - it.number + 1) }
+                            }
+                            TurnNavigator(
+                                turn = userAnchorIndices.size - rank,
+                                total = userAnchorIndices.size,
+                                onPrev = { jumpTo(rank + 1) },
+                                onNext = { jumpTo(rank - 1) },
+                                turns = turnEntries,
+                                onJumpToTurn = { number ->
+                                    jumpTo(userAnchorIndices.size - number)
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 14.dp, bottom = 6.dp),
+                            )
+                        }
+                        val showBackToBottom by remember(viewport) {
+                            derivedStateOf { viewport.restored && !viewport.following && listState.canScrollBackward }
+                        }
+                        Column(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 8.dp),
+                        ) {
+                        AnimatedVisibility(
+                            visible = showBackToBottom,
+                            enter = fadeIn(motion.enter) + slideInVertically(motion.enterOffset) { it / 3 },
+                            exit = fadeOut(motion.enter) + slideOutVertically(motion.enterOffset) { it / 3 },
+                        ) {
+                            Row(
+                                Modifier
+                                    .clip(MochiRoundedRectangle(16.dp))
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        MochiRoundedRectangle(16.dp),
+                                    )
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                                    )
+                                    .pressAction {
+                                        timelineScope.launch { viewport.latest() }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.KeyboardArrowDown,
+                                    tr("回到底部"),
+                                    Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                )
+                                Text(tr("回到底部"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 2.dp),
+                                )
+                            }
+                        }
+                        }
+                    },
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        val overscroll = rememberMochiOverscrollEffect()
+                        LazyColumn(
+                            state = listState,
+                            overscrollEffect = overscroll,
+                            contentPadding = PaddingValues(
+                                top = 14.dp,
+                                bottom = if (userAnchorIndices.size > 1) 36.dp else 4.dp,
+                            ),
+                            modifier = Modifier
+                                .nestedScroll(viewport.scrollConnection)
+                                .mochiContainedScroll(overscroll)
+                                .mochiFadeMask(
+                                    edges = MochiFadeEdges(top = 14.dp),
+                                    amount = { if (listState.canScrollForward) 1f else 0f },
+                                )
+                                .widthIn(max = Chrome.maxReadingWidth)
+                                .fillMaxWidth(),
+                            reverseLayout = true,
+                        ) {
+                            withMochiItemAnimation().itemsIndexed(
+                                items = timelineReversed,
+                                key = { _, item -> item.stableId },
+                                contentType = { _, item -> item.javaClass },
+                            ) { index, item ->
+                                Box {
+                                    when (item) {
+                                        is TimelineItem.Message -> {
+                                            if (item.message.role == "compact") {
+                                                CompactMarkerRow(item.message.content)
+                                                return@Box
+                                            }
+                                            val findMi = findMessageIndexById[item.message.id]
+                                            val bubbleHighlights = if (findOpen && findMi != null) {
+                                                ChatFind.highlightsFor(findHits, findMi, activeFindIndex)
+                                            } else emptyList()
+                                            Column {
+                                                val shown = if (item.message.isStreaming) {
+                                                    val frame by viewModel.liveAssistant.frame.collectAsState()
+                                                    if (frame.first == item.message.id.toString()) {
+                                                        item.message.copy(content = streamPresentation(frame.first, frame.second, motion.baseMs > 0))
+                                                    } else item.message
+                                                } else item.message
+                                                fun adjacent(offset: Int): Boolean {
+                                                    val other = timelineReversed.getOrNull(index + offset) as? TimelineItem.Message
+                                                    return other != null && !other.message.isProcess && !shown.isProcess &&
+                                                        other.message.role == shown.role
+                                                }
+                                                MessageBubble(
+                                                    message = shown,
+                                                    position = MochiMessagePosition.of(joinsPrevious = adjacent(1), joinsNext = adjacent(-1)),
+                                                    fileExists = previewFileExists,
+                                                    mergedCodeComments = turnCodeComments[item.message.id],
+                                                    highlightRanges = bubbleHighlights,
+                                                    selectionActions = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
+                                                        SelectionActions(
+                                                            onCopy = { viewModel.copyMessage(it) },
+                                                            onQuote = { text ->
+                                                                val quote = ChatFind.quote(text)
+                                                                if (quote.isNotEmpty()) {
+                                                                    inputText = if (inputText.isBlank()) quote else inputText.trimEnd() + "\n" + quote
+                                                                }
+                                                            },
+                                                            onAnnotate = { annotated ->
+                                                                if (annotated.isNotEmpty()) {
+                                                                    inputText = if (inputText.isBlank()) annotated else inputText.trimEnd() + "\n" + annotated
+                                                                }
+                                                            },
+                                                            onSideChat = if (
+                                                                item.message.role == "assistant" &&
+                                                                !item.message.isProcess &&
+                                                                !isLoading
+                                                            ) {
+                                                                { sideChatExcerpt = it }
+                                                            } else null,
+                                                        )
+                                                    } else null,
+                                                    onCopy = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
+                                                        {
+                                                            if (item.message.role == "user") {
+                                                                viewModel.copyMessage(item.message.content)
+                                                            } else {
+                                                                viewModel.copyTurnLog(item.message.id)
+                                                            }
                                                         }
-                                                    },
-                                                    onAnnotate = { annotated ->
-                                                        if (annotated.isNotEmpty()) {
-                                                            inputText = if (inputText.isBlank()) annotated else inputText.trimEnd() + "\n" + annotated
-                                                        }
-                                                    },
-                                                    onSideChat = if (
+                                                    } else null,
+                                                    onBranch = if (
                                                         item.message.role == "assistant" &&
+                                                        !item.message.isStreaming &&
                                                         !item.message.isProcess &&
                                                         !isLoading
                                                     ) {
-                                                        { sideChatExcerpt = it }
+                                                        { viewModel.branchFromMessage(item.message.id) }
+                                                    } else null,
+                                                    onRegenerate = if (
+                                                        item.message.role == "assistant" &&
+                                                        !item.message.isStreaming &&
+                                                        !item.message.isProcess &&
+                                                        !isLoading
+                                                    ) {
+                                                        { retryId = item.message.id }
+                                                    } else null,
+                                                    onEdit = if (
+                                                        item.message.role == "user" &&
+                                                        !isLoading &&
+                                                        item.message.content.isNotBlank()
+                                                    ) {
+                                                        {
+                                                            val text = viewModel.beginEditUserMessage(item.message.id)
+                                                            if (text != null) inputText = text
+                                                        }
+                                                    } else null,
+                                                    isEditing = item.message.id == editingMessageId,
+                                                    onQuote = if (
+                                                        !item.message.isStreaming &&
+                                                        !item.message.isProcess &&
+                                                        item.message.content.isNotBlank()
+                                                    ) {
+                                                        {
+                                                            selectionError = viewModel.addMessageSelection(
+                                                                item.message.id,
+                                                                item.message.role,
+                                                                item.message.content,
+                                                            )
+                                                        }
+                                                    } else null,
+                                                    onSideChat = if (
+                                                        item.message.role == "assistant" &&
+                                                        !item.message.isStreaming &&
+                                                        !item.message.isProcess &&
+                                                        item.message.content.isNotBlank() &&
+                                                        !isLoading
+                                                    ) {
+                                                        { sideChatExcerpt = item.message.content }
+                                                    } else null,
+                                                    onFeedback = if (
+                                                        item.message.role == "assistant" &&
+                                                        !item.message.isStreaming &&
+                                                        !item.message.isProcess
+                                                    ) {
+                                                        { v -> viewModel.setMessageFeedback(item.message.id, v) }
                                                     } else null,
                                                 )
-                                            } else null,
-                                            onCopy = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
-                                                {
-                                                    if (item.message.role == "user") {
-                                                        viewModel.copyMessage(item.message.content)
-                                                    } else {
-                                                        viewModel.copyTurnLog(item.message.id)
+                                                versionsByPrompt[item.message.id]?.let { group ->
+                                                    val at = group.indexOfFirst { it.conversationId == currentConversationId }
+                                                    Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                                                        TextAction(enabled = at > 0, onClick = {
+                                                            val target = group[at - 1]
+                                                            versionTarget = target
+                                                            viewModel.switchToConversation(target.conversationId)
+                                                        }) { Text(tr("上一版")) }
+                                                        Text("${at + 1} / ${group.size}", style = MaterialTheme.typography.labelMedium)
+                                                        TextAction(enabled = at < group.lastIndex, onClick = {
+                                                            val target = group[at + 1]
+                                                            versionTarget = target
+                                                            viewModel.switchToConversation(target.conversationId)
+                                                        }) { Text(tr("下一版")) }
                                                     }
                                                 }
-                                            } else null,
-                                            onBranch = if (
-                                                item.message.role == "assistant" &&
-                                                !item.message.isStreaming &&
-                                                !item.message.isProcess &&
-                                                !isLoading
-                                            ) {
-                                                { viewModel.branchFromMessage(item.message.id) }
-                                            } else null,
-                                            onRegenerate = if (
-                                                item.message.role == "assistant" &&
-                                                !item.message.isStreaming &&
-                                                !item.message.isProcess &&
-                                                !isLoading
-                                            ) {
-                                                { retryId = item.message.id }
-                                            } else null,
-                                            onEdit = if (
-                                                item.message.role == "user" &&
-                                                !isLoading &&
-                                                item.message.content.isNotBlank()
-                                            ) {
-                                                {
-                                                    val text = viewModel.beginEditUserMessage(item.message.id)
-                                                    if (text != null) inputText = text
-                                                }
-                                            } else null,
-                                            isEditing = item.message.id == editingMessageId,
-                                            onQuote = if (
-                                                !item.message.isStreaming &&
-                                                !item.message.isProcess &&
-                                                item.message.content.isNotBlank()
-                                            ) {
-                                                {
-                                                    selectionError = viewModel.addMessageSelection(
-                                                        item.message.id,
-                                                        item.message.role,
-                                                        item.message.content,
-                                                    )
-                                                }
-                                            } else null,
-                                            onSideChat = if (
-                                                item.message.role == "assistant" &&
-                                                !item.message.isStreaming &&
-                                                !item.message.isProcess &&
-                                                item.message.content.isNotBlank() &&
-                                                !isLoading
-                                            ) {
-                                                { sideChatExcerpt = item.message.content }
-                                            } else null,
-                                            onFeedback = if (
-                                                item.message.role == "assistant" &&
-                                                !item.message.isStreaming &&
-                                                !item.message.isProcess
-                                            ) {
-                                                { v -> viewModel.setMessageFeedback(item.message.id, v) }
-                                            } else null,
-                                        )
-                                        versionsByPrompt[item.message.id]?.let { group ->
-                                            val at = group.indexOfFirst { it.conversationId == currentConversationId }
-                                            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                                                TextAction(enabled = at > 0, onClick = {
-                                                    val target = group[at - 1]
-                                                    versionTarget = target
-                                                    viewModel.switchToConversation(target.conversationId)
-                                                }) { Text(tr("上一版")) }
-                                                Text("${at + 1} / ${group.size}", style = MaterialTheme.typography.labelMedium)
-                                                TextAction(enabled = at < group.lastIndex, onClick = {
-                                                    val target = group[at + 1]
-                                                    versionTarget = target
-                                                    viewModel.switchToConversation(target.conversationId)
-                                                }) { Text(tr("下一版")) }
                                             }
                                         }
+                                        is TimelineItem.Tool -> ToolCallCard(
+                                            item.tool,
+                                            workflowStatus = { viewModel.workflowStatusLine(it) },
+                                            changedPaths = changedPaths,
+                                        )
+                                        is TimelineItem.ToolGroup -> ToolGroupCard(
+                                            item.tools,
+                                            workflowStatus = { viewModel.workflowStatusLine(it) },
+                                            changedPaths = changedPaths,
+                                        )
+                                        is TimelineItem.Reasoning -> {
+                                            val row = item.item
+                                            if (row.isStreaming) {
+                                                val frame by viewModel.liveReasoning.frame.collectAsState()
+                                                ReasoningCard(if (frame.first == row.id) row.copy(content = frame.second) else row)
+                                            } else ReasoningCard(row)
+                                        }
+                                        is TimelineItem.Working -> WorkingIndicator(retryStatus)
+                                        is TimelineItem.TurnProcess -> TurnProcessRow(
+                                            fold = item.fold,
+                                            expanded = item.fold.sortKey in expandedFolds,
+                                            onToggle = {
+                                                val key = item.fold.sortKey
+                                                if (key in expandedFolds) {
+                                                    manuallyExpandedFolds -= key
+                                                    if (key == searchFold) suppressSearchFold = true
+                                                } else {
+                                                    manuallyExpandedFolds += key
+                                                }
+                                            },
+                                        )
+                                        is TimelineItem.Approval -> ApprovalTimelineCard(item.item)
+                                        is TimelineItem.SubAgent -> SubAgentTimelineCard(item = item.agent)
+                                        is TimelineItem.GoalVerify -> GoalVerifyRow(item = item.item)
                                     }
                                 }
-                                is TimelineItem.Tool -> ToolCallCard(
-                                    item.tool,
-                                    workflowStatus = { viewModel.workflowStatusLine(it) },
-                                    changedPaths = changedPaths,
-                                )
-                                is TimelineItem.ToolGroup -> ToolGroupCard(
-                                    item.tools,
-                                    workflowStatus = { viewModel.workflowStatusLine(it) },
-                                    changedPaths = changedPaths,
-                                )
-                                is TimelineItem.Reasoning -> {
-                                    val row = item.item
-                                    if (row.isStreaming) {
-                                        val frame by viewModel.liveReasoning.frame.collectAsState()
-                                        ReasoningCard(if (frame.first == row.id) row.copy(content = frame.second) else row)
-                                    } else ReasoningCard(row)
-                                }
-                                is TimelineItem.Working -> WorkingIndicator(retryStatus)
-                                is TimelineItem.TurnProcess -> TurnProcessRow(
-                                    fold = item.fold,
-                                    expanded = item.fold.sortKey in expandedFolds,
-                                    onToggle = {
-                                        val key = item.fold.sortKey
-                                        if (key in expandedFolds) {
-                                            manuallyExpandedFolds -= key
-                                            if (key == searchFold) suppressSearchFold = true
-                                        } else {
-                                            manuallyExpandedFolds += key
-                                        }
-                                    },
-                                )
-                                is TimelineItem.Approval -> ApprovalTimelineCard(item.item)
-                                is TimelineItem.SubAgent -> SubAgentTimelineCard(item = item.agent)
-                                is TimelineItem.GoalVerify -> GoalVerifyRow(item = item.item)
+                            }
+                            if (olderBefore != null) item(key = "load-older") {
+                                LaunchedEffect(olderBefore) { viewModel.loadEarlier() }
+                                TextAction(onClick = { viewModel.loadEarlier() }) { Text(tr("显示更多")) }
                             }
                         }
                     }
-                    if (olderBefore != null) item(key = "load-older") {
-                        LaunchedEffect(olderBefore) { viewModel.loadEarlier() }
-                        TextAction(onClick = { viewModel.loadEarlier() }) { Text(tr("显示更多")) }
-                    }
-                }
-                val timelineScope = rememberCoroutineScope()
-                if (userAnchorIndices.size > 1) {
-                    var rank by remember(userAnchorIndices) { mutableIntStateOf(0) }
-                    var jumping by remember(userAnchorIndices) { mutableStateOf(false) }
-                    LaunchedEffect(listState, userAnchorIndices) {
-                        snapshotFlow {
-                            val visible = listState.layoutInfo.visibleItemsInfo
-                            navigatorRank(
-                                anchors = userAnchorIndices,
-                                topVisibleIndex = visible.maxOfOrNull { it.index } ?: 0,
-                                atBottom = listState.firstVisibleItemIndex == 0 &&
-                                    listState.firstVisibleItemScrollOffset == 0,
-                            )
-                        }.collect { derived ->
-                            if (!jumping) rank = derived
-                        }
-                    }
-                    fun jumpTo(next: Int) {
-                        val clamped = next.coerceIn(0, userAnchorIndices.lastIndex)
-                        if (clamped == rank && clamped != 0) return
-                        rank = clamped
-                        jumping = true
-                        timelineScope.launch {
-                            try {
-                                if (clamped == 0) {
-                                    viewport.latest()
-                                } else {
-                                    viewport.following = false
-                                    listState.scrollAnchorToTop(userAnchorIndices[clamped])
-                                }
-                            } finally {
-                                jumping = false
-                            }
-                        }
-                    }
-                    LaunchedEffect(turnDelta) {
-                        if (turnDelta == 0) return@LaunchedEffect
-                        val dir = turnDelta
-                        turnDelta = 0
-                        jumpTo(rank + dir)
-                    }
-                    val turnEntries = remember(timelineReversed) {
-                        val raw = TurnIndex.from(timelineReversed)
-                        raw.map { it.copy(number = raw.size - it.number + 1) }
-                    }
-                    TurnNavigator(
-                        turn = userAnchorIndices.size - rank,
-                        total = userAnchorIndices.size,
-                        onPrev = { jumpTo(rank + 1) },
-                        onNext = { jumpTo(rank - 1) },
-                        turns = turnEntries,
-                        onJumpToTurn = { number ->
-                            jumpTo(userAnchorIndices.size - number)
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 14.dp, bottom = 6.dp),
-                    )
-                }
-                // ConversationBackToBottomButton：滚离底部后显示回底按钮。
-                val showBackToBottom by remember(viewport) {
-                    derivedStateOf { viewport.restored && !viewport.following && listState.canScrollBackward }
-                }
-                Column(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp),
-                ) {
-                AnimatedVisibility(
-                    visible = showBackToBottom,
-                    enter = fadeIn(motion.enter) + slideInVertically(motion.enterOffset) { it / 3 },
-                    exit = fadeOut(motion.enter) + slideOutVertically(motion.enterOffset) { it / 3 },
-                ) {
-                    Row(
-                        Modifier
-                            .clip(MochiRoundedRectangle(16.dp))
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                MochiRoundedRectangle(16.dp),
-                            )
-                            .background(
-                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                            )
-                            .pressAction {
-                                timelineScope.launch { viewport.latest() }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Outlined.KeyboardArrowDown,
-                            tr("回到底部"),
-                            Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                        )
-                        Text(tr("回到底部"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 2.dp),
-                        )
-                    }
-                }
-                }
                 }
 
                 AnimatedVisibility(
@@ -1856,15 +1829,12 @@ fun ChatScreen(
                 }
             }
 
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ComposerBlock()
-            }
             if (isEmpty) {
                 val keyboard = LocalSoftwareKeyboardController.current
                 fun canSuggest() = draftOwner == currentConversationId && !hasDraft()
 
                 TaskSuggestions(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(max = 166.dp),
                     visible = canSuggest(),
                     hasWorkspace = hostPath != null,
                     hasChanges = gitInfo?.hasChanges == true,
@@ -1876,6 +1846,9 @@ fun ChatScreen(
                         }
                     },
                 )
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                ComposerBlock()
             }
         } // end Column
 

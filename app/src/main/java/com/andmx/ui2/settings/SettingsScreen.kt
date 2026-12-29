@@ -1,5 +1,13 @@
 package com.andmx.ui2.settings
 
+import ui.feice.mochi.navigation.MochiLargeTitleScaffold
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.andmx.ui2.theme.DestinationTile
+import com.andmx.ui2.theme.settleContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -9,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -39,8 +45,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -51,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.andmx.ui2.product.LocalOpenProductIntro
 import com.andmx.ui2.product.PreviewUpdatePage
@@ -86,7 +89,6 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListSection
-import ui.feice.mochi.navigation.MochiTitleBar
 
 enum class SettingsPage(val title: String, val icon: ImageVector) {
     HOME("设置", Icons.Outlined.Tune),
@@ -224,53 +226,62 @@ private fun SettingsHome(
     var query by rememberSaveable { mutableStateOf("") }
     val slim = com.andmx.android.Workbench.read().slim
     val filtered = findSettings(query, slim)
-    val homeScroll = rememberScrollState()
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        topBar = {
-            val threshold = with(LocalDensity.current) { 56.dp.toPx() }
-            MochiTitleBar(
-                title = tr("设置"),
-                background = MaterialTheme.colorScheme.background,
-                titleProgress = { (homeScroll.value / threshold).coerceIn(0f, 1f) },
-                backgroundProgress = { 1f },
-                navigationIcon = {
-                    ActionIcon(onClick = onClose, style = MochiButtonStyle.Tonal) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier
-                    .widthIn(max = Chrome.maxReadingWidth)
-                    .fillMaxWidth()
-                    .verticalScroll(homeScroll)
-                    .padding(bottom = 20.dp),
-            ) {
-                Text(
-                    tr("设置"),
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
-                )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        MochiLargeTitleScaffold(
+            title = tr("设置"),
+            modifier = Modifier.widthIn(max = Chrome.maxReadingWidth).fillMaxSize(),
+            background = MaterialTheme.colorScheme.background,
+            navigationIcon = {
+                ActionIcon(onClick = onClose, style = MochiButtonStyle.Tonal) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"))
+                }
+            },
+            searchBar = {
                 ResourceSearchField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = tr("搜索设置"),
-                    modifier = Modifier.padding(horizontal = Chrome.gutter, vertical = 8.dp),
                 )
-                if (filtered.isEmpty()) {
-                    MochiEmptyState(
-                        title = tr("没有找到相关设置"),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
-                        icon = { Icon(Icons.AutoMirrored.Outlined.ManageSearch, null, Modifier.size(48.dp)) },
+            },
+        ) {
+            if (filtered.isEmpty()) {
+                MochiEmptyState(
+                    title = tr("没有找到相关设置"),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                    icon = { Icon(Icons.AutoMirrored.Outlined.ManageSearch, null, Modifier.size(48.dp)) },
+                )
+            } else {
+                Column(Modifier.settleContent(query.isBlank())) {
+                    if (query.isBlank()) {
+                        SettingsTiles(filtered.first().second, onOpen)
+                        SettingsList(filtered.drop(1), onOpen)
+                    } else {
+                        SettingsList(filtered, onOpen)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsTiles(pages: List<SettingsPage>, onOpen: (SettingsPage) -> Unit) {
+    val slim = com.andmx.android.Workbench.read().slim
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        pages.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { page ->
+                    DestinationTile(
+                        title = tr(page.title),
+                        icon = page.icon,
+                        onClick = { onOpen(page) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        subtitle = tr(settingsDescription(page, slim)),
+                        accent = page == SettingsPage.GENERAL,
                     )
-                } else {
-                    SettingsList(filtered, onOpen)
                 }
             }
         }
@@ -282,7 +293,7 @@ private fun SettingsList(groups: List<Pair<String, List<SettingsPage>>>, onOpen:
     groups.forEach { (title, items) ->
         MochiListSection(
             header = title.takeIf { it.isNotBlank() }?.let { tr(it) },
-            modifier = Modifier.padding(horizontal = Chrome.gutter).padding(top = 16.dp),
+            modifier = Modifier.padding(top = 16.dp),
             colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface),
         ) {
             items.forEach { item ->

@@ -1,5 +1,29 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchSheet
+import com.andmx.ui2.settings.ResourceSearchField
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiLazySheetScaffold
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import ui.feice.mochi.basic.MochiEmptyState
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.EditorInfo
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.andmx.ui2.theme.DestinationTile
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.focusGroup
+import ui.feice.mochi.basic.MochiComposerBar
+import ui.feice.mochi.basic.MochiComposerBarDefaults
+import ui.feice.mochi.basic.MochiComposerIconButton
+import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
 import ui.feice.mochi.basic.MochiSheet
 import ui.feice.mochi.basic.rememberMochiSheetState
 import ui.feice.mochi.basic.MochiSheetDetent
@@ -20,23 +44,15 @@ import ui.feice.mochi.basic.MochiComposerReplyBanner
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.PaddingValues
 import com.andmx.ui2.theme.ContentMenu
-import com.andmx.ui2.theme.windowWidthDp
 import ui.feice.mochi.shape.MochiRoundedRectangle
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.role
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -48,7 +64,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -59,7 +74,6 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.FormatQuote
@@ -90,10 +104,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -103,8 +114,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -112,14 +121,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import com.andmx.agent.SlashCommands
 import com.andmx.llm.provider.ProviderDefinition
 import com.andmx.llm.provider.ReasoningConfig
@@ -149,14 +151,32 @@ import ui.feice.mochi.m3.M3Slider
 import ui.feice.mochi.shape.MochiExpressiveShapes
 import ui.feice.mochi.utils.MochiHapticProfile
 
-/**
- * 对话输入区。
- *
- *
- * `+` 菜单：
- * 添加附件 / 插入 @ / 插入 # / 插入 /
- */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
+private class ComposerKeyboard : PlatformTextInputInterceptor {
+    private var active: InputConnection? = null
+
+    override suspend fun interceptStartInputMethod(
+        request: PlatformTextInputMethodRequest,
+        nextHandler: PlatformTextInputSession,
+    ): Nothing {
+        var current: InputConnection? = null
+        try {
+            nextHandler.startInputMethod { info ->
+                val connection = request.createInputConnection(info)
+                info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+                current = connection
+                active = connection
+                connection
+            }
+        } finally {
+            if (active === current) active = null
+        }
+    }
+
+    fun insertNewline() = active?.commitText("\n", 1) == true
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun Composer(
     value: String,
@@ -206,7 +226,6 @@ fun Composer(
     modelMenuToken: Int = 0,
     voiceTranscribe: (suspend (ByteArray) -> String?)? = null,
     modifier: Modifier = Modifier,
-    contextHeader: (@Composable () -> Unit)? = null,
     onManageModels: (() -> Unit)? = null,
     draftId: Long = 0L,
     inputFocusRequester: FocusRequester = remember { FocusRequester() },
@@ -217,6 +236,7 @@ fun Composer(
     LaunchedEffect(modelMenuToken) {
         if (modelMenuToken > 0) modelMenuOpen = true
     }
+    val keyboard = remember(draftId) { ComposerKeyboard() }
     var inputFocused by remember { mutableStateOf(false) }
     var editFull by remember(draftId) { mutableStateOf(false) }
     var editing by remember(draftId) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
@@ -236,16 +256,13 @@ fun Composer(
             restoreFocus = false
         }
     }
-    val focusAmount by animateFloatAsState(
-        targetValue = if (inputFocused) 1f else 0f,
-        animationSpec = motion.fastEffects,
-        label = "composerFocus",
-    )
-    val borderColor = lerp(
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = .42f),
-        MaterialTheme.colorScheme.primary.copy(alpha = .55f),
-        focusAmount,
-    )
+    val fieldRevision = remember(draftId) { mutableIntStateOf(0) }
+    val replaceField = value != editing.text && value.isNotEmpty() && editing.text.isNotEmpty()
+    val revision = fieldRevision.intValue + if (replaceField) 1 else 0
+    if (replaceField) SideEffect {
+        fieldRevision.intValue = revision
+        if (inputFocused && !editFull) restoreFocus = true
+    }
     var historyBrowse by remember { mutableStateOf<HistoryBrowseState?>(null) }
     val suggestions = when {
         slashSuggestions.isNotEmpty() -> slashSuggestions.map {
@@ -357,9 +374,9 @@ fun Composer(
                     }
                     SessionShortcuts.NEWLINE -> {
                         historyBrowse = null
+                        if (keyboard.insertNewline()) return@onPreviewKeyEvent true
                         val start = fieldValue.selection.min
                         val next = value.replaceRange(start, fieldValue.selection.max, "\n")
-                        editing = TextFieldValue(next, TextRange(start + 1))
                         onValueChange(next)
                         true
                     }
@@ -424,135 +441,27 @@ fun Composer(
             }
         }
 
-        val composerShape = MochiRoundedRectangle((30f - 10f * focusAmount).dp)
+        val colors = MaterialTheme.colorScheme
+        val shape = rememberMochiAnimatedCornerShape(if (inputFocused) 22.dp else 34.dp)
+        val replies = contextChips.filter { it.kind == ContextChipKind.MESSAGE }
+        val hasFiles = attachments.isNotEmpty() || contextChips.any { it.kind != ContextChipKind.MESSAGE }
+        VoiceCapsuleBar(voiceState)
+        if (isLoading && steeringPending) {
+            SteerBar(pending = true, onCancel = onCancelSteer, onGuide = {})
+        }
+        ExtensionSlotHost(ExtensionSlotIds.COMPOSER_STATUS, Modifier.fillMaxWidth())
+        if (planOverlayActive) PlanOverlayChip(onExit = onExitPlanMode)
         MochiSurface(
-            modifier = Modifier.fillMaxWidth().border(2.dp, borderColor, composerShape),
-            shape = composerShape,
-            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth(),
+            shape = shape,
+            color = colors.surfaceContainer,
         ) {
-            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                if (contextHeader != null) {
-                    contextHeader()
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 6.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f),
-                    )
-                }
-                VoiceCapsuleBar(voiceState)
-                if (attachments.isNotEmpty()) {
-                    MochiChipGroup(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        attachments.forEachIndexed { index, attachment ->
-                            MochiRemovableChip(
-                                label = attachment.name,
-                                onRemove = { onRemoveAttachment(index) },
-                                modifier = Modifier.widthIn(max = 220.dp),
-                                removeDescription = tr("移除") + " " + attachment.name,
-                            )
-                        }
-                    }
-                }
-
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    val replies = contextChips.filter { it.kind == ContextChipKind.MESSAGE }
-                    if (replies.isNotEmpty()) {
-                        Column(
-                            Modifier.fillMaxWidth().heightIn(max = 126.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            replies.forEach { chip ->
-                                key(chip.id) {
-                                    MochiComposerReplyBanner(
-                                        sender = chip.label,
-                                        previewText = chip.payload.take(240).replace('\n', ' '),
-                                        onDismiss = { onRemoveContextChip(chip.id) },
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (contextChips.isNotEmpty()) {
-                        FlowRow(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            contextChips.filterNot { it.kind == ContextChipKind.MESSAGE }.forEach { chip ->
-                                MentionChipView(
-                                    kind = chip.kind,
-                                    label = chip.label,
-                                    onRemove = { onRemoveContextChip(chip.id) },
-                                )
-                            }
-                            ExtensionSlotHost(ExtensionSlotIds.COMPOSER_MENTION, inline = true)
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        BasicTextField(
-                            value = fieldValue,
-                            onValueChange = {
-                                editing = it
-                                if (it.text != value) {
-                                    historyBrowse = null
-                                    onValueChange(it.text)
-                                }
-                            },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            maxLines = 8,
-                            decorationBox = { inner ->
-                                Box(Modifier.fillMaxWidth().padding(start = 4.dp, top = 11.dp, bottom = 10.dp)) {
-                                    if (value.isEmpty() && contextChips.isEmpty() && attachments.isEmpty()) {
-                                        val hint = if (!inputFocused && !isLoading && inputHistory.isNotEmpty()) {
-                                            tr("继续这个任务…")
-                                        } else placeholder
-                                        Text(
-                                            hint,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    inner()
-                                }
-                            },
-                            modifier = Modifier
-                                .focusRequester(inputFocusRequester)
-                                .weight(1f)
-                                .onFocusChanged { inputFocused = it.isFocused }
-                                .heightIn(min = 44.dp, max = 168.dp),
-                        )
-                        if (inputFocused || value.isNotEmpty()) {
-                            CircleIcon(Icons.Outlined.OpenInFull, "全屏编辑") { editFull = true }
-                        }
-                        if (inputHistory.isNotEmpty()) {
-                            InputHistoryMenu(history = inputHistory, onPick = onPickHistory)
-                        }
-                    }
-                }
-
-                if (isLoading && steeringPending) {
-                    SteerBar(
-                        pending = true,
-                        onCancel = onCancelSteer,
-                        onGuide = {},
-                    )
-                    Spacer(Modifier.size(6.dp))
-                }
-
-                ExtensionSlotHost(ExtensionSlotIds.COMPOSER_STATUS, Modifier.fillMaxWidth())
-
-                val contextActions: @Composable RowScope.() -> Unit = {
                     PlusMenu(
                         onAddAttachment = onAddAttachment,
                         onProjectImport = onProjectImport,
@@ -564,11 +473,6 @@ fun Composer(
                         onInsertCommand = onInsertCommand,
                         onInsertSkill = onInsertSkill,
                     )
-                }
-                val modelActions: @Composable RowScope.() -> Unit = {
-                    if (planOverlayActive) {
-                        PlanOverlayChip(onExit = onExitPlanMode)
-                    }
                     ModelPill(
                         modelLabel = modelLabel,
                         selectedModel = selectedModel,
@@ -583,47 +487,99 @@ fun Composer(
                         onSelectEffort = onReasoningSelected,
                         modifier = Modifier.weight(1f),
                     )
-                }
-                val sendActions: @Composable RowScope.() -> Unit = {
+                    if (inputHistory.isNotEmpty()) {
+                        InputHistoryMenu(history = inputHistory, onPick = onPickHistory)
+                    }
+                    if (inputFocused || value.isNotEmpty()) {
+                        CircleIcon(Icons.Outlined.OpenInFull, tr("全屏编辑")) { editFull = true }
+                    }
                     if (!workbench.slim) VoiceMicButton(voiceState)
-                    SendStopButton(
-                        isLoading = isLoading,
-                        canSend = canSend,
-                        guideFollowUps = guideFollowUps,
-                        onSend = onSend,
-                        onStop = onStop,
-                    )
+                    if (isLoading && canSend) StopButton(onStop)
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    val minToolbarWidth = 136.dp + 86.dp * scale +
-                        (if (isLoading && canSend) 44.dp else 0.dp)
-                    if (maxWidth >= minToolbarWidth && !planOverlayActive) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            contextActions()
-                            modelActions()
-                            sendActions()
-                        }
-                    } else {
-                        Column {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                content = modelActions,
-                            )
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                contextActions()
-                                Spacer(Modifier.weight(1f))
-                                sendActions()
-                            }
-                        }
+                key(draftId, revision) {
+                    InterceptPlatformTextInput(keyboard) {
+                        MochiComposerBar(
+                            value = value,
+                            onValueChange = {
+                                historyBrowse = null
+                                editing = TextFieldValue(it, TextRange(it.length))
+                                onValueChange(it)
+                            },
+                            onSend = onSend,
+                            modifier = Modifier.focusRequester(inputFocusRequester)
+                                .onFocusChanged { inputFocused = it.hasFocus }.focusGroup(),
+                            maxLines = 8,
+                            canSend = canSend && !isLoading,
+                            placeholder = when {
+                                hasFiles || replies.isNotEmpty() -> ""
+                                isLoading || inputFocused -> placeholder
+                                inputHistory.isNotEmpty() -> tr("继续这个任务…")
+                                else -> tr("输入消息或指令…")
+                            },
+                            colors = MochiComposerBarDefaults.colors(
+                                platterContainer = colors.surface,
+                                placeholder = colors.onSurfaceVariant,
+                                disabledSendContainer = colors.primaryContainer,
+                                disabledSendContent = colors.onPrimaryContainer,
+                            ),
+                            replyBanner = if (replies.isEmpty()) null else ({
+                                Column(
+                                    Modifier.fillMaxWidth().heightIn(max = 126.dp).verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    replies.forEach { chip ->
+                                        key(chip.id) {
+                                            MochiComposerReplyBanner(
+                                                sender = chip.label,
+                                                previewText = chip.payload.take(240).replace('\n', ' '),
+                                                onDismiss = { onRemoveContextChip(chip.id) },
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }),
+                            attachmentsRow = if (!hasFiles) null else ({
+                                Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+                                    if (attachments.isNotEmpty()) {
+                                        MochiChipGroup(
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                            contentPadding = PaddingValues(0.dp),
+                                        ) {
+                                            attachments.forEachIndexed { index, attachment ->
+                                                MochiRemovableChip(
+                                                    label = attachment.name,
+                                                    onRemove = { onRemoveAttachment(index) },
+                                                    modifier = Modifier.widthIn(max = 220.dp),
+                                                    removeDescription = tr("移除") + " " + attachment.name,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (contextChips.isNotEmpty()) {
+                                        FlowRow(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            contextChips.filterNot { it.kind == ContextChipKind.MESSAGE }.forEach { chip ->
+                                                MentionChipView(
+                                                    kind = chip.kind,
+                                                    label = chip.label,
+                                                    onRemove = { onRemoveContextChip(chip.id) },
+                                                )
+                                            }
+                                            ExtensionSlotHost(ExtensionSlotIds.COMPOSER_MENTION, inline = true)
+                                        }
+                                    }
+                                }
+                            }),
+                            secondaryAction = if (!isLoading) null else ({
+                                if (canSend) QueueButton(guideFollowUps, onSend) else StopButton(onStop)
+                            }),
+                        )
                     }
                 }
             }
@@ -631,7 +587,6 @@ fun Composer(
     }
 }
 
-// ── turnSteer 引导条（运行中把草稿注入当前轮）────────────────
 @Composable
 private fun SteerBar(
     pending: Boolean,
@@ -732,7 +687,10 @@ private fun PlusMenu(
     onInsertSkill: () -> Unit,
 ) {
     val sheet = rememberMochiSheetState(initial = MochiSheetDetent.Large)
-    CircleIcon(Icons.Outlined.Add, tr("添加上下文")) { sheet.show() }
+    MochiComposerIconButton(
+        onClick = sheet::show,
+        colors = MochiComposerBarDefaults.colors(buttonContainer = MaterialTheme.colorScheme.primary, buttonContent = MaterialTheme.colorScheme.onPrimary),
+    ) { Icon(Icons.Outlined.Add, tr("添加上下文"), tint = MaterialTheme.colorScheme.onPrimary) }
     MochiSheet(
         state = sheet,
         presentation = MochiSheetPresentation.Adaptive,
@@ -752,25 +710,38 @@ private fun PlusMenu(
                 )
             },
         ) {
-            MochiListCard(colors = rows) {
-                PlusMenuItem(Icons.Outlined.Image, tr("添加图片"), tr("从相册或文件选择图片")) {
-                    sheet.hide()
-                    onAddAttachment()
-                }
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DestinationTile(
+                    tr("添加图片"), Icons.Outlined.Image,
+                    onClick = { sheet.hide(); onAddAttachment() },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    compact = true, accent = true,
+                )
                 if (onAddVideo != null) {
-                    PlusMenuItem(Icons.Outlined.Videocam, tr("添加视频"), tr("每条消息最多 20 MiB 视频")) {
-                        sheet.hide()
-                        onAddVideo()
-                    }
+                    DestinationTile(
+                        tr("添加视频"), Icons.Outlined.Videocam,
+                        onClick = { sheet.hide(); onAddVideo() },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        compact = true,
+                    )
                 }
-                PlusMenuItem(
-                    Icons.AutoMirrored.Outlined.InsertDriveFile,
-                    tr("添加文档给模型"),
-                    tr("文本/代码/JSON 等可读文档会直接内联为上下文"),
-                ) {
-                    sheet.hide()
-                    onAddDocument()
-                }
+                DestinationTile(
+                    tr("添加文档给模型"), Icons.AutoMirrored.Outlined.InsertDriveFile,
+                    onClick = { sheet.hide(); onAddDocument() },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    compact = true,
+                )
+            }
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onAddVideo != null) Text(tr("每条消息最多 20 MiB 视频"), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("文本/代码/JSON 等可读文档会直接内联为上下文"), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            MochiListCard(colors = rows) {
                 PlusMenuItem(Icons.Outlined.Folder, "放入项目", "先检查目标，不发送给模型") {
                     sheet.hide()
                     onProjectImport()
@@ -890,16 +861,14 @@ private fun ModelPill(
         mutableStateOf(activeProviderId.ifBlank { enabledProviders.firstOrNull()?.id.orEmpty() })
     }
     var query by remember { mutableStateOf("") }
-    val panelShape = Chrome.panel
     val motion = LocalMotion.current
 
     Box(modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.Start,
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(Chrome.control)
+                .clip(Chrome.panel)
                 .semantics { contentDescription = tr("选择模型") }
                 .pressAction {
                     onExpandedChange(true)
@@ -912,7 +881,7 @@ private fun ModelPill(
             AnimatedContent(
                 targetState = modelLabel,
                 transitionSpec = { motion.rollUp() },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
                 label = "composerModel",
             ) { label ->
                 Text(
@@ -922,8 +891,7 @@ private fun ModelPill(
                     else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Start,
                 )
             }
             Icon(
@@ -934,213 +902,89 @@ private fun ModelPill(
             )
         }
 
-        if (expanded) {
-            val density = LocalDensity.current
-            val position = remember(density) {
-                with(density) { ComposerMenuPosition(12.dp.roundToPx(), 4.dp.roundToPx()) }
-            }
-            val width = minOf(320.dp, (windowWidthDp() - 24.dp).coerceAtLeast(0.dp))
-            Popup(
-                popupPositionProvider = position,
-                onDismissRequest = { onExpandedChange(false) },
-                properties = PopupProperties(focusable = true),
-            ) {
-                Box(
-                    Modifier
-                        .width(width)
-                        .clip(panelShape)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, panelShape)
-                        .background(MaterialTheme.colorScheme.surface),
-                ) {
-                    Column(Modifier.heightIn(max = 320.dp)) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            if (query.isEmpty()) {
-                                Text(tr("搜索模型…"),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        HorizontalDivider()
-                        Row(Modifier.weight(1f, fill = false)) {
-                            if (showProviderRail) {
-                                Column(
-                                    Modifier
-                                        .widthIn(min = 100.dp, max = 112.dp)
-                                        .verticalScroll(rememberScrollState())
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                                ) {
-                                    enabledProviders.forEach { p ->
-                                        val selected = p.id == focusProviderId
-                                        val active = p.id == activeProviderId
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(
-                                                    if (selected) {
-                                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                                    } else {
-                                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                                    },
-                                                )
-                                                .pressAction {
-                                                    focusProviderId = p.id
-                                                    query = ""
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                                        ) {
-                                            if (active) {
-                                                Box(
-                                                    Modifier
-                                                        .size(6.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary),
-                                                )
-                                                Spacer(Modifier.width(6.dp))
-                                            } else {
-                                                Spacer(Modifier.width(12.dp))
-                                            }
-                                            Text(
-                                                tr(p.name.ifBlank { tr("未命名") }),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            val focus = if (showProviderRail) {
-                                enabledProviders.firstOrNull { it.id == focusProviderId }
-                                    ?: enabledProviders.firstOrNull()
-                            } else {
-                                enabledProviders.firstOrNull()
-                            }
-                            val models = (focus?.models?.keys?.toList() ?: emptyList())
-                                .filter { query.isBlank() || it.contains(query, ignoreCase = true) }
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .verticalScroll(rememberScrollState()),
-                            ) {
-                                if (models.isEmpty()) {
-                                    Text(
-                                        tr(
-                                            when {
-                                                focus == null && enabledProviders.isEmpty() -> tr("暂无供应商")
-                                                focus == null -> tr("选择供应商")
-                                                else -> tr("该供应商暂无模型")
-                                            },
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                                models.forEach { mid ->
-                                    val isSelected =
-                                        focus?.id == activeProviderId && mid == selectedModel
-                                    val display = focus?.models?.get(mid)?.displayName
-                                        ?.takeIf { it.isNotBlank() } ?: mid
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                if (isSelected) {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.surface
-                                                },
-                                            )
-                                            .pressAction {
-                                                if (focus != null) {
-                                                    onSwitchModel(focus.id, mid)
-                                                    onExpandedChange(false)
-                                                }
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                Icons.Outlined.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                        }
-                                        Text(
-                                            display,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        ModelEffortControl(reasoning, effort, onSelectEffort)
+    }
+    if (!expanded) return
+    val provider = enabledProviders.firstOrNull { it.id == focusProviderId } ?: enabledProviders.firstOrNull()
+    val models = provider?.models.orEmpty().filter { (id, model) ->
+        query.isBlank() || id.contains(query, ignoreCase = true) || model.displayName.orEmpty().contains(query, ignoreCase = true)
+    }.keys.toList()
+    WorkbenchSheet(
+        onDismiss = { onExpandedChange(false) },
+        initial = if (showProviderRail || models.size > 4) MochiSheetDetent.Large else MochiSheetDetent.Medium,
+    ) {
+        MochiLazySheetScaffold(
+            header = {
+                MochiSheetHeader(
+                    title = tr("选择模型"),
+                    actions = {
                         if (onManageModels != null) {
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(tr("管理模型"), style = MaterialTheme.typography.bodyMedium) },
+                            TextAction(onClick = {
+                                onExpandedChange(false)
+                                onManageModels()
+                            }) { Text(tr("管理模型")) }
+                        }
+                    },
+                )
+            },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (showProviderRail) {
+                item {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        enabledProviders.forEach { entry ->
+                            MochiChip(
+                                selected = entry.id == provider?.id,
+                                label = entry.name.ifBlank { tr("未命名") },
                                 onClick = {
-                                    onExpandedChange(false)
-                                    onManageModels()
+                                    focusProviderId = entry.id
+                                    query = ""
                                 },
                             )
                         }
                     }
                 }
             }
+            if (!provider?.models.isNullOrEmpty()) {
+                item { ResourceSearchField(query, { query = it }, tr("搜索模型…")) }
+            }
+            if (thoughtOptionsFor(reasoning).isNotEmpty()) {
+                item { ModelEffortControl(reasoning, effort, onSelectEffort) }
+            }
+            if (models.isEmpty()) {
+                item {
+                    MochiEmptyState(
+                        title = tr(when {
+                            provider == null -> "暂无供应商"
+                            query.isNotBlank() -> "暂无相关结果"
+                            else -> "该供应商暂无模型"
+                        }),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    )
+                }
+            } else if (provider != null) {
+                items(models, key = { it }) { id ->
+                    val selected = provider.id == activeProviderId && id == selectedModel
+                    val name = provider.models[id]?.displayName?.takeIf { it.isNotBlank() } ?: id
+                    MochiListCard(colors = MochiListDefaults.colors(container = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else MaterialTheme.colorScheme.surface)) {
+                        MochiListRow(
+                            title = name,
+                            subtitle = id.takeIf { it != name },
+                            checked = selected,
+                            selected = selected,
+                            onClick = {
+                                onSwitchModel(provider.id, id)
+                                onExpandedChange(false)
+                            },
+                        )
+                    }
+                }
+            }
         }
-    }
-}
-
-// ── 思考级别 ──────────────────────────────────────────────────────────────
-
-private class ComposerMenuPosition(
-    private val margin: Int,
-    private val gap: Int,
-) : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset {
-        val x = if (layoutDirection == LayoutDirection.Ltr) {
-            anchorBounds.right - popupContentSize.width
-        } else {
-            anchorBounds.left
-        }
-        val above = anchorBounds.top - popupContentSize.height - gap
-        val below = anchorBounds.bottom + gap
-        val y = if (above >= margin || anchorBounds.top >= windowSize.height - anchorBounds.bottom) {
-            above
-        } else {
-            below
-        }
-        return IntOffset(
-            x.coerceIn(margin, maxOf(margin, windowSize.width - popupContentSize.width - margin)),
-            y.coerceIn(margin, maxOf(margin, windowSize.height - popupContentSize.height - margin)),
-        )
     }
 }
 
@@ -1170,73 +1014,36 @@ private fun ModelEffortControl(reasoning: ReasoningConfig?, effort: String, onSe
 // ── 发送 / 停止 ───────────────────────────────────────────────────────────
 
 @Composable
-private fun SendStopButton(
-    isLoading: Boolean,
-    canSend: Boolean,
-    guideFollowUps: Boolean,
-    onSend: () -> Unit,
-    onStop: () -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    val motion = LocalMotion.current
+private fun StopButton(onStop: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    if (isLoading) {
-        MochiMorphBox(
-            shape = MochiExpressiveShapes.Square,
-            pressedShape = MochiExpressiveShapes.Circle,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onStop()
-            },
-            colors = MochiMorphBoxDefaults.colors(colors.errorContainer, colors.onErrorContainer),
-            modifier = Modifier.size(46.dp),
-        ) {
-            Icon(Icons.Outlined.Stop, tr("停止生成"), Modifier.size(22.dp), tint = colors.onErrorContainer)
-        }
-    }
-    if (!isLoading || canSend) {
-        MochiMorphBox(
-            shape = if (canSend) MochiExpressiveShapes.Circle else MochiExpressiveShapes.Square,
-            pressedShape = MochiExpressiveShapes.Cookie4Sided,
-            onClick = if (canSend) {
-                {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSend()
-                }
-            } else null,
-            colors = MochiMorphBoxDefaults.colors(
-                if (canSend) colors.primary else colors.surfaceContainerHigh,
-                if (canSend) colors.onPrimary else colors.onSurfaceVariant,
-            ),
-            modifier = Modifier.size(46.dp).then(
-                if (canSend) Modifier else Modifier.semantics(mergeDescendants = true) {
-                    role = Role.Button
-                    disabled()
-                },
-            ),
-        ) {
-            AnimatedContent(
-                targetState = isLoading && !guideFollowUps,
-                transitionSpec = { motion.crossfade() },
-                label = "sendAction",
-            ) { queued ->
-                val description = when {
-                    queued -> tr("加入队列")
-                    isLoading -> tr("发送后续消息")
-                    else -> tr("发送")
-                }
-                Icon(
-                    if (queued) Icons.AutoMirrored.Outlined.PlaylistAdd else Icons.Outlined.ArrowUpward,
-                    description,
-                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
+    MochiMorphBox(
+        shape = MochiExpressiveShapes.Square,
+        pressedShape = MochiExpressiveShapes.Circle,
+        onClick = onStop,
+        colors = MochiMorphBoxDefaults.colors(colors.errorContainer, colors.onErrorContainer),
+        modifier = Modifier.size(42.dp),
+    ) {
+        Icon(Icons.Outlined.Stop, tr("停止生成"), Modifier.size(22.dp), tint = colors.onErrorContainer)
     }
 }
 
-// ── 共用小件 ──────────────────────────────────────────────────────────────
+@Composable
+private fun QueueButton(guide: Boolean, onSend: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    MochiMorphBox(
+        shape = MochiExpressiveShapes.Circle,
+        pressedShape = MochiExpressiveShapes.Cookie4Sided,
+        onClick = onSend,
+        colors = MochiMorphBoxDefaults.colors(colors.primary, colors.onPrimary),
+        modifier = Modifier.size(42.dp),
+    ) {
+        Icon(
+            if (guide) Icons.Outlined.ArrowUpward else Icons.AutoMirrored.Outlined.PlaylistAdd,
+            if (guide) tr("发送后续消息") else tr("加入队列"),
+            tint = colors.onPrimary,
+        )
+    }
+}
 
 @Composable
 private fun CircleIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {

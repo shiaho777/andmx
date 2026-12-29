@@ -1396,4 +1396,7 @@
     <string name="str_home_explore_prompt">请梳理当前项目的用途、入口和主要模块，说明如何运行和测试。</string>
     <string name="str_home_review">审查改动</string>
     <string name="str_home_review_prompt">请审查当前项目未提交的改动，按严重程度列出问题，标注文件和行号，并指出缺少的测试。</string>
+    <string name="str_layout_message_actions">消息操作</string>
+    <string name="str_layout_welcome">今天想做什么？</string>
+    <string name="str_layout_message">输入消息或指令…</string>
 </resources>

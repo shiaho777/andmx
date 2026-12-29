@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -67,7 +66,7 @@ fun EmptyWorkspaceHeader(
             .fillMaxWidth()
             .padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         WorkspacePill(
             label = if (hasWorkspace) projectName.ifBlank { tr("当前工作区") } else tr("选择项目"),
@@ -89,7 +88,6 @@ fun EmptyWorkspaceHeader(
                     .widthIn(max = 140.dp),
             )
         }
-        Spacer(Modifier.weight(1f))
         if (showBranch && (hasChanges || ahead > 0)) {
             PillButton(
                 icon = Icons.Outlined.CloudUpload,

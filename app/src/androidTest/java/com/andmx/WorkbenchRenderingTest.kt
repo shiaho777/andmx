@@ -1,5 +1,7 @@
 package com.andmx
 
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -142,6 +144,15 @@ class WorkbenchRenderingTest {
         input.performTextInput("fixtures")
         input.performKeyInput { pressKey(Key.Enter) }
         compose.runOnIdle { assertEquals("/goal replace check\nfixtures", sent) }
+        input.performTextInputSelection(TextRange(6, 14))
+        input.performKeyInput {
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.Enter)
+            keyUp(Key.ShiftLeft)
+        }
+        input.performTextInput("run ")
+        input.performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle { assertEquals("/goal \nrun check\nfixtures", sent) }
     }
 
     @Test

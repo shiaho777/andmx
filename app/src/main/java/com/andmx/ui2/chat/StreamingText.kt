@@ -1,9 +1,7 @@
 package com.andmx.ui2.chat
 
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberInfiniteTransition
+import ui.feice.mochi.m3.M3LoadingIndicator
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.graphicsLayer
 import com.andmx.ui2.theme.LocalMotion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,16 +56,11 @@ fun StreamingText(
 
 @Composable
 private fun StreamingSignal() {
-    val motion = LocalMotion.current
-    val pulse = if (motion.inkMs > 0) {
-        rememberInfiniteTransition(label = "stream").animateFloat(.35f, 1f, motion.cursorPulse, label = "pulse")
-    } else null
-    Box(
-        Modifier
-            .padding(top = 7.dp, bottom = 4.dp)
-            .size(7.dp)
-            .graphicsLayer { alpha = pulse?.value ?: 1f }
-            .background(MaterialTheme.colorScheme.primary, Chrome.tile)
-            .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate },
-    )
+    val indicator = Modifier.padding(top = 6.dp).size(24.dp)
+        .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }
+    if (LocalMotion.current.inkMs > 0) {
+        M3LoadingIndicator(indicator, size = 24.dp)
+    } else {
+        Box(indicator.padding(7.dp).background(MaterialTheme.colorScheme.primary, Chrome.tile))
+    }
 }

@@ -85,6 +85,9 @@ fun SubAgentEditPage(
     }
     var error by remember { mutableStateOf<String?>(null) }
 
+    var nameChanged by remember { mutableStateOf(false) }
+    var descriptionChanged by remember { mutableStateOf(false) }
+    var promptChanged by remember { mutableStateOf(false) }
     val nameError = when {
         builtIn -> null
         name.trim().length !in 3..50 -> tr("名称需 3–50 个字符")
@@ -212,25 +215,25 @@ fun SubAgentEditPage(
                 SettingsGroup(tr("基本信息")) {
                     StackedSettingRow(
                         title = tr("名称"),
-                        description = nameError ?: tr("运行时通过该名称调度（subagent_type）")
+                        description = nameError.takeIf { nameChanged || name.isNotBlank() } ?: tr("运行时通过该名称调度（subagent_type）")
                     ) {
                         WorkbenchField(
                             value = name,
-                            onValueChange = { name = it },
+                            onValueChange = { nameChanged = true; name = it },
                             placeholder = { Text("code-reviewer") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            isError = nameError != null
+                            isError = nameError != null && (nameChanged || name.isNotBlank())
                         )
                     }
                     StackedSettingRow(title = tr("描述"), description = tr("展示给模型的简短说明")) {
                         WorkbenchField(
                             value = description,
-                            onValueChange = { description = it },
+                            onValueChange = { descriptionChanged = true; description = it },
                             placeholder = { Text(tr("例如：专注代码审查的子智能体")) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            isError = description.isEmpty()
+                            isError = descriptionChanged && description.isBlank()
                         )
                     }
                 }
@@ -365,12 +368,12 @@ fun SubAgentEditPage(
                 SettingsGroup(tr("系统提示词")) {
                     WorkbenchField(
                         value = systemPrompt,
-                        onValueChange = { systemPrompt = it },
+                        onValueChange = { promptChanged = true; systemPrompt = it },
                         placeholder = { Text(tr("描述这个子智能体的角色、边界和规则...")) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 5,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        isError = systemPrompt.isEmpty()
+                        isError = promptChanged && systemPrompt.isBlank()
                     )
                 }
             }

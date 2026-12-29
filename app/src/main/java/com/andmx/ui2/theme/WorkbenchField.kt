@@ -1,5 +1,8 @@
 package com.andmx.ui2.theme
 
+import ui.feice.mochi.m3.M3TextFieldDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.KeyboardActions
@@ -11,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import ui.feice.mochi.m3.M3OutlinedTextField
+import ui.feice.mochi.m3.M3TextField
 import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
 import ui.feice.mochi.theme.MochiTheme
 
@@ -39,7 +42,9 @@ internal fun WorkbenchField(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    M3OutlinedTextField(
+    val palette = MaterialTheme.colorScheme
+    val base = if (focused || isError) 2.dp else 20.dp
+    M3TextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
@@ -60,6 +65,13 @@ internal fun WorkbenchField(
         maxLines = maxLines,
         minLines = minLines,
         interactionSource = interactions,
-        shape = rememberMochiAnimatedCornerShape(if (focused || isError) 12.dp else 20.dp),
+        shape = rememberMochiAnimatedCornerShape(20.dp, 20.dp, base, base),
+        colors = M3TextFieldDefaults.colors(
+            unfocusedContainer = palette.surfaceContainer,
+            focusedContainer = palette.surfaceContainerHigh,
+            errorContainer = palette.surfaceContainer,
+            unfocusedIndicator = Color.Transparent,
+            disabledIndicator = Color.Transparent,
+        ),
     )
 }

@@ -1,5 +1,7 @@
 package com.andmx.ui2.drawer
 
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
 import com.andmx.ui2.theme.ActionMenu
 import com.andmx.ui2.theme.menuAction
 import ui.feice.mochi.effect.glow.mochiPressIndication
@@ -7,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import com.andmx.ui2.theme.pressAction
 import com.andmx.ui2.settings.tr
-import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.workspaceLinkColor
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -43,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -79,13 +79,13 @@ fun ConversationRow(
 ) {
     val unread = conversation.unreadAt != null
     var menuOpen by remember { mutableStateOf(false) }
-    val shape = Chrome.control
+    val shape = rememberMochiAnimatedCornerShape(if (selected || menuOpen) 23.dp else 14.dp)
     val selection by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = LocalMotion.current.defaultEffects,
         label = "taskSelection",
     )
-    val bg = lerp(Color.Transparent, MaterialTheme.colorScheme.primaryContainer, selection)
+    val bg = lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primaryContainer, selection)
     val titleColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
     val ts = activityTimestamp(
@@ -118,7 +118,7 @@ fun ConversationRow(
                 )
                 .then(
                     if (multiLine) Modifier.padding(vertical = 10.dp)
-                    else Modifier.height(44.dp),
+                    else Modifier.height(56.dp),
                 )
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -161,6 +161,7 @@ fun ConversationRow(
                             tint = metaColor,
                         )
                     }
+                    else -> Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(17.dp), tint = metaColor)
                 }
             }
 

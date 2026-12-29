@@ -1396,4 +1396,7 @@
     <string name="str_home_explore_prompt">Explain what this project does, where the code starts, how the main modules fit together, and how to run and test it.</string>
     <string name="str_home_review">Review changes</string>
     <string name="str_home_review_prompt">Review the uncommitted changes in this project. List issues by severity with file names and line numbers, and flag missing tests.</string>
+    <string name="str_layout_message_actions">Message actions</string>
+    <string name="str_layout_welcome">What’s on your mind?</string>
+    <string name="str_layout_message">Message or command…</string>
 </resources>
