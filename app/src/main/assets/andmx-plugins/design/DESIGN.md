@@ -9,7 +9,7 @@ Android 界面使用 Jetpack Compose 与 Mochi Compose 的 Material 3 Expressive
 - 中性、克制、内容优先：大面积用中性底色，强调色只出现在动作与状态上。
 - 主操作使用高对比度中性色，蓝色用于链接，语义色用于状态。
 - 选择控件使用 mochi-m3。设置入口使用 MochiListSection 和 MochiListRow，列表内使用分离卡片。
-- 发送按钮通过形状区分待输入和可发送状态。加载中使用 MochiMorphIndicator，进度已知时使用 MochiWavyProgressBar。
+- 发送按钮通过形状区分待输入和可发送状态。加载中使用 M3LoadingIndicator，进度已知时使用 M3WavyProgressBar。
 - 层级靠字号 + 字重 + 间距表达，不靠颜色堆叠；一屏最多 3 个字号层级。
 
 ## 2. 配色

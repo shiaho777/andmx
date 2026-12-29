@@ -38,7 +38,7 @@ import com.andmx.ui2.settings.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 
 @Composable
 fun CommitGraphView(
@@ -51,7 +51,7 @@ fun CommitGraphView(
             modifier.fillMaxWidth().padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
-            MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp)
+            M3LoadingIndicator(Modifier.size(20.dp), size = 20.dp)
         }
         return
     }

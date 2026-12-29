@@ -60,7 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.agent.ToolArgs
 import com.andmx.agent.UpdatePlanTool
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 
 private val genericApprovalReasons = setOf(
     "High risk tools require explicit approval",
@@ -531,7 +531,7 @@ fun ContextUsageBar(
                 color = color,
             )
         }
-        MochiWavyProgressBar(
+        M3WavyProgressBar(
             progress = ratio,
             modifier = Modifier
                 .fillMaxWidth()

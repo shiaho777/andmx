@@ -29,7 +29,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import ui.feice.mochi.basic.MochiRadioButton
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.m3.M3Checkbox
 import ui.feice.mochi.m3.M3Switch
 import ui.feice.mochi.utils.MochiHapticProfile
@@ -131,7 +131,7 @@ internal fun InteractiveCard(spec: InteractiveCardSpec) {
                                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 Text(amount.toString(), style = MaterialTheme.typography.labelMedium)
                             }
-                            MochiWavyProgressBar(
+                            M3WavyProgressBar(
                                 progress = (amount / maximum).toFloat(),
                                 modifier = Modifier.fillMaxWidth(),
                             )

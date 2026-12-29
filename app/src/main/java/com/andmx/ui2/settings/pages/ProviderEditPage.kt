@@ -87,7 +87,8 @@ import com.andmx.ui2.theme.PrimaryAction
 import com.andmx.ui2.theme.TextAction
 import java.util.UUID
 import kotlinx.coroutines.launch
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
+import ui.feice.mochi.m3.M3LoadingIndicatorDefaults
 import ui.feice.mochi.m3.M3Checkbox
 
 private sealed class TestState {
@@ -359,10 +360,10 @@ fun ProviderEditPage(
                             modifier = Modifier.weight(1f)
                         ) {
                             if (fetchState is FetchState.Loading) {
-                                MochiMorphIndicator(
+                                M3LoadingIndicator(
                                     Modifier.size(18.dp),
                                     size = 18.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    colors = M3LoadingIndicatorDefaults.colors(MaterialTheme.colorScheme.onPrimary),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(tr("获取中…"))
@@ -572,10 +573,10 @@ fun ProviderEditPage(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (testState == TestState.Testing) {
-                        MochiMorphIndicator(
+                        M3LoadingIndicator(
                             Modifier.size(18.dp),
                             size = 18.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            colors = M3LoadingIndicatorDefaults.colors(MaterialTheme.colorScheme.onPrimary),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(tr("测试中…"))

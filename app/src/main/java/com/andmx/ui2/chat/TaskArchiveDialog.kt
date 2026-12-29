@@ -19,7 +19,7 @@ import com.andmx.data.ArchiveOptions
 import com.andmx.data.TaskArchive
 import kotlinx.coroutines.*
 import com.andmx.ui2.theme.TextAction
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.m3.M3Checkbox
 
 @Composable
@@ -68,7 +68,7 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
         title = { Text(if (data == null) "任务树归档" else if (bytes == null) "只读归档" else "导出预览") },
         text = {
             Column {
-                if (busy) MochiWavyProgressBar(progress = null)
+                if (busy) M3WavyProgressBar(progress = null)
                 if (status.isNotBlank()) Text(status)
                 if (data == null) {
                     LazyColumn {

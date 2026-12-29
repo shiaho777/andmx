@@ -23,7 +23,7 @@ androidxTestCore = "1.6.1"
 androidxTestRunner = "1.6.2"
 androidxTestJunit = "1.2.1"
 
-mochi = "0.8.1"
+mochi = "0.8.5"
 
 [libraries]
 mochi-compose = { module = "io.github.feice11:mochi-compose", version.ref = "mochi" }

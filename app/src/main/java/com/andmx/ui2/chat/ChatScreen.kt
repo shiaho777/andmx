@@ -113,7 +113,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1241,7 +1241,7 @@ fun ChatScreen(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    MochiMorphIndicator(Modifier.size(24.dp), size = 24.dp)
+                    M3LoadingIndicator(Modifier.size(24.dp), size = 24.dp)
                 }
             } else if (isEmpty) {
                 WorkbenchTitle(

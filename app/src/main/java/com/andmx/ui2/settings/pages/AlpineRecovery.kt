@@ -17,7 +17,7 @@ import kotlinx.coroutines.*
 import com.andmx.ui2.theme.OutlinedAction
 import com.andmx.ui2.theme.TextAction
 import com.andmx.ui2.theme.TonalAction
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 
 @Composable
 internal fun AlpineRecoverySection() {
@@ -86,7 +86,7 @@ internal fun AlpineRecoverySection() {
                 }) { Text("检查升级兼容性与空间") }
                 if (preflight.isNotEmpty()) Text(preflight)
                 Text("连续两次引导超时或早退会开启安全模式，隔离第三方插件和扩展页面，默认离线启动。不会清空虚拟磁盘。")
-                if (busy) MochiWavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
+                if (busy) M3WavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
                 if (status.isNotEmpty()) Text(status)
                 TonalAction(enabled = !busy, onClick = { change(!safe, disabled) }) {
                     Text(if (safe) "退出安全模式" else "启用安全模式")

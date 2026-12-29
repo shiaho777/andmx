@@ -78,7 +78,8 @@ import com.andmx.workspace.GuestPaths
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
+import ui.feice.mochi.m3.M3LoadingIndicatorDefaults
 
 private val prettyJson = Json { prettyPrint = true }
 
@@ -1427,10 +1428,10 @@ fun WorkingIndicator(status: String? = null) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MochiMorphIndicator(
+        M3LoadingIndicator(
             Modifier.size(12.dp),
             size = 12.dp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+            colors = M3LoadingIndicatorDefaults.colors(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)),
         )
         Text(
             status ?: tr("响应中"), Modifier.weight(1f),

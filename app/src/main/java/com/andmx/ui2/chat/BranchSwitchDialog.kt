@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andmx.workspace.GitBaseline
 import com.andmx.ui2.theme.TextAction
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 
 private enum class BranchDialogStep {
     LIST,
@@ -282,7 +282,7 @@ private fun ListBranchesDialog(
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 16.dp),
                             horizontalArrangement = Arrangement.Center,
-                        ) { MochiMorphIndicator(modifier = Modifier.size(24.dp), size = 24.dp) }
+                        ) { M3LoadingIndicator(modifier = Modifier.size(24.dp), size = 24.dp) }
                     }
                     else -> {
                         val filtered = branches.filter {
@@ -364,7 +364,7 @@ private fun ListBranchesDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
+                    ) { M3LoadingIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         },
@@ -417,7 +417,7 @@ private fun CreateBranchDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
+                    ) { M3LoadingIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         },
@@ -669,7 +669,7 @@ private fun CommitAndSwitchDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
+                    ) { M3LoadingIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         },

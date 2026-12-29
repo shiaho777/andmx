@@ -44,7 +44,7 @@ import com.andmx.workspace.WorkspaceKind
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 
 @Composable
 fun FilesScreen(
@@ -250,7 +250,7 @@ private fun RemoteFilesScreen(
                     Modifier.fillMaxWidth().padding(24.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
+                    M3LoadingIndicator(Modifier.size(28.dp), size = 28.dp)
                 }
             } else if (error != null) {
                 Text(

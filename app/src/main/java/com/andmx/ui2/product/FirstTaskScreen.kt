@@ -60,7 +60,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import ui.feice.mochi.basic.MochiMorphBox
 import ui.feice.mochi.basic.MochiMorphBoxDefaults
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.m3.M3Checkbox
 import ui.feice.mochi.shape.MochiExpressiveShapes
 
@@ -197,7 +197,7 @@ private fun TaskExperience(kind: FirstTaskKind, onBack: () -> Unit, onModels: ()
                     onRequest = { confirmedTarget = it },
                 )
             }
-            if (busy) MochiWavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
+            if (busy) M3WavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
             modelRequest?.let { request ->
                 TextAction(onClick = {
                     request.cancel()

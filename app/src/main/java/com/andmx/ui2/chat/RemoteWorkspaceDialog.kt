@@ -43,7 +43,7 @@ import com.andmx.workspace.RemoteKind
 import com.andmx.workspace.RemoteWorkspaceSpec
 import com.andmx.workspace.SshAuthMethod
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 
 @Composable
 fun RemoteWorkspaceDialog(
@@ -331,7 +331,7 @@ fun RemoteWorkspaceDialog(
                             Modifier.fillMaxWidth().padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
+                            M3LoadingIndicator(Modifier.size(28.dp), size = 28.dp)
                         }
                         Text(tr("正在通过 SSH 建立连接。"))
                     }
@@ -450,7 +450,7 @@ fun RemoteWorkspaceDialog(
                                 Modifier.fillMaxWidth().padding(vertical = 16.dp),
                                 horizontalArrangement = Arrangement.Center,
                             ) {
-                                MochiMorphIndicator(Modifier.size(24.dp), size = 24.dp)
+                                M3LoadingIndicator(Modifier.size(24.dp), size = 24.dp)
                             }
                         } else {
                             LazyColumn(Modifier.heightIn(max = 260.dp)) {

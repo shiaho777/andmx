@@ -61,8 +61,8 @@ import ui.feice.mochi.basic.MochiMessageBubbleColors
 @Composable
 fun MessageBubble(
     message: ChatMessage,
-    position: MochiMessagePosition = MochiMessagePosition.Single,
     modifier: Modifier = Modifier,
+    position: MochiMessagePosition = MochiMessagePosition.Single,
     onRegenerate: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
     onBranch: (() -> Unit)? = null,

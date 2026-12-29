@@ -23,7 +23,7 @@ import java.nio.file.StandardOpenOption
 import java.util.UUID
 import kotlinx.coroutines.*
 import com.andmx.ui2.theme.TextAction
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 
 internal class ProjectImport private constructor(
     private val owner: Long,
@@ -194,7 +194,7 @@ internal fun ProjectImportDialog(owner: Long, dismiss: () -> Unit) {
                     preview = null
                     status = ""
                 }, enabled = !busy, singleLine = true, label = { Text("目标文件名") })
-                if (busy) MochiWavyProgressBar(progress = null)
+                if (busy) M3WavyProgressBar(progress = null)
                 Text(status)
             }
         },

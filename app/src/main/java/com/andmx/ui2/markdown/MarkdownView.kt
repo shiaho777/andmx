@@ -5,7 +5,7 @@ import com.andmx.ui2.theme.ContentMenu
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import com.andmx.ui2.settings.tr
 import android.net.Uri
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Image
 import androidx.compose.animation.animateContentSize
@@ -352,7 +352,7 @@ private fun ImageLoadingPlaceholder(alt: String, onClick: () -> Unit) {
             .pressAction(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        MochiMorphIndicator(Modifier.size(36.dp), size = 36.dp)
+        M3LoadingIndicator(Modifier.size(36.dp), size = 36.dp)
     }
 }
 

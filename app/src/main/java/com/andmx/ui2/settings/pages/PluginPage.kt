@@ -63,7 +63,7 @@ import com.andmx.ui2.theme.TextAction
 import com.andmx.ui2.theme.settleContent
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 import ui.feice.mochi.m3.M3Switch
 import ui.feice.mochi.utils.MochiHapticProfile
 
@@ -302,7 +302,7 @@ private fun PluginHubView(
                         },
                     ) {
                         if (refreshing) {
-                            MochiMorphIndicator(Modifier.size(18.dp), size = 18.dp)
+                            M3LoadingIndicator(Modifier.size(18.dp), size = 18.dp)
                         } else {
                             Icon(Icons.Outlined.Refresh, contentDescription = tr("刷新"))
                         }
@@ -533,7 +533,7 @@ private fun MarketPluginDetailPage(
                     if (!installed) {
                         TextAction(onClick = onInstall, enabled = !installing) {
                             if (installing) {
-                                MochiMorphIndicator(Modifier.size(16.dp), size = 16.dp)
+                                M3LoadingIndicator(Modifier.size(16.dp), size = 16.dp)
                             } else {
                                 Text(tr("安装"))
                             }
@@ -626,7 +626,7 @@ private fun InstallPluginDialog(
                 )
                 if (installing) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MochiMorphIndicator(Modifier.size(16.dp), size = 16.dp)
+                        M3LoadingIndicator(Modifier.size(16.dp), size = 16.dp)
                         Text(tr(" 安装中…"), style = MaterialTheme.typography.bodySmall)
                     }
                 }

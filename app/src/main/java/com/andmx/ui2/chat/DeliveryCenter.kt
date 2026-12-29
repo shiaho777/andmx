@@ -17,7 +17,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import com.andmx.ui2.theme.TextAction
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 
 @Composable
 internal fun DeliveryCenter(conversation: Long, dismiss: () -> Unit) {
@@ -117,7 +117,7 @@ internal fun DeliveryCenter(conversation: Long, dismiss: () -> Unit) {
                     Text(health.failure ?: if (health.checking) "正在检查远端导出能力…" else "远端缺少读取权限、realpath 或 cat")
                     if (!health.checking) TextAction(onClick = { retry++ }) { Text("重新检查") }
                 }
-                if (busy || files == null) MochiWavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
+                if (busy || files == null) M3WavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
                 if (notice.isNotEmpty()) Text(notice)
                 val results = files.orEmpty().filter { project || it.first == conversation }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {

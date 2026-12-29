@@ -2,7 +2,7 @@ package com.andmx.ui2.chat.voice
 
 import com.andmx.ui2.theme.WorkbenchDialog
 import com.andmx.ui2.theme.pressAction
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import android.Manifest
 import android.content.pm.PackageManager
@@ -238,7 +238,7 @@ private fun TranscribingCapsule(state: VoiceCapsuleState) {
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp)
+        M3LoadingIndicator(Modifier.size(20.dp), size = 20.dp)
         Spacer(Modifier.width(8.dp))
         Text(
             tr("转写中…"),

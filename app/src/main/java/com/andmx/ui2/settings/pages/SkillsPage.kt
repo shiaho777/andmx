@@ -67,7 +67,7 @@ import com.andmx.ui2.theme.TextAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 
 private sealed class SkillView {
     data object List : SkillView()
@@ -230,7 +230,7 @@ private fun SkillListView(
                 actions = {
                     ActionIcon(onClick = onRefresh, enabled = !refreshing) {
                         if (refreshing) {
-                            MochiMorphIndicator(Modifier.size(18.dp), size = 18.dp)
+                            M3LoadingIndicator(Modifier.size(18.dp), size = 18.dp)
                         } else {
                             Icon(Icons.Outlined.Refresh, tr("刷新"))
                         }
@@ -308,7 +308,7 @@ private fun SkillListView(
                             Modifier.fillMaxWidth().padding(vertical = 24.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
+                            M3LoadingIndicator(Modifier.size(28.dp), size = 28.dp)
                         }
                     }
                 }

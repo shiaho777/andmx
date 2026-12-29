@@ -54,8 +54,8 @@ import com.andmx.workspace.ConflictSegment
 import com.andmx.workspace.GitBaseline
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiMorphIndicator
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3LoadingIndicator
+import ui.feice.mochi.m3.M3WavyProgressBar
 
 data class ConflictOps(
     val listFiles: suspend () -> List<ConflictFile>,
@@ -141,7 +141,7 @@ fun ConflictResolverDialog(
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
                 )
-                MochiWavyProgressBar(
+                M3WavyProgressBar(
                     progress = if (total == 0) 1f else resolvedCount.toFloat() / total,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -158,7 +158,7 @@ fun ConflictResolverDialog(
                     loading -> Row(
                         Modifier.fillMaxWidth().padding(vertical = 24.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp) }
+                    ) { M3LoadingIndicator(Modifier.size(28.dp), size = 28.dp) }
 
                     files.isEmpty() -> {
                         Text(
@@ -256,7 +256,7 @@ fun ConflictResolverDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
+                    ) { M3LoadingIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         }
@@ -397,7 +397,7 @@ private fun ConflictFileEditorDialog(
                     loading -> Row(
                         Modifier.fillMaxWidth().padding(vertical = 16.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { MochiMorphIndicator(Modifier.size(24.dp), size = 24.dp) }
+                    ) { M3LoadingIndicator(Modifier.size(24.dp), size = 24.dp) }
 
                     showManual -> {
                         if (doc?.malformed == true) {
@@ -474,7 +474,7 @@ private fun ConflictFileEditorDialog(
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.Center,
-                    ) { MochiMorphIndicator(Modifier.size(20.dp), size = 20.dp) }
+                    ) { M3LoadingIndicator(Modifier.size(20.dp), size = 20.dp) }
                 }
             }
         },

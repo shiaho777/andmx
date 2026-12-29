@@ -35,7 +35,8 @@ import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.Chrome
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.controlFeedback
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
+import ui.feice.mochi.m3.M3LoadingIndicatorDefaults
 
 @Composable
 internal fun ProcessHeader(
@@ -66,7 +67,7 @@ internal fun ProcessHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (running && LocalMotion.current.baseMs > 0) {
-            MochiMorphIndicator(Modifier.size(18.dp), size = 18.dp, color = tone)
+            M3LoadingIndicator(Modifier.size(18.dp), size = 18.dp, colors = M3LoadingIndicatorDefaults.colors(tone))
         } else {
             Icon(icon, null, Modifier.size(18.dp), tint = tone)
         }

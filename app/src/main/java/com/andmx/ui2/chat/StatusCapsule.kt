@@ -61,7 +61,7 @@ import com.andmx.data.WorkflowStore
 import com.andmx.ui2.theme.LocalMotion
 import com.andmx.ui2.theme.TextAction
 import com.andmx.workspace.GitBaseline
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 
 internal fun activeWorkflowRuns(
     runs: List<WorkflowStore.RunListItem>,
@@ -326,7 +326,7 @@ private fun GoalSection(goal: ConversationGoal, onPause: () -> Unit, onResume: (
         if (goal.tokenBudget > 0) {
             Spacer(Modifier.height(4.dp))
             val used = goal.tokensUsed.toFloat() / goal.tokenBudget.toFloat()
-            MochiWavyProgressBar(
+            M3WavyProgressBar(
                 progress = used.coerceIn(0f, 1f),
                 modifier = Modifier.fillMaxWidth().height(4.dp).clip(MochiRoundedRectangle(2.dp)),
                 color = if (goal.isBudgetExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
@@ -569,7 +569,7 @@ private fun ContextSection(
             )
         }
         Spacer(Modifier.height(4.dp))
-        MochiWavyProgressBar(
+        M3WavyProgressBar(
             progress = pct,
             modifier = Modifier.fillMaxWidth().height(4.dp).clip(MochiRoundedRectangle(2.dp)),
             color = when {
@@ -599,7 +599,7 @@ private fun ContextSection(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    MochiWavyProgressBar(
+                    M3WavyProgressBar(
                         progress = item.percent.toFloat().coerceIn(0f, 1f),
                         modifier = Modifier.weight(1f).height(3.dp).clip(MochiRoundedRectangle(2.dp)),
                         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),

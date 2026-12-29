@@ -61,7 +61,7 @@ import com.andmx.ui2.usage.UsageRange
 import com.andmx.ui2.usage.UsageStats
 import kotlin.math.max
 import kotlinx.collections.immutable.toImmutableList
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 import ui.feice.mochi.chart.MochiChartDefaults
 import ui.feice.mochi.chart.MochiChartPoint
 import ui.feice.mochi.chart.MochiChartSeries
@@ -170,7 +170,7 @@ fun UsagePage(onBack: () -> Unit) {
                         .padding(vertical = 64.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
+                    M3LoadingIndicator(Modifier.size(28.dp), size = 28.dp)
                     Spacer(Modifier.height(12.dp))
                     Text(tr("正在统计中"), color = onSurface, style = MaterialTheme.typography.titleSmall)
                     Text(tr("正在读取本地应用会话历史，可能需要一点时间。"),

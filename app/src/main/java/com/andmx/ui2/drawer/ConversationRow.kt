@@ -53,7 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animateFloatAsState
 import com.andmx.data.ConversationEntity
 import com.andmx.workspace.ProjectManager
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
+import ui.feice.mochi.m3.M3LoadingIndicatorDefaults
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -136,10 +137,10 @@ fun ConversationRow(
                         tint = MaterialTheme.colorScheme.tertiary,
                     )
                     streaming -> {
-                        MochiMorphIndicator(
+                        M3LoadingIndicator(
                             modifier = Modifier.size(14.dp),
                             size = 14.dp,
-                            color = MaterialTheme.colorScheme.secondary,
+                            colors = M3LoadingIndicatorDefaults.colors(MaterialTheme.colorScheme.secondary),
                         )
                     }
                     unread -> {

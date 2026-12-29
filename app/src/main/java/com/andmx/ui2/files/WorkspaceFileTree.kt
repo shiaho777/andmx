@@ -64,7 +64,7 @@ import com.andmx.workspace.WorkspaceKind
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 
 @Composable
 fun WorkspaceFileTree(
@@ -270,7 +270,7 @@ private fun RemoteWorkspaceFileTree(
         when {
             loading -> {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    MochiMorphIndicator(Modifier.size(22.dp), size = 22.dp)
+                    M3LoadingIndicator(Modifier.size(22.dp), size = 22.dp)
                 }
             }
             error != null -> {

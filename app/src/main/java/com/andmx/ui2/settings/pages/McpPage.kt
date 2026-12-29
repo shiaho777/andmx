@@ -68,7 +68,7 @@ import com.andmx.ui2.settings.backAppBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import ui.feice.mochi.basic.MochiMorphIndicator
+import ui.feice.mochi.m3.M3LoadingIndicator
 
 private sealed class McpView {
     data object List : McpView()
@@ -235,7 +235,7 @@ private fun McpListView(
                             Modifier.fillMaxWidth().padding(vertical = 24.dp),
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            MochiMorphIndicator(Modifier.size(28.dp), size = 28.dp)
+                            M3LoadingIndicator(Modifier.size(28.dp), size = 28.dp)
                         }
                     }
                 }
@@ -481,7 +481,7 @@ private fun McpCard(
                     Text(if (entry.enabled) "停用" else if (missing.isNotEmpty()) "请先填写变量" else "启用")
                 }
                 if (entry.enabled) when (state) {
-                    is ConnState.Testing -> MochiMorphIndicator(Modifier.size(16.dp), size = 16.dp)
+                    is ConnState.Testing -> M3LoadingIndicator(Modifier.size(16.dp), size = 16.dp)
                     is ConnState.Ok -> StatusPill(
                         buildString {
                             append(tr("已连接")).append(" · ").append(state.tools).append(" ").append(tr("工具"))

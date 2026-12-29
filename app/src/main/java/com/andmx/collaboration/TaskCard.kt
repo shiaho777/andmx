@@ -14,7 +14,7 @@ import com.andmx.ui2.theme.TextAction
 import com.andmx.ui2.theme.TonalAction
 import java.util.UUID
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.m3.M3OutlinedTextField
 
 @Composable
@@ -50,7 +50,7 @@ internal fun TaskCard(
             if (warning != null) Text(warning, color = MaterialTheme.colorScheme.error)
             if (state.note.isNotEmpty()) Detail(state.note)
             if (task.question.isNotBlank()) Text("待确认问题：${task.question}")
-            if (busy) MochiWavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
+            if (busy) M3WavyProgressBar(progress = null, modifier = Modifier.fillMaxWidth())
             if (!task.started || state.phase == "ready") {
                 M3OutlinedTextField(prompt, { prompt = it }, label = { Text("待发送内容") },
                     modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 9, enabled = enabled)
