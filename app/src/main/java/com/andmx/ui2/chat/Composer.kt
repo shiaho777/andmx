@@ -1,11 +1,18 @@
 package com.andmx.ui2.chat
 
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import ui.feice.mochi.basic.ProvideMochiTextToolbar
+import ui.feice.mochi.effect.content.MochiBlurVisibility
+import ui.feice.mochi.effect.content.mochiAnimateHeight
+import ui.feice.mochi.theme.MochiTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
-import android.view.inputmethod.ExtractedTextRequest
 import com.andmx.ui2.theme.WorkbenchSheet
 import com.andmx.ui2.settings.ResourceSearchField
 import ui.feice.mochi.basic.MochiChip
@@ -13,19 +20,10 @@ import ui.feice.mochi.basic.MochiLazySheetScaffold
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import ui.feice.mochi.basic.MochiEmptyState
-import android.view.inputmethod.InputConnection
-import android.view.inputmethod.EditorInfo
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.platform.InterceptPlatformTextInput
-import androidx.compose.ui.platform.PlatformTextInputInterceptor
-import androidx.compose.ui.platform.PlatformTextInputMethodRequest
-import androidx.compose.ui.platform.PlatformTextInputSession
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.andmx.ui2.theme.DestinationTile
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.focusGroup
-import ui.feice.mochi.basic.MochiComposerBar
 import ui.feice.mochi.basic.MochiComposerBarDefaults
 import ui.feice.mochi.basic.MochiComposerIconButton
 import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
@@ -156,61 +154,75 @@ import ui.feice.mochi.m3.M3Slider
 import ui.feice.mochi.shape.MochiExpressiveShapes
 import ui.feice.mochi.utils.MochiHapticProfile
 
-internal fun FocusRequester.focusComposer(focusManager: FocusManager) {
-    if (requestFocus()) focusManager.moveFocus(FocusDirection.Enter)
-}
-
-@OptIn(ExperimentalComposeUiApi::class)
-private class ComposerKeyboard : PlatformTextInputInterceptor {
-    private var active: InputConnection? = null
-    private var pendingSelection: TextRange? = null
-
-    override suspend fun interceptStartInputMethod(
-        request: PlatformTextInputMethodRequest,
-        nextHandler: PlatformTextInputSession,
-    ): Nothing {
-        var current: InputConnection? = null
-        try {
-            nextHandler.startInputMethod { info ->
-                val connection = request.createInputConnection(info)
-                info.imeOptions = (info.imeOptions and EditorInfo.IME_MASK_ACTION.inv()) or
-                    EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION
-                current = connection
-                active = connection
-                pendingSelection?.let {
-                    connection.setSelection(it.start, it.end)
-                    pendingSelection = null
-                }
-                connection
+@Composable
+private fun ComposerField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    replyBanner: (@Composable () -> Unit)?,
+    attachmentsRow: (@Composable () -> Unit)?,
+    secondaryAction: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val defaults = MochiComposerBarDefaults
+    val colors = defaults.colors(placeholder = MaterialTheme.colorScheme.onSurfaceVariant)
+    val textStyle = MochiTheme.textStyles.body.copy(color = colors.text)
+    val selection = remember(colors.cursor) { TextSelectionColors(colors.cursor, colors.cursor.copy(alpha = .3f)) }
+    val hintAlpha by animateFloatAsState(if (value.text.isEmpty()) 1f else 0f, LocalMotion.current.defaultEffects, label = "draftHint")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = defaults.HorizontalPadding, vertical = defaults.VerticalPadding),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(defaults.ItemSpacing),
+    ) {
+        Column(Modifier.weight(1f).mochiAnimateHeight(MochiRoundedRectangle(defaults.PlatterCornerRadius))) {
+            var banner by remember { mutableStateOf(replyBanner) }
+            var files by remember { mutableStateOf(attachmentsRow) }
+            if (replyBanner != null) banner = replyBanner
+            if (attachmentsRow != null) files = attachmentsRow
+            MochiBlurVisibility(visible = replyBanner != null, contentAlignment = Alignment.TopStart) {
+                Box(
+                    Modifier.padding(defaults.BannerInset)
+                        .background(colors.bannerContainer, MochiRoundedRectangle(defaults.PlatterCornerRadius - defaults.BannerInset))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                ) { banner?.invoke() }
             }
-        } finally {
-            if (active === current) active = null
+            MochiBlurVisibility(visible = attachmentsRow != null, contentAlignment = Alignment.TopStart) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(top = 8.dp)) { files?.invoke() }
+            }
+            ProvideMochiTextToolbar(Modifier.fillMaxWidth()) {
+                CompositionLocalProvider(LocalTextSelectionColors provides selection) {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        modifier = modifier.fillMaxWidth(),
+                        textStyle = textStyle,
+                        maxLines = 8,
+                        cursorBrush = SolidColor(colors.cursor),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.None),
+                        decorationBox = { input ->
+                            Box(
+                                Modifier.fillMaxWidth().heightIn(min = defaults.PlatterMinHeight)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (hintAlpha > 0f && placeholder.isNotEmpty()) {
+                                    Text(placeholder, style = textStyle, color = colors.placeholder.copy(alpha = hintAlpha),
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                input()
+                            }
+                        },
+                    )
+                }
+            }
         }
-    }
-
-    fun selection(): TextRange? {
-        val text = active?.getExtractedText(ExtractedTextRequest(), 0) ?: return null
-        if (text.selectionStart < 0 || text.selectionEnd < 0) return null
-        return TextRange(text.startOffset + text.selectionStart, text.startOffset + text.selectionEnd)
-    }
-
-    fun restore(selection: TextRange) {
-        pendingSelection = if (active?.setSelection(selection.start, selection.end) == true) null else selection
-    }
-
-    fun insertNewline(): Boolean {
-        val connection = active ?: return false
-        connection.beginBatchEdit()
-        return try {
-            connection.finishComposingText()
-            connection.commitText("\n", 1)
-        } finally {
-            connection.endBatchEdit()
+        Box(Modifier.padding(bottom = 2.dp).size(defaults.ButtonSize), contentAlignment = Alignment.Center) {
+            secondaryAction()
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Composer(
     value: String,
@@ -270,36 +282,25 @@ fun Composer(
     LaunchedEffect(modelMenuToken) {
         if (modelMenuToken > 0) modelMenuOpen = true
     }
-    val keyboard = remember(draftId) { ComposerKeyboard() }
-    val focusManager = LocalFocusManager.current
     var inputFocused by remember { mutableStateOf(false) }
     var editFull by remember(draftId) { mutableStateOf(false) }
     var editing by remember(draftId) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     var restoreFocus by remember(draftId) { mutableStateOf(false) }
     val fieldValue = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
     SideEffect { if (editing != fieldValue) editing = fieldValue }
-    if (editFull) DraftEditor(fieldValue, attachments.size, { updated ->
+    fun updateDraft(updated: TextFieldValue) {
         editing = updated
         if (updated.text != value) onValueChange(updated.text)
-    }) {
-        keyboard.restore(editing.selection)
+    }
+    if (editFull) DraftEditor(fieldValue, attachments.size, ::updateDraft) {
+        editing = editing.copy(composition = null)
         editFull = false
         restoreFocus = true
     }
     LaunchedEffect(editFull, restoreFocus) {
         if (!editFull && restoreFocus) {
-            inputFocusRequester.focusComposer(focusManager)
+            inputFocusRequester.requestFocus()
             restoreFocus = false
-        }
-    }
-    val fieldRevision = remember(draftId) { mutableIntStateOf(0) }
-    val replaceField = value != editing.text && value.isNotEmpty() && editing.text.isNotEmpty()
-    val revision = fieldRevision.intValue + if (replaceField) 1 else 0
-    if (replaceField) {
-        val wasEditing = inputFocused && !editFull
-        SideEffect {
-            fieldRevision.intValue = revision
-            if (wasEditing) restoreFocus = true
         }
     }
     var historyBrowse by remember { mutableStateOf<HistoryBrowseState?>(null) }
@@ -413,10 +414,9 @@ fun Composer(
                     }
                     SessionShortcuts.NEWLINE -> {
                         historyBrowse = null
-                        if (keyboard.insertNewline()) return@onPreviewKeyEvent true
                         val start = fieldValue.selection.min
                         val next = value.replaceRange(start, fieldValue.selection.max, "\n")
-                        onValueChange(next)
+                        updateDraft(TextFieldValue(next, TextRange(start + 1)))
                         true
                     }
                     else -> {
@@ -496,98 +496,88 @@ fun Composer(
             color = colors.surface,
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                key(draftId, revision) {
-                    InterceptPlatformTextInput(keyboard) {
-                        MochiComposerBar(
-                            value = value,
-                            onValueChange = {
-                                historyBrowse = null
-                                editing = TextFieldValue(it, TextRange(it.length))
-                                onValueChange(it)
-                            },
-                            onSend = onSend,
-                            modifier = Modifier.focusRequester(inputFocusRequester)
-                                .onFocusChanged { inputFocused = it.hasFocus }.focusGroup(),
-                            maxLines = 8,
-                            canSend = false,
-                            placeholder = when {
-                                hasFiles || replies.isNotEmpty() -> ""
-                                isLoading || inputFocused -> placeholder
-                                inputHistory.isNotEmpty() -> tr("继续这个任务…")
-                                else -> tr("输入消息或指令…")
-                            },
-                            colors = MochiComposerBarDefaults.colors(
-                                platterContainer = colors.surface,
-                                placeholder = colors.onSurfaceVariant,
-                            ),
-                            replyBanner = if (replies.isEmpty()) null else ({
-                                Column(
-                                    Modifier.fillMaxWidth().heightIn(max = 126.dp).verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    replies.forEach { chip ->
-                                        key(chip.id) {
-                                            MochiComposerReplyBanner(
-                                                sender = chip.label,
-                                                previewText = chip.payload.take(240).replace('\n', ' '),
-                                                onDismiss = { onRemoveContextChip(chip.id) },
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
+                key(draftId) {
+                    ComposerField(
+                        value = fieldValue,
+                        onValueChange = {
+                            historyBrowse = null
+                            updateDraft(it)
+                        },
+                        modifier = Modifier.focusRequester(inputFocusRequester)
+                            .onFocusChanged { inputFocused = it.isFocused },
+                        placeholder = when {
+                            hasFiles || replies.isNotEmpty() -> ""
+                            isLoading || inputFocused -> placeholder
+                            inputHistory.isNotEmpty() -> tr("继续这个任务…")
+                            else -> tr("输入消息或指令…")
+                        },
+                        replyBanner = if (replies.isEmpty()) null else ({
+                            Column(
+                                Modifier.fillMaxWidth().heightIn(max = 126.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                replies.forEach { chip ->
+                                    key(chip.id) {
+                                        MochiComposerReplyBanner(
+                                            sender = chip.label,
+                                            previewText = chip.payload.take(240).replace('\n', ' '),
+                                            onDismiss = { onRemoveContextChip(chip.id) },
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
+                                if (!hasFiles) {
+                                    FlowRow(Modifier.fillMaxWidth()) {
+                                        ExtensionSlotHost(ExtensionSlotIds.COMPOSER_MENTION, inline = true)
+                                    }
+                                }
+                            }
+                        }),
+                        attachmentsRow = if (!hasFiles) null else ({
+                            Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+                                if (attachments.isNotEmpty()) {
+                                    MochiChipGroup(
+                                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                        contentPadding = PaddingValues(0.dp),
+                                    ) {
+                                        attachments.forEachIndexed { index, attachment ->
+                                            MochiRemovableChip(
+                                                label = attachment.name,
+                                                onRemove = { onRemoveAttachment(index) },
+                                                modifier = Modifier.widthIn(max = 220.dp),
+                                                removeDescription = tr("移除") + " " + attachment.name,
                                             )
                                         }
                                     }
-                                    if (!hasFiles) {
-                                        FlowRow(Modifier.fillMaxWidth()) {
-                                            ExtensionSlotHost(ExtensionSlotIds.COMPOSER_MENTION, inline = true)
+                                }
+                                if (contextChips.isNotEmpty()) {
+                                    FlowRow(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        contextChips.filterNot { it.kind == ContextChipKind.MESSAGE }.forEach { chip ->
+                                            MentionChipView(
+                                                kind = chip.kind,
+                                                label = chip.label,
+                                                onRemove = { onRemoveContextChip(chip.id) },
+                                            )
                                         }
+                                        ExtensionSlotHost(ExtensionSlotIds.COMPOSER_MENTION, inline = true)
                                     }
                                 }
-                            }),
-                            attachmentsRow = if (!hasFiles) null else ({
-                                Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
-                                    if (attachments.isNotEmpty()) {
-                                        MochiChipGroup(
-                                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                            contentPadding = PaddingValues(0.dp),
-                                        ) {
-                                            attachments.forEachIndexed { index, attachment ->
-                                                MochiRemovableChip(
-                                                    label = attachment.name,
-                                                    onRemove = { onRemoveAttachment(index) },
-                                                    modifier = Modifier.widthIn(max = 220.dp),
-                                                    removeDescription = tr("移除") + " " + attachment.name,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (contextChips.isNotEmpty()) {
-                                        FlowRow(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(bottom = 6.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            contextChips.filterNot { it.kind == ContextChipKind.MESSAGE }.forEach { chip ->
-                                                MentionChipView(
-                                                    kind = chip.kind,
-                                                    label = chip.label,
-                                                    onRemove = { onRemoveContextChip(chip.id) },
-                                                )
-                                            }
-                                            ExtensionSlotHost(ExtensionSlotIds.COMPOSER_MENTION, inline = true)
-                                        }
-                                    }
-                                }
-                            }),
-                            secondaryAction = {
-                                when {
-                                    !isLoading -> SendButton(canSend, onSend)
-                                    canSend -> QueueButton(guideFollowUps, onSend)
-                                    else -> StopButton(onStop)
-                                }
-                            },
-                        )
-                    }
+                            }
+                        }),
+                        secondaryAction = {
+                            when {
+                                !isLoading -> SendButton(canSend, onSend)
+                                canSend -> QueueButton(guideFollowUps, onSend)
+                                else -> StopButton(onStop)
+                            }
+                        },
+                    )
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp),
@@ -624,7 +614,7 @@ fun Composer(
                     }
                     if (inputFocused || value.isNotEmpty()) {
                         CircleIcon(Icons.Outlined.OpenInFull, tr("全屏编辑")) {
-                            keyboard.selection()?.let { editing = fieldValue.copy(selection = it) }
+                            editing = fieldValue.copy(composition = null)
                             editFull = true
                         }
                     }
