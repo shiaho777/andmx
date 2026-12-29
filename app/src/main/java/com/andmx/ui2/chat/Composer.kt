@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import android.view.inputmethod.ExtractedTextRequest
 import com.andmx.ui2.theme.WorkbenchSheet
 import com.andmx.ui2.settings.ResourceSearchField
 import ui.feice.mochi.basic.MochiChip
@@ -154,6 +155,7 @@ import ui.feice.mochi.utils.MochiHapticProfile
 @OptIn(ExperimentalComposeUiApi::class)
 private class ComposerKeyboard : PlatformTextInputInterceptor {
     private var active: InputConnection? = null
+    private var pendingSelection: TextRange? = null
 
     override suspend fun interceptStartInputMethod(
         request: PlatformTextInputMethodRequest,
@@ -163,14 +165,29 @@ private class ComposerKeyboard : PlatformTextInputInterceptor {
         try {
             nextHandler.startInputMethod { info ->
                 val connection = request.createInputConnection(info)
-                info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+                info.imeOptions = (info.imeOptions and EditorInfo.IME_MASK_ACTION.inv()) or
+                    EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION
                 current = connection
                 active = connection
+                pendingSelection?.let {
+                    connection.setSelection(it.start, it.end)
+                    pendingSelection = null
+                }
                 connection
             }
         } finally {
             if (active === current) active = null
         }
+    }
+
+    fun selection(): TextRange? {
+        val text = active?.getExtractedText(ExtractedTextRequest(), 0) ?: return null
+        if (text.selectionStart < 0 || text.selectionEnd < 0) return null
+        return TextRange(text.startOffset + text.selectionStart, text.startOffset + text.selectionEnd)
+    }
+
+    fun restore(selection: TextRange) {
+        pendingSelection = if (active?.setSelection(selection.start, selection.end) == true) null else selection
     }
 
     fun insertNewline() = active?.commitText("\n", 1) == true
@@ -247,6 +264,7 @@ fun Composer(
         editing = updated
         if (updated.text != value) onValueChange(updated.text)
     }) {
+        keyboard.restore(editing.selection)
         editFull = false
         restoreFocus = true
     }
@@ -491,7 +509,10 @@ fun Composer(
                         InputHistoryMenu(history = inputHistory, onPick = onPickHistory)
                     }
                     if (inputFocused || value.isNotEmpty()) {
-                        CircleIcon(Icons.Outlined.OpenInFull, tr("全屏编辑")) { editFull = true }
+                        CircleIcon(Icons.Outlined.OpenInFull, tr("全屏编辑")) {
+                            keyboard.selection()?.let { editing = fieldValue.copy(selection = it) }
+                            editFull = true
+                        }
                     }
                     if (!workbench.slim) VoiceMicButton(voiceState)
                     if (isLoading && canSend) StopButton(onStop)
@@ -509,7 +530,7 @@ fun Composer(
                             modifier = Modifier.focusRequester(inputFocusRequester)
                                 .onFocusChanged { inputFocused = it.hasFocus }.focusGroup(),
                             maxLines = 8,
-                            canSend = canSend && !isLoading,
+                            canSend = false,
                             placeholder = when {
                                 hasFiles || replies.isNotEmpty() -> ""
                                 isLoading || inputFocused -> placeholder
@@ -519,8 +540,6 @@ fun Composer(
                             colors = MochiComposerBarDefaults.colors(
                                 platterContainer = colors.surface,
                                 placeholder = colors.onSurfaceVariant,
-                                disabledSendContainer = colors.primaryContainer,
-                                disabledSendContent = colors.onPrimaryContainer,
                             ),
                             replyBanner = if (replies.isEmpty()) null else ({
                                 Column(
@@ -535,6 +554,11 @@ fun Composer(
                                                 onDismiss = { onRemoveContextChip(chip.id) },
                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
                                             )
+                                        }
+                                    }
+                                    if (!hasFiles) {
+                                        FlowRow(Modifier.fillMaxWidth()) {
+                                            ExtensionSlotHost(ExtensionSlotIds.COMPOSER_MENTION, inline = true)
                                         }
                                     }
                                 }
@@ -576,9 +600,13 @@ fun Composer(
                                     }
                                 }
                             }),
-                            secondaryAction = if (!isLoading) null else ({
-                                if (canSend) QueueButton(guideFollowUps, onSend) else StopButton(onStop)
-                            }),
+                            secondaryAction = {
+                                when {
+                                    !isLoading -> SendButton(canSend, onSend)
+                                    canSend -> QueueButton(guideFollowUps, onSend)
+                                    else -> StopButton(onStop)
+                                }
+                            },
                         )
                     }
                 }
@@ -1012,6 +1040,22 @@ private fun ModelEffortControl(reasoning: ReasoningConfig?, effort: String, onSe
 }
 
 // ── 发送 / 停止 ───────────────────────────────────────────────────────────
+
+@Composable
+private fun SendButton(enabled: Boolean, onSend: () -> Unit) {
+    val palette = MaterialTheme.colorScheme
+    val ink = if (enabled) palette.onPrimary else palette.onPrimaryContainer.copy(alpha = .38f)
+    MochiComposerIconButton(
+        enabled = enabled,
+        onClick = onSend,
+        colors = MochiComposerBarDefaults.colors(
+            buttonContainer = if (enabled) palette.primary else palette.primaryContainer.copy(alpha = .38f),
+            buttonContent = ink,
+        ),
+    ) {
+        Icon(Icons.Outlined.ArrowUpward, tr("发送"), Modifier.size(20.dp), tint = ink)
+    }
+}
 
 @Composable
 private fun StopButton(onStop: () -> Unit) {

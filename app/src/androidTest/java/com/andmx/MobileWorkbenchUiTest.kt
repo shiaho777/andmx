@@ -1,5 +1,6 @@
 package com.andmx
 
+import com.andmx.ui2.settings.tr
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -53,9 +54,9 @@ class MobileWorkbenchUiTest {
                 if (open) DraftEditor(field, 2, { field = it }, { open = false })
             }
         }
-        compose.onNodeWithText("编辑草稿").assertIsDisplayed()
+        compose.onNodeWithText(tr("编辑草稿")).assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performTextInput("中")
-        compose.onNodeWithText("完成").performClick()
+        compose.onNodeWithText(tr("完成")).performClick()
         compose.runOnIdle {
             assertEquals("a中c", field.text)
             assertEquals(TextRange(2), field.selection)

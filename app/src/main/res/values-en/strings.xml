@@ -1399,4 +1399,15 @@
     <string name="str_layout_message_actions">Message actions</string>
     <string name="str_layout_welcome">What’s on your mind?</string>
     <string name="str_layout_message">Message or command…</string>
+    <string name="str_layout_editor">Edit draft</string>
+    <string name="str_layout_prompt">Enter a request, code, or an error message</string>
+    <string name="str_layout_limit">Text beyond the limit will not be saved</string>
+    <plurals name="draft_retention_notice">
+        <item quantity="one">Only the last %1$d text draft is saved</item>
+        <item quantity="other">Only the last %1$d text drafts are saved</item>
+    </plurals>
+    <plurals name="draft_attachment_notice">
+        <item quantity="one">Attachments (%1$d) are temporary. Only the last %2$d text draft is saved.</item>
+        <item quantity="other">Attachments (%1$d) are temporary. Only the last %2$d text drafts are saved.</item>
+    </plurals>
 </resources>

@@ -1399,4 +1399,13 @@
     <string name="str_layout_message_actions">消息操作</string>
     <string name="str_layout_welcome">今天想做什么？</string>
     <string name="str_layout_message">输入消息或指令…</string>
+    <string name="str_layout_editor">编辑草稿</string>
+    <string name="str_layout_prompt">输入需求、代码或错误信息</string>
+    <string name="str_layout_limit">超出部分不会保存到草稿</string>
+    <plurals name="draft_retention_notice">
+        <item quantity="other">仅保存最近 %1$d 份文字草稿</item>
+    </plurals>
+    <plurals name="draft_attachment_notice">
+        <item quantity="other">%1$d 个附件仅本次保留。仅保存最近 %2$d 份文字草稿。</item>
+    </plurals>
 </resources>

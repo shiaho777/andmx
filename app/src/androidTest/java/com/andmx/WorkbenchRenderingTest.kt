@@ -1,5 +1,7 @@
 package com.andmx
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import androidx.compose.foundation.layout.Column
@@ -153,6 +155,13 @@ class WorkbenchRenderingTest {
         input.performTextInput("run ")
         input.performKeyInput { pressKey(Key.Enter) }
         compose.runOnIdle { assertEquals("/goal \nrun check\nfixtures", sent) }
+        input.performTextInputSelection(TextRange(7, 10))
+        compose.onNodeWithContentDescription(tr("全屏编辑")).performClick()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("verify")
+        compose.onNodeWithText(tr("完成")).performClick()
+        input.performTextInput(" all")
+        input.performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle { assertEquals("/goal \nverify all check\nfixtures", sent) }
     }
 
     @Test
