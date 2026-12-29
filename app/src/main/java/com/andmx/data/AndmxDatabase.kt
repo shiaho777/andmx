@@ -29,7 +29,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DiscoveredToolEntity::class,
         BackgroundTaskEntity::class,
     ],
-    version = 28,
+    version = 29,
     exportSchema = true,
 )
 abstract class AndmxDatabase : RoomDatabase() {
@@ -68,6 +68,7 @@ abstract class AndmxDatabase : RoomDatabase() {
                     MIGRATION_25_26,
                     MIGRATION_26_27,
                     MIGRATION_27_28,
+                    MIGRATION_28_29,
                 )
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
@@ -92,6 +93,12 @@ abstract class AndmxDatabase : RoomDatabase() {
             synchronized(this) {
                 instance?.close()
                 instance = null
+            }
+        }
+
+        internal val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversations ADD COLUMN taskNotes TEXT NOT NULL DEFAULT ''")
             }
         }
 

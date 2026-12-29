@@ -20,8 +20,8 @@ class ConversationRepository(context: Context) {
     suspend fun search(query: String): List<ConversationEntity> =
         if (query.isBlank()) emptyList() else dao.search(query.trim())
 
-    suspend fun createConversation(project: String, title: String, worktreePath: String = ""): Long =
-        dao.insertConversation(ConversationEntity(project = project, title = title, worktreePath = worktreePath))
+    suspend fun createConversation(project: String, title: String, worktreePath: String = "", taskNotes: String = ""): Long =
+        dao.insertConversation(ConversationEntity(project = project, title = title, worktreePath = worktreePath, taskNotes = taskNotes))
 
     internal suspend fun importConversation(project: String, transfer: ConversationTransfer): Long = database.withTransaction {
         val id = createConversation(project, transfer.title.ifBlank { "导入的对话" })
@@ -84,6 +84,13 @@ class ConversationRepository(context: Context) {
         dao.copyPrefix(fromId, newId, untilMessageId)
         dao.touchConversation(newId, src.title.ifBlank { "未命名会话" } + " · 分叉", now)
         newId
+    }
+
+    internal suspend fun changeNotes(id: Long, input: String): Pair<String, String> = database.withTransaction {
+        val old = requireNotNull(dao.getConversation(id)).taskNotes
+        val result = TaskNotes.update(old, input)
+        if (result.first != old) check(dao.setTaskNotes(id, result.first) == 1)
+        result
     }
 
     suspend fun promptBefore(id: Long, before: Long) = dao.promptBefore(id, before)

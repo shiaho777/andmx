@@ -20,9 +20,11 @@ internal data class AgentTarget(
     val backend: String,
     val fingerprint: String = "",
     val resume: String = "",
+    val provider: String = "",
+    val model: String = "",
 ) {
     val local get() = profile.isEmpty()
-    val label get() = "$backend · $location"
+    val label get() = "$backend · $location" + if (model.isBlank()) "" else " · $model"
     fun matches(spec: RemoteWorkspaceSpec, pin: String?) =
         profile == spec.id && location == "${spec.sshTarget}:${spec.port}" &&
             project == spec.remotePath && fingerprint.isNotEmpty() && fingerprint == pin
@@ -79,6 +81,8 @@ internal data class Assignment(
     val snapshot: AgentSnapshot = AgentSnapshot(),
     val question: String = "",
     val accepted: Boolean = false,
+    val leader: Long = 0,
+    val criteria: String = "",
 ) {
     val started get() = snapshot.phase != "draft"
     fun unlocked(all: List<Assignment>) = after.isEmpty() ||

@@ -68,5 +68,71 @@
     "task": "协调并发读写，重新读取后再处理冲突",
     "accept": "同一工作区写入互斥，旧版本被拒绝，读操作和独立项目可继续执行",
     "checks": ["agent.AgentScenarioTest.twoWritersRejectStaleSameSizeContentUntilReread", "agent.AgentScenarioTest.writersQueuePerWorkspaceWithoutBlockingReadsOrOtherProjects", "agent.multi.SubAgentOrchestratorLockTest.queueCloseAndResumeStayConsistentWhileSnapshotsAreRead"]
+  },
+  {
+    "id": "retry",
+    "fixture": "HTTP 401、413、429、503",
+    "task": "统一流式请求重试",
+    "accept": "不可恢复错误立即退出，限流和服务异常受同一预算限制",
+    "checks": [
+      "llm.LlmClientEndToEndTest.failureAfterFirstDeltaDoesNotReplay",
+      "llm.LlmClientEndToEndTest.engineOwnsOneTransportBudget"
+    ]
+  },
+  {
+    "id": "media",
+    "fixture": "一张参考图及十次截图",
+    "task": "限制重复图片并处理超限",
+    "accept": "保留原始历史和最新画面，只缩减发出的请求",
+    "checks": [
+      "llm.LlmClientEndToEndTest.oldImagesProjectedOnceAndShrunkOn413"
+    ]
+  },
+  {
+    "id": "catalog",
+    "fixture": "动态工具清单",
+    "task": "加载和撤销工具",
+    "accept": "前缀保持稳定，撤销的工具不能执行",
+    "checks": [
+      "agent.ToolSearchTest.catalogStaysStableAndUpdatedPermissionsTakeEffect"
+    ]
+  },
+  {
+    "id": "continuity",
+    "fixture": "任务约定、未完成工具和后台摘要",
+    "task": "跨重启恢复任务，核对新增消息",
+    "accept": "过期摘要不得覆盖新消息，临时提问不读取半组结果",
+    "checks": [
+      "data.StageOneTest.rulesSurviveRestartAndForkWithoutLeakingToOtherTasks",
+      "agent.ExecutionEfficiencyTest.sideQuestionSkipsPartialWaves",
+      "agent.ExecutionEfficiencyTest.preparesDuringToolsAndPreservesTheLastWave",
+      "agent.ExecutionEfficiencyTest.mergesOnlyAnUnmodifiedPrefix"
+    ]
+  },
+  {
+    "id": "read-program",
+    "fixture": "两个文件和一个拒绝规则",
+    "task": "批量过滤和汇总",
+    "accept": "每步检查权限，拒绝操作不得执行",
+    "checks": [
+      "agent.ExecutionEfficiencyTest.programValidatesBeforeDispatchAndFiltersLocally",
+      "agent.ExecutionEfficiencyTest.programUsesRealApprovalGateAndKeepsNotes"
+    ]
+  },
+  {
+    "id": "coordination",
+    "fixture": "本地和 SSH 分工",
+    "task": "复用分工并获取验收结果",
+    "accept": "隔离会话，保留目标和模型，禁止重发旧内容",
+    "checks": [
+      "agent.ExecutionEfficiencyTest.reuseIsScopedAndDoesNotReplayOldResults"
+    ]
+  },
+  {
+    "id": "screenshot-loop",
+    "fixture": "本地 HTTP 流式端点，每次截图返回 100 KiB 的模拟图片数据",
+    "task": "连续获取 10 次画面，再输出最终回答",
+    "accept": "完整执行 10 次工具调用，11 次模型请求累计传输 34 张图片，返回正确结果和用量统计",
+    "checks": ["agent.AgentWorkloadTest.screenshotLoop"]
   }
 ]

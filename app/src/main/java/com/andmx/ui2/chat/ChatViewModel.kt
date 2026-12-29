@@ -716,8 +716,57 @@ class ChatViewModel @Inject constructor(
         outbox.steer(null)
     }
 
+    internal val openCoordinator = MutableStateFlow(false)
+    private val _sideQuestion = MutableStateFlow<SideQuestion?>(null)
+    internal val sideQuestion = _sideQuestion.asStateFlow()
+    private var sideJob: Job? = null
+
+    internal fun dismissSideQuestion() {
+        sideJob?.cancel()
+        _sideQuestion.value = null
+    }
+
+    private fun askAside(question: String) {
+        dismissSideQuestion()
+        val id = _currentConversationId.value
+        val state = SideQuestion(id, question)
+        if (question.isBlank() || id <= 0) {
+            _sideQuestion.value = state.copy(busy = false, error = "在已有任务中输入 /btw 和问题，例如 /btw 上次构建为什么失败？")
+            return
+        }
+        _sideQuestion.value = state
+        sideJob = viewModelScope.launch {
+            val result = attempt {
+                controller.sideQuestion(id, question) { answer ->
+                    if (isActive) _sideQuestion.value = state.copy(answer = answer)
+                }
+            }
+            ensureActive()
+            _sideQuestion.update { it?.copy(busy = false, error = result.exceptionOrNull()?.message) }
+        }
+    }
+
     private fun handleSlash(text: String): Boolean {
         when (val cmd = SlashCommands.parse(text)) {
+            SlashResult.Coordinate -> {
+                viewModelScope.launch {
+                    ensureConversationReady()
+                    openCoordinator.value = true
+                }
+                return true
+            }
+            is SlashResult.Btw -> {
+                askAside(cmd.question)
+                return true
+            }
+            is SlashResult.Rules -> {
+                viewModelScope.launch {
+                    val id = ensureConversationReady()
+                    val result = com.andmx.agent.attempt { controller.changeTaskNotes(id, cmd.args) }
+                    if (id == _currentConversationId.value) appendLocalAssistant(result.getOrElse { it.message ?: "无法更新任务约定" })
+                }
+                return true
+            }
             SlashResult.NotCommand -> return false
             SlashResult.Clear -> {
                 createConversation()

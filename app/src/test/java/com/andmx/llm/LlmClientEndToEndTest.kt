@@ -69,6 +69,63 @@ class LlmClientEndToEndTest {
             .setBody(body)
 
     @Test
+    fun engineOwnsOneTransportBudget() = runTest {
+        for ((code, count) in listOf(401 to 1, 413 to 1, 429 to 2, 503 to 2)) {
+            repeat(count) { server.enqueue(jsonResponse(code, "fixture").setHeader("Retry-After", "0")) }
+            val before = server.requestCount
+            val client = com.andmx.agent.TracedLlm(LlmClient(provider()), com.andmx.agent.ModelCallTrace.Source.MAIN)
+            val events = AgentEngine(emptyList(), client).runTurn(
+                ProviderSettings(model = "test-model"), TurnContext(provider(), "test-model"), "test",
+            ).toList()
+            assertEquals(code.toString(), count, server.requestCount - before)
+            assertEquals(count - 1, events.filterIsInstance<AgentEvent.Retrying>().size)
+            assertEquals(1, events.filterIsInstance<AgentEvent.Failed>().size)
+            assertEquals(count, com.andmx.agent.ModelCallTrace.calls.value.last().attempts)
+        }
+    }
+
+    @Test
+    fun failureAfterFirstDeltaDoesNotReplay() = runTest {
+        server.enqueue(sseResponse("data: partial"))
+        val adapter = object : com.andmx.llm.wire.WireAdapter by com.andmx.llm.wire.AdapterFactory.forKind(ProviderKind.OPENAI) {
+            override suspend fun parseStream(
+                lines: Sequence<String>,
+                onContent: suspend (String) -> Unit,
+                onReasoning: suspend (String) -> Unit,
+                onToolCall: suspend (Int, String?, String?, String) -> Unit,
+                onUsage: suspend (kotlinx.serialization.json.JsonObject) -> Unit,
+            ): ApiMessage {
+                onContent("partial")
+                throw java.io.IOException("stream interrupted")
+            }
+        }
+        val model = provider()
+        val engine = AgentEngine(emptyList(), LlmClient(model, adapter = adapter))
+        val events = engine.runTurn(ProviderSettings(model = "test-model"), TurnContext(model, "test-model"), "go").toList()
+        assertEquals(listOf("partial"), events.filterIsInstance<AgentEvent.AssistantDelta>().map { it.text })
+        assertEquals(1, events.filterIsInstance<AgentEvent.Failed>().size)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun oldImagesProjectedOnceAndShrunkOn413() = runTest {
+        val messages = listOf(ApiMessage("user", "compare", imageUrls = listOf("reference"))) +
+            (1..10).map { ApiMessage("user", RequestImages.SCREEN_MESSAGE, imageUrls = listOf("frame-$it")) }
+        val request = ChatRequest(model = "test-model", messages = messages, videoStartIndex = 0)
+        assertEquals(listOf("reference", "frame-7", "frame-8", "frame-9", "frame-10"),
+            RequestImages.project(request).messages.flatMap { it.imageUrls.orEmpty() })
+        server.enqueue(jsonResponse(413, "payload"))
+        server.enqueue(sseResponse("""data: {"choices":[{"delta":{"content":"done"},"finish_reason":"stop"}]}""", "data: [DONE]"))
+        val events = LlmClient(provider()).chatStream(request).toList()
+        assertEquals(listOf(6, 9), events.filterIsInstance<LlmStreamEvent.MediaOmitted>().map { it.count })
+        assertEquals("done", events.filterIsInstance<LlmStreamEvent.Completed>().single().message.content)
+        val first = server.takeRequest().body.readUtf8()
+        val second = server.takeRequest().body.readUtf8()
+        assertTrue(first.contains("frame-8") && !second.contains("frame-8") && second.contains("frame-10"))
+        assertEquals(11, request.messages.sumOf { it.imageUrls.orEmpty().size })
+    }
+
+    @Test
     fun streamsOpenAiChatOverRealHttp() = runTest {
         server.enqueue(
             sseResponse(

@@ -27,6 +27,10 @@ data class VersionLink(val promptId: Long, val conversationId: Long, val version
 
 @Dao
 interface AndmxDao {
+    @Query("UPDATE conversations SET taskNotes = :notes WHERE id = :id")
+    suspend fun setTaskNotes(id: Long, notes: String): Int
+
+
     @Query("""UPDATE conversations SET taskStatus = CASE
         WHEN dispatchJson != '' OR pendingTools != '' OR EXISTS (SELECT 1 FROM workspace_changes WHERE conversationId = :id AND pending = 1) THEN 'interrupted'
         ELSE :outcome END WHERE id = :id AND

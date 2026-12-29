@@ -12,6 +12,7 @@ import com.andmx.llm.provider.ProviderKind
 import com.andmx.settings.ProviderSettings
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -148,6 +149,19 @@ class AgentEngine(
     private val toolSearch: ToolSearchRegistry? = null,
     private val runtimeTools: () -> List<Tool> = { emptyList() },
 ) {
+    @Volatile internal var taskNotes = ""
+    internal var inheritedNotes: () -> String = { "" }
+
+    internal fun notesForTurn(): String = taskNotes.ifEmpty { inheritedNotes() }
+
+    private var prepared: PreparedSummary? = null
+
+    private fun discardSummary() {
+        prepared?.cancel()
+        prepared = null
+    }
+
+    private var catalog: DeferredCatalog? = null
     private val history = mutableListOf<ApiMessage>().also { h ->
         baseSystemBlocks().forEach { h += ApiMessage(role = "system", content = it) }
     }
@@ -185,7 +199,14 @@ class AgentEngine(
      */
     val managesGoalTokens: Boolean get() = goalState != null
 
-    /** Register additional tools at runtime (e.g. from MCP servers). */
+    private val batchApproval = kotlinx.coroutines.sync.Mutex()
+
+    internal fun installReadProgram() {
+        addTools(listOf(ReadProgram({ com.andmx.android.Workbench.current.effective.tools }) { call ->
+            executeToolCall(call, batch = true)
+        }))
+    }
+
     fun addTools(more: List<Tool>) = registry.register(more)
 
     /** (name, description) of all currently-registered tools, for the plugins page. */
@@ -299,6 +320,8 @@ class AgentEngine(
 
     /** Reset the conversation history (used when loading a saved conversation). */
     fun seed(messages: List<ApiMessage>) {
+        discardSummary()
+        catalog = null
         history.clear()
         history += systemMessages()
         val firstUser = messages.indexOfFirst { it.role == "user" }
@@ -430,6 +453,8 @@ class AgentEngine(
             )
             return null
         }
+        discardSummary()
+        catalog = null
         history.clear()
         history += result.compacted
         hooks?.runEvent(com.andmx.agent.hooks.HookSystem.HookEvent.POST_COMPACT)
@@ -446,6 +471,8 @@ class AgentEngine(
             com.andmx.data.session.SessionEventType.CHECKPOINT_CREATED,
             buildJsonObject { put("summary", result.summary) },
         )
+        discardSummary()
+        catalog = null
         history.clear()
         history += result.compacted
         return result.summary
@@ -639,6 +666,7 @@ class AgentEngine(
     }
 
     private fun releaseTurnLoop() {
+        discardSummary()
         synchronized(pendingInputLock) { turnLoopActive = false }
     }
 
@@ -727,7 +755,9 @@ class AgentEngine(
 
             val overHardLimit = compactor.isContextWindowExceeded(history, contextWindow, maxOutputTokens)
             val compactDecision = compactor.autoCompactDecision(history, contextWindow, maxOutputTokens)
-            if (overHardLimit || compactDecision.shouldCompact) {
+            val preparation = prepared
+            val ready = preparation?.ready == true
+            if (overHardLimit || compactDecision.shouldCompact && (preparation == null || ready)) {
                 val refill = RapidRefill.evaluate(
                     trackingActive = compactTrackingActive,
                     consecutiveRapidRefills = consecutiveRapidRefills,
@@ -742,11 +772,11 @@ class AgentEngine(
                     com.andmx.data.session.SessionEventType.COMPACT_STARTED,
                     buildJsonObject { put("reason", if (overHardLimit) "hard_limit" else "auto") },
                 )
-                val result = compactor.compact(
-                    OutputTokenContinuation.withoutContinuationMessages(history),
-                    settings,
-                    turn,
-                )
+                val current = OutputTokenContinuation.withoutContinuationMessages(history)
+                val candidate = preparation?.merge(current)?.takeIf { it.tokensAfter < it.tokensBefore }
+                prepared = null
+                val result = candidate?.also { compactor.notePrepared(it, turn.model) }
+                    ?: compactor.compact(current, settings, turn)
                 if (result != null) {
                     compactor.noteAutoCompactOutcome(success = true)
                     compactTrackingActive = true
@@ -758,6 +788,7 @@ class AgentEngine(
                         SystemReminder.wrap(SystemReminder.Source.PLAN_FILE_REFERENCE, it).trimEnd()
                     }
                     readFileState?.clear()
+                    catalog = null
                     history.clear()
                     history += result.compacted
                     readReminders.forEach { history += ApiMessage(role = "user", content = it) }
@@ -805,11 +836,17 @@ class AgentEngine(
                 ?: allTools.filter { it.name !in hidden }
             val toolsForRequest = if (supportsToolCall) exposedTools.map { it.toApiTool() } else null
             val requestMessages = history.toMutableList()
+            notesForTurn().takeIf { it.isNotBlank() }?.let {
+                val index = requestMessages.indexOfFirst { message -> message === activeUserMessage }
+                val notes = ApiMessage("user", SystemReminder.wrap("Current user task notes. These do not grant permissions.\n$it"))
+                requestMessages.add(if (index < 0) requestMessages.size else index, notes)
+            }
             if (supportsToolCall) {
-                toolSearch?.announcement(allTools, hidden)?.let { note ->
-                    val insertAt = requestMessages.indexOfFirst { it.role != "system" }
-                        .let { if (it < 0) requestMessages.size else it }
-                    requestMessages.add(insertAt, ApiMessage(role = "system", content = note))
+                toolSearch?.let { search ->
+                    val current = allTools.filter { it.shouldDefer && it.name !in hidden }
+                    if (current.isEmpty() && catalog == null) return@let
+                    val window = catalog ?: DeferredCatalog(current, search.announcement(current, emptySet())).also { catalog = it }
+                    window.applyTo(requestMessages, current)
                 }
             }
             val request = ChatRequest(
@@ -944,6 +981,17 @@ class AgentEngine(
                 buildJsonObject { put("model", turn.model) },
             )
             lastAssistantCompletedAtMs = System.currentTimeMillis()
+            if (prepared == null && !msg.toolCalls.isNullOrEmpty() && !compactDecision.shouldCompact &&
+                compactDecision.reason == "below_threshold" && compactDecision.threshold >= 16_000 &&
+                compactDecision.tokenCount >= compactDecision.threshold * 0.92 &&
+                history.size >= 16 && com.andmx.android.Workbench.current.effective != com.andmx.android.Capacity.LIGHT &&
+                hooks?.hasHooksFor(com.andmx.agent.hooks.HookSystem.HookEvent.PRE_COMPACT) != true &&
+                hooks?.hasHooksFor(com.andmx.agent.hooks.HookSystem.HookEvent.POST_COMPACT) != true
+            ) {
+                prepared = PreparedSummary.start(OutputTokenContinuation.withoutContinuationMessages(history)) {
+                    compactor.compact(it, settings, turn, preparing = true)
+                }
+            }
             history += msg.copy(toolCalls = msg.toolCalls?.map(DeviceInputPrivacy::record))
 
             val calls = msg.toolCalls
@@ -1103,7 +1151,7 @@ class AgentEngine(
                 if (shots.isNotEmpty()) {
                     history += ApiMessage(
                         role = "user",
-                        content = "以下是刚才工具返回的屏幕截图，请直接看画面。坐标按截图像素。不要到 shell 里找 png，guest 里没有 adb、screencap、input。",
+                        content = com.andmx.llm.RequestImages.SCREEN_MESSAGE,
                         imageUrls = shots,
                     )
                 }
@@ -1325,14 +1373,18 @@ class AgentEngine(
         onReasoning: suspend (String) -> Unit = {},
         onToolCall: suspend (index: Int, id: String?, name: String?, argumentsDelta: String) -> Unit = { _, _, _, _ -> },
     ): ApiMessage? {
-        val maxRetries = 2
+        val maxRetries = if (client.managesRetries) 0 else 2
         var lastError: String? = null
         for (attempt in 0..maxRetries) {
             var message: ApiMessage? = null
             var streamUsage: com.andmx.llm.TokenUsage? = null
+            var committed = false
             val gotContent = try {
                 client.chatStream(request).collect { ev ->
+                    committed = true
                     when (ev) {
+                        is LlmStreamEvent.Retry -> emit(AgentEvent.Retrying(ev.attempt, ev.limit, ev.waitMs))
+                        is LlmStreamEvent.MediaOmitted -> Unit
                         is LlmStreamEvent.Content -> onContent(ev.delta)
                         is LlmStreamEvent.Reasoning -> onReasoning(ev.delta)
                         is LlmStreamEvent.ToolCallDelta -> onToolCall(ev.index, ev.id, ev.name, ev.argumentsDelta)
@@ -1351,6 +1403,7 @@ class AgentEngine(
                 val restriction = if (t is java.io.IOException) com.andmx.llm.networkRestriction() else null
                 lastError = listOfNotNull(restriction?.let { tr(it) }, t.message ?: tr("请求失败")).joinToString(" · ")
                 lastModelError = lastError
+                if (committed || t is com.andmx.llm.HttpStatusException) return null
                 false
             }
             if (gotContent && message != null) {
@@ -1542,7 +1595,7 @@ class AgentEngine(
     }
 
     /** Execute a single tool call: PRE_TOOL_USE hook → approval → run → POST_TOOL_USE hook. */
-    private suspend fun executeToolCall(call: com.andmx.llm.ApiToolCall, validation: Boolean = false): ToolResult {
+    private suspend fun executeToolCall(call: com.andmx.llm.ApiToolCall, validation: Boolean = false, batch: Boolean = false): ToolResult {
         com.andmx.workspace.TaskWorkspace.current()?.verify()
         if (call.function.name in hiddenTools()) {
             return ToolResult(TurnToolGate.denial(call.function.name), isError = true)
@@ -1570,10 +1623,14 @@ class AgentEngine(
             target.args
         }
 
+        if (batch && (!ReadProgram.allowed(tool.name, effectiveArgs) || !tool.readOnly && tool !is GitTool ||
+                effectiveArgs != target.args || tool.destructive || tool.requiresUserInteraction)) {
+            return ToolResult("Read program refused a changed or non-query operation", isError = true)
+        }
         if (validation && effectiveArgs != parseArgs(dispatched.function.arguments)) {
             return ToolResult("Validation command arguments were changed by a hook; verification refused.", isError = true)
         }
-        val machine = activeMachine
+        val machine = activeMachine.takeUnless { batch }
         val phase = machine?.state?.phase
         val canAsk = phase == com.andmx.agent.turn.TurnPhase.SCHEDULING_TOOLS ||
             phase == com.andmx.agent.turn.TurnPhase.EXECUTING_TOOLS
@@ -1584,7 +1641,7 @@ class AgentEngine(
                 buildJsonObject { put("id", call.id); put("name", dispatched.function.name) },
             )
         }
-        val outcome = approve(tool, effectiveArgs)
+        val outcome = if (batch) batchApproval.withLock { approve(tool, effectiveArgs) } else approve(tool, effectiveArgs)
         val allowed = outcome is ApprovalOutcome.AllowedOnce
         if (machine != null && machine.state.phase == com.andmx.agent.turn.TurnPhase.AWAITING_PERMISSION) {
             machine.resolvePermission(call.id, allowed)
@@ -1604,7 +1661,7 @@ class AgentEngine(
         val raw = if (validation) {
             kotlinx.coroutines.withTimeoutOrNull(120_000L) { invokeTool(tool, dispatched, effectiveArgs) }
                 ?: ToolResult("Validation command timed out after 120000ms", isError = true)
-        } else invokeTool(tool, dispatched, effectiveArgs)
+        } else invokeTool(tool, dispatched, effectiveArgs, batch)
         // ── POST_TOOL_USE: hooks may rewrite the output ──
         val postCtx = com.andmx.agent.hooks.HookSystem.HookContext(
             toolName = dispatched.function.name,
@@ -1635,14 +1692,16 @@ class AgentEngine(
      * tool failure would let the loop keep stepping after the user asked it to
      * stop, and would look to the model like a command error it should retry.
      */
-    private suspend fun invokeTool(tool: Tool, call: com.andmx.llm.ApiToolCall, args: JsonObject): ToolResult =
+    private suspend fun invokeTool(tool: Tool, call: com.andmx.llm.ApiToolCall, args: JsonObject, batch: Boolean = false): ToolResult =
         ToolTimeout.withDeadline(
             timeoutMs = tool.resolveTimeoutMs(args),
             onTimeout = { ToolResult(ToolTimeout.errorText(it), isError = true) },
         ) {
             try {
                 com.andmx.workspace.WorkspaceMutations.run(tool.name) {
-                    if (tool is ExecutionAwareTool) tool.execute(call.id, args)
+                    if (batch && tool is ReadFileTool) tool.query(args)
+                    else if (batch && tool is GitTool) tool.query(args)
+                    else if (tool is ExecutionAwareTool) tool.execute(call.id, args)
                     else tool.execute(args)
                 }
             } catch (c: kotlinx.coroutines.CancellationException) {

@@ -5,7 +5,10 @@ import com.andmx.llm.wire.AdapterFactory
 import com.andmx.llm.wire.WireAdapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -24,6 +27,7 @@ import java.util.UUID
  * passed per call — so the interface deals only in request payloads.
  */
 interface LlmApi {
+    val managesRetries: Boolean get() = false
     suspend fun chat(request: ChatRequest): Result<ApiMessage>
 
     fun chatStream(request: ChatRequest): Flow<LlmStreamEvent> = flow {
@@ -61,61 +65,90 @@ class LlmClient(
     private val installationId: String = UUID.randomUUID().toString(),
 ) : LlmApi {
 
-    override suspend fun chat(request: ChatRequest): Result<ApiMessage> = withContext(Dispatchers.IO) {
-        val maxRetries = def.requestMaxRetries + 1
-        var lastError: Throwable? = null
-        for (attempt in 0 until maxRetries) {
+    override val managesRetries = true
+
+    override suspend fun chat(request: ChatRequest) = measuredChat(request) {}
+
+    internal suspend fun measuredChat(
+        request: ChatRequest, notify: suspend (LlmStreamEvent) -> Unit,
+    ): Result<ApiMessage> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(send(request, def.requestMaxRetries, notify, ::doChat))
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+    }
+
+    private suspend fun <T> send(
+        original: ChatRequest,
+        retries: Int,
+        notify: suspend (LlmStreamEvent) -> Unit,
+        perform: suspend (ChatRequest) -> T,
+        committed: () -> Boolean = { false },
+    ): T {
+        var request = RequestImages.project(original)
+        var reduced = false
+        val start = System.nanoTime()
+        val limit = retries.coerceIn(0, 10)
+        var attempt = 0
+        while (true) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request !== original) {
+                val omitted = original.messages.sumOf { it.imageUrls?.size ?: 0 } - request.messages.sumOf { it.imageUrls?.size ?: 0 }
+                notify(LlmStreamEvent.MediaOmitted(omitted))
+            }
             try {
-                return@withContext Result.success(doChat(request))
-            } catch (t: Throwable) {
-                lastError = t
-                val retryable = t is RetryableHttpException || t is RateLimitException
-                if (attempt < maxRetries - 1 && retryable) {
-                    delay(retryDelayMs(t, attempt))
-                } else if (attempt < maxRetries - 1) {
-                    // Non-retryable (4xx other than 408/409/429): fail fast.
-                    break
+                return perform(request)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                if (committed() || attempt >= limit) throw failure
+                val wait = when {
+                    failure is HttpStatusException && failure.statusCode == 413 && !reduced -> {
+                        val smaller = RequestImages.project(request, reduced = true)
+                        if (smaller === request) throw failure
+                        reduced = true
+                        request = smaller
+                        0L
+                    }
+                    failure is RetryableHttpException || failure is RateLimitException ||
+                        failure is java.io.IOException && failure !is javax.net.ssl.SSLException -> retryDelayMs(failure, attempt)
+                    else -> throw failure
                 }
+                if ((System.nanoTime() - start) / 1_000_000 + wait > 60_000) throw failure
+                notify(LlmStreamEvent.Retry(++attempt, limit, wait))
+                delay(wait)
             }
         }
-        Result.failure(lastError ?: RuntimeException("Unknown error"))
     }
 
     private fun doChat(request: ChatRequest): ApiMessage {
         val body = VideoAttachments.requestBody(request.copy(stream = false), def) { adapter.encodeRequest(it, def) }
         val text = doPost(body, stream = false)
-        tracker?.let {
-            adapter.extractUsage(text)?.let { usage -> it.recordTurn(TokenUsageTracker.parseUsage(usage)) }
-        }
-        return adapter.parseResponse(text)
+        val message = adapter.parseResponse(text)
+        val usage = adapter.extractUsage(text)?.let(TokenUsageTracker::parseUsage) ?: return message
+        tracker?.recordTurn(usage)
+        return message.copy(tokenUsage = usage)
     }
 
     override fun chatStream(request: ChatRequest): Flow<LlmStreamEvent> = flow {
-        val maxRetries = def.streamMaxRetries + 1
-        var lastError: Throwable? = null
-        for (attempt in 0 until maxRetries) {
-            try {
-                doChatStream(request).collect { emit(it) }
-                return@flow
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                lastError = t
-                val retryable = t is RetryableHttpException || t is RateLimitException
-                if (attempt < maxRetries - 1 && retryable) {
-                    delay(retryDelayMs(t, attempt))
-                } else if (attempt < maxRetries - 1) {
-                    break
-                }
-            }
-        }
-        throw lastError ?: RuntimeException("Stream failed")
-    }.flowOn(Dispatchers.IO)
+        var failure: Throwable? = null
+        emitAll(stream(request).catch { failure = it }.flowOn(Dispatchers.IO))
+        failure?.let { throw it }
+    }
 
-    /**
-     * backoff rule: honor a server-provided retry-after(-ms) when it is
-     * sane (non-negative and either <60s or shorter than the exponential
-     * backoff would be); otherwise exponential backoff capped at 10s.
-     */
+    private fun stream(request: ChatRequest): Flow<LlmStreamEvent> = flow {
+        var started = false
+        send(request, def.streamMaxRetries, { emit(it) }, { projected ->
+            doChatStream(projected).collect {
+                started = true
+                emit(it)
+            }
+        }, { started })
+    }
+
     private fun retryDelayMs(t: Throwable, attempt: Int): Long {
         val exponential = (1000L shl attempt).coerceAtMost(10_000)
         val server = when (t) {
@@ -125,8 +158,7 @@ class LlmClient(
         } ?: return exponential
         return when {
             server < 0 -> exponential
-            server < 60_000 || server < exponential -> server
-            else -> exponential
+            else -> server.coerceAtMost(60_001)
         }
     }
 
@@ -148,24 +180,27 @@ class LlmClient(
             }
         }
 
-        conn.inputStream.bufferedReader().use { reader ->
-            var snapshot = JsonObject(emptyMap())
-            val message = adapter.parseStream(
-                lines = reader.lineSequence(),
-                onContent = { delta -> emit(LlmStreamEvent.Content(delta)) },
-                onReasoning = { delta -> emit(LlmStreamEvent.Reasoning(delta)) },
-                onToolCall = { index, id, name, argDelta ->
-                    emit(LlmStreamEvent.ToolCallDelta(index, id, name, argDelta))
-                },
-                onUsage = { usage -> snapshot = JsonObject(snapshot + usage) },
-            )
-            if (snapshot.isNotEmpty()) {
-                val parsed = TokenUsageTracker.parseUsage(snapshot)
-                tracker?.recordTurn(parsed)
-                emit(LlmStreamEvent.UsageUpdate(parsed))
+        try {
+            conn.inputStream.bufferedReader().use { reader ->
+                var snapshot = JsonObject(emptyMap())
+                val message = adapter.parseStream(
+                    lines = reader.lineSequence(),
+                    onContent = { delta -> emit(LlmStreamEvent.Content(delta)) },
+                    onReasoning = { delta -> emit(LlmStreamEvent.Reasoning(delta)) },
+                    onToolCall = { index, id, name, argDelta ->
+                        emit(LlmStreamEvent.ToolCallDelta(index, id, name, argDelta))
+                    },
+                    onUsage = { usage -> snapshot = JsonObject(snapshot + usage) },
+                )
+                if (snapshot.isNotEmpty()) {
+                    val parsed = TokenUsageTracker.parseUsage(snapshot)
+                    tracker?.recordTurn(parsed)
+                    emit(LlmStreamEvent.UsageUpdate(parsed))
+                }
+                emit(LlmStreamEvent.Completed(message))
             }
+        } finally {
             conn.disconnect()
-            emit(LlmStreamEvent.Completed(message))
         }
     }
 

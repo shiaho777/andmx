@@ -15,7 +15,7 @@ import uuid
 Path = pathlib.Path
 os.umask(0o077)
 ROOT = Path.home() / ".andmx" / "collaboration"
-BACKENDS = {"Codex": ["codex-acp"], "Claude Code": ["claude-agent-acp"], "Gemini": ["gemini", "--acp"], "OpenCode": ["opencode", "acp"]}
+BACKENDS = {"Codex": ["codex-acp"], "Claude Code": ["claude-agent-acp"], "Gemini": ["gemini", "--acp"], "OpenCode": ["opencode", "acp"], "MiniMax Code": ["mcode", "acp"]}
 FINAL = {"done", "failed", "stopped"}
 
 

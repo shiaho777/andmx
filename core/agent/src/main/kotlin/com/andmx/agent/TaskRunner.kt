@@ -3,7 +3,7 @@ package com.andmx.agent
 import kotlinx.coroutines.Job
 
 interface TaskRunner {
-    fun launchTask(conversationId: Long, prompt: String): Job
+    fun launchTask(conversationId: Long, prompt: String, provider: String = "", model: String = ""): Job
     fun isTurnRunning(conversationId: Long): Boolean
     fun cancelTurn(conversationId: Long)
     suspend fun runDueAutomationsNow()

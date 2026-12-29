@@ -55,9 +55,8 @@ object OpenAiChatAdapter : WireAdapter {
             else -> null
         }
         val toEncode = if (safeEffort == null && req.reasoningEffort != null) req.copy(reasoningEffort = null) else req
-        val serialized = json.encodeToString(ChatRequest.serializer(), toEncode)
-        val body = runCatching { json.parseToJsonElement(serialized) }.getOrNull() as? JsonObject
-            ?: return serialized
+        if (reasoning == null) return json.encodeToString(ChatRequest.serializer(), toEncode)
+        val body = json.encodeToJsonElement(ChatRequest.serializer(), toEncode).jsonObject
         val patched = ReasoningRulesApplier.apply(
             body = body,
             config = reasoning,
@@ -65,7 +64,7 @@ object OpenAiChatAdapter : WireAdapter {
             userValue = req.reasoningEffort,
             maxOutputTokens = provider.models[req.model]?.maxOutputTokens ?: 0,
         )
-        return if (patched == body) serialized else json.encodeToString(JsonObject.serializer(), patched)
+        return json.encodeToString(JsonObject.serializer(), patched)
     }
 
     override fun parseResponse(body: String): ApiMessage {

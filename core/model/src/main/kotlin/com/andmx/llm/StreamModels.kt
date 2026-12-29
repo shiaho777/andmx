@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonObject
 
 /** Incremental events produced while streaming a chat completion. */
 sealed interface LlmStreamEvent {
+    data class Retry(val attempt: Int, val limit: Int, val waitMs: Long) : LlmStreamEvent
+    data class MediaOmitted(val count: Int) : LlmStreamEvent
     /** A chunk of assistant text. */
     data class Content(val delta: String) : LlmStreamEvent
     /** A chunk of model thinking / reasoning (hidden chain-of-thought style). */

@@ -32,11 +32,21 @@ class GitTool(
 
     override val readOnly: Boolean get() = false
 
-    override suspend fun execute(args: JsonObject): ToolResult {
+    override suspend fun execute(args: JsonObject): ToolResult = runGit(args, false)
+
+    internal suspend fun query(args: JsonObject): ToolResult {
+        require(ReadProgram.allowed(name, args))
+        return runGit(args, true)
+    }
+
+    private suspend fun runGit(args: JsonObject, query: Boolean): ToolResult {
         val gitArgs = args["args"]?.jsonPrimitive?.content ?: return ToolResult("缺少参数 args", isError = true)
         val cwd = args["cwd"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: cwdProvider()
         GitSafety.check(gitArgs)?.let { return ToolResult(it, isError = true) }
-        val script =
+        val script = if (query) {
+            val flags = if (gitArgs.startsWith("diff ")) " --no-ext-diff --no-textconv" else ""
+            "git --no-optional-locks --no-pager -c core.fsmonitor=false $gitArgs$flags"
+        } else
             "command -v git >/dev/null 2>&1 || " +
                 "(command -v apk >/dev/null 2>&1 && apk add --no-cache git >/dev/null 2>&1) || true; " +
                 "git -c core.pager=cat $gitArgs"

@@ -76,6 +76,15 @@ class BridgeTest(unittest.TestCase):
             time.sleep(.05)
         self.fail(str(state))
 
+    def test_mcode_subcommand(self):
+        executable = self.path / "mcode"
+        executable.write_text("#!" + sys.executable + "\nimport sys\nassert sys.argv[1:] == ['acp']\n" + FIXTURE)
+        executable.chmod(0o700)
+        self.job["backend"] = "MiniMax Code"
+        self.assertIn("MiniMax Code", self.call("probe")["available"])
+        self.assertEqual("connecting", self.call("prepare")["phase"])
+        self.wait(lambda s: s["phase"] == "ready")
+
     def test_disconnect_duplicate_permission_and_config(self):
         self.assertIn("fixture-acp", self.call("probe")["available"])
         self.assertEqual("connecting", self.call("prepare")["phase"])

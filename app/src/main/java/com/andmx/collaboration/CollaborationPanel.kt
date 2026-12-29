@@ -72,7 +72,7 @@ private fun Monitor(board: AgentBoard) {
 }
 
 @Composable
-internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss: () -> Unit, reviewApprovals: Boolean = false) {
+internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss: () -> Unit, reviewApprovals: Boolean = false, onReport: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val board = remember { AgentBoard.get(context) }
     val tasks by board.tasks.collectAsState()
@@ -100,6 +100,19 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
     val pending = approvals.values.filter { active.isEmpty() || active == localProject(it.conversationId) }
         .sortedWith(compareBy({ owners[it.conversationId] ?: it.conversationId }, { it.createdAt }))
     var draft by remember { mutableStateOf("") }
+    val config by vm.composerConfig.collectAsState()
+    val models = remember(config.providers) {
+        config.providers.filter { it.enabled && it.isUsable }.flatMap { provider ->
+            provider.models.keys.map { ModelChoice(provider.id, provider.name, it) }
+        }
+    }
+    var template by remember { mutableStateOf(emptyList<Assignment>()) }
+    var linkedOnly by remember(current) { mutableStateOf(false) }
+    var filter by remember { mutableStateOf("") }
+    val linked = tasks.filter { it.leader == current && current > 0 }
+    val visible = if (linkedOnly && linked.isNotEmpty()) linked else tasks
+    val projectsWithTasks = visible.map { externalProject(it.target) }.distinct()
+    val projectFilter = filter.takeIf { it in projectsWithTasks }.orEmpty()
     var comparing by remember { mutableStateOf("") }
     var remove by remember { mutableStateOf("") }
     val count = approvals.size + tasks.sumOf { it.snapshot.approvals.size }
@@ -119,6 +132,23 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                     TextAction(onClick = onRemote) { Text("SSH 主机") }
                 }
                 warnings[""]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (tab == 0 && tasks.isNotEmpty()) {
+                    Strip {
+                        if (linked.isNotEmpty()) {
+                            MochiChip(selected = linkedOnly, onClick = { linkedOnly = !linkedOnly }, label = "当前主会话 · ${linked.size}")
+                            if (onReport != null) TextAction(onClick = {
+                                onReport("请依据以下分工记录核对验收要求，指出未完成项和需要我决定的事项。\n" + coordinationReport(linked, current))
+                                dismiss()
+                            }) { Text("汇总到草稿") }
+                        }
+                        if (projectsWithTasks.size > 1) {
+                            MochiChip(selected = projectFilter.isBlank(), onClick = { filter = "" }, label = "全部项目")
+                            projectsWithTasks.forEach { project ->
+                                MochiChip(selected = projectFilter == project, onClick = { filter = project }, label = project)
+                            }
+                        }
+                    }
+                }
                 if (tab == 1 && options.isNotEmpty()) Strip {
                     MochiChip(selected = active.isEmpty(), onClick = { selected = "" }, label = "全部项目")
                     options.forEach { label ->
@@ -127,7 +157,7 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                 }
                 if (!ready && tab != 1) return@Column
                 when (tab) {
-                    2 -> NewGroup(board, profiles, draft, { draft = it }, {
+                    2 -> NewGroup(board, profiles, draft, current, models, template, { template = emptyList() }, { draft = it }, {
                         val before = draft
                         scope.launch {
                             val recent = dao.recentMessages(current, 12).asReversed()
@@ -136,7 +166,7 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                                 draft = recent.joinToString("\n\n") { it.sourceExcerpt(4000) }
                             }
                         }
-                    }) { draft = ""; tab = 0 }
+                    }) { draft = ""; template = emptyList(); filter = ""; linkedOnly = false; tab = 0 }
                     else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
                         if (tab == 1) {
                             if (count == 0) item { Detail("暂无待审批请求。") }
@@ -162,11 +192,22 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                             Detail("可安排一人执行、一人复核，或在独立的 Git 工作树中并行评审。每次发送前都能核对内容和目标。")
                             TonalAction(onClick = { tab = 2 }) { Text("创建第一组任务") }
                         }
-                        tasks.groupBy { it.group }.forEach { (group, members) ->
+                        val source = if (tab == 0) visible else tasks
+                        source.groupBy { it.group }.forEach { (group, members) ->
+                            if (tab == 0 && projectFilter.isNotBlank() && members.none { externalProject(it.target) == projectFilter }) return@forEach
                             if (tab == 0) item(key = group) {
                                 Strip {
                                     Text("${if (members.size == 1) "单项任务" else if (members.last().after.isEmpty()) "独立评审" else "执行与复核"} #${group.take(6)}",
                                         style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
+                                    TextAction(onClick = {
+                                        template = members
+                                        draft = ""
+                                        tab = 2
+                                    }) { Text("复用分工") }
+                                    val owner = members.first().leader
+                                    if (owner > 0 && owner != current) {
+                                        TextAction(onClick = { open(owner) }) { Text("主会话 #$owner") }
+                                    }
                                     if (members.count { it.snapshot.text.isNotEmpty() } > 1) {
                                         TextAction(onClick = { comparing = group }) { Text("比较成果") }
                                     }
@@ -177,6 +218,7 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                             }
                             items(members.filter { tab == 0 || (it.snapshot.approvals.isNotEmpty() && (active.isEmpty() || active == externalProject(it.target))) }, key = { it.id }) { task ->
                                 TaskCard(task, members, board, warnings[task.id], task.id in busy, open, { text ->
+                                    template = emptyList()
                                     draft = text
                                     tab = 2
                                 })
@@ -209,15 +251,25 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
     }
 }
 
+private data class ModelChoice(val provider: String, val name: String, val model: String)
+
 @Composable
 private fun NewGroup(
-    board: AgentBoard, profiles: List<RemoteWorkspaceSpec>, draft: String, edit: (String) -> Unit,
-    handoff: () -> Unit, created: () -> Unit,
+    board: AgentBoard, profiles: List<RemoteWorkspaceSpec>, draft: String,
+    owner: Long, models: List<ModelChoice>, template: List<Assignment>, reset: () -> Unit,
+    edit: (String) -> Unit, handoff: () -> Unit, created: () -> Unit,
 ) {
-    var mode by remember { mutableIntStateOf(0) }
-    var first by remember { mutableStateOf<AgentTarget?>(null) }
-    var second by remember { mutableStateOf<AgentTarget?>(null) }
-    var isolate by remember { mutableStateOf(false) }
+    val seed = template.firstOrNull()
+    var mode by remember(template) { mutableIntStateOf(when {
+        template.size < 2 -> 0
+        template.last().after.isNotBlank() -> 1
+        else -> 2
+    }) }
+    var first by remember(template) { mutableStateOf(seed?.target?.copy(resume = "")) }
+    var second by remember(template) { mutableStateOf(template.getOrNull(1)?.target?.copy(resume = "")) }
+    var isolate by remember(template) { mutableStateOf(seed?.isolated == true) }
+    var criteria by remember(template) { mutableStateOf(seed?.criteria.orEmpty()) }
+    var link by remember(owner) { mutableStateOf(owner > 0) }
     var issue by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Strip {
@@ -230,15 +282,27 @@ private fun NewGroup(
             2 -> "两份相同提问，独立查看各自的结果。两端都将从各自仓库的 HEAD 创建工作树。"
             else -> "本机使用当前模型。远端使用对应主机已安装并已登录的 ACP 程序。"
         })
-        TargetPicker(if (mode == 2) "评审 A" else "执行人", profiles, board, first) { first = it }
-        if (mode != 0) TargetPicker(if (mode == 2) "评审 B" else "复核人", profiles, board, second) { second = it }
+        if (seed != null) TextAction(onClick = reset) { Text("已复用角色和目标 · 取消复用") }
+        if (owner > 0) {
+            MochiChip(selected = link, onClick = { link = !link }, label = "关联主会话 #$owner")
+            if (link) Detail("主会话可通过 Coordinate 查看关联任务的进度和结果摘要，调用前需要批准。")
+        }
+        TargetPicker(if (mode == 2) "评审 A" else "执行人", profiles, board, models, first) { first = it }
+        if (mode != 0) TargetPicker(if (mode == 2) "评审 B" else "复核人", profiles, board, models, second) { second = it }
         if (mode != 2) MochiChip(selected = isolate, onClick = { isolate = !isolate }, label = "从 Git HEAD 创建隔离工作树")
         M3OutlinedTextField(draft, edit, label = { Text("任务与交接材料") }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 12)
+        if (link && (first?.local == true || mode != 0 && second?.local == true)) {
+            Detail("启动时，本机任务会继承主会话的任务约定。远程任务只发送你核对过的内容。")
+        }
+        M3OutlinedTextField(criteria, { criteria = it }, label = { Text("验收要求（可选）") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
         TextAction(onClick = handoff) { Text("填入近期要求、建议和工具结果（可编辑）") }
         Detail("仅保存到本机看板。发送前请检查私密内容。不同主机之间不会自动同步源码、文件或密钥。")
         if (issue.isNotEmpty()) Text(issue, color = MaterialTheme.colorScheme.error)
         PrimaryAction(enabled = first != null && (mode == 0 || second != null) && draft.isNotBlank(), onClick = {
-            runCatching { assignments(first!!, second.takeIf { mode != 0 }, draft.trim(), mode == 2, isolate) }
+            runCatching {
+                bindGroup(assignments(first!!, second.takeIf { mode != 0 }, draft.trim(), mode == 2, isolate),
+                    if (link) owner else 0L, criteria.trim())
+            }
                 .onSuccess { board.add(it); created() }
                 .onFailure { issue = it.message ?: "无法创建" }
         }) { Text("保存到看板") }
@@ -248,7 +312,7 @@ private fun NewGroup(
 
 @Composable
 private fun TargetPicker(
-    label: String, profiles: List<RemoteWorkspaceSpec>, board: AgentBoard, selected: AgentTarget?, choose: (AgentTarget?) -> Unit,
+    label: String, profiles: List<RemoteWorkspaceSpec>, board: AgentBoard, models: List<ModelChoice>, selected: AgentTarget?, choose: (AgentTarget?) -> Unit,
 ) {
     val context = LocalContext.current
     val manager = remember { ProjectManager(context) }
@@ -327,7 +391,19 @@ private fun TargetPicker(
                         }
                     }
                 }
-            } else selected?.let { Detail(it.project) }
+            } else selected?.let { target ->
+                Detail("${target.label} · ${target.project}")
+                if (target.local && models.isNotEmpty()) Strip {
+                    MochiChip(selected = target.model.isBlank(), label = "跟随当前模型", onClick = {
+                        choose(target.copy(provider = "", model = ""))
+                    })
+                    models.forEach { option ->
+                        MochiChip(selected = target.provider == option.provider && target.model == option.model,
+                            label = "${option.name} · ${option.model}",
+                            onClick = { choose(target.copy(provider = option.provider, model = option.model)) })
+                    }
+                }
+            }
         }
     }
 }

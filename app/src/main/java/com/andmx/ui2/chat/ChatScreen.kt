@@ -382,6 +382,14 @@ fun ChatScreen(
     var showDeliveries by remember { mutableStateOf(false) }
     var reviewApprovals by remember { mutableStateOf(false) }
     var showCollaboration by remember { mutableStateOf(false) }
+    val requestedBoard by viewModel.openCoordinator.collectAsState()
+    LaunchedEffect(requestedBoard) {
+        if (requestedBoard) {
+            reviewApprovals = false
+            showCollaboration = true
+            viewModel.openCoordinator.value = false
+        }
+    }
     var showRemoteDialog by remember { mutableStateOf(false) }
     var dirtyFilesCache by remember { mutableStateOf<List<com.andmx.workspace.GitBaseline.ChangedFile>>(emptyList()) }
 
@@ -401,6 +409,15 @@ fun ChatScreen(
 
     var drawerOpen by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
+    val sideQuestion by viewModel.sideQuestion.collectAsState()
+    sideQuestion?.let { state ->
+        if (state.owner == currentConversationId) {
+            SideQuestionSheet(state, viewModel::dismissSideQuestion) { answer ->
+                inputText = listOf(inputText, answer).filter { it.isNotBlank() }.joinToString("\n")
+                viewModel.dismissSideQuestion()
+            }
+        } else LaunchedEffect(state.owner) { viewModel.dismissSideQuestion() }
+    }
     var attachments by viewModel.attachmentDraft(currentConversationId)
     var draftOwner by remember { mutableStateOf(0L) }
     val videoImportScope = rememberCoroutineScope()
@@ -2006,7 +2023,9 @@ fun ChatScreen(
             com.andmx.collaboration.CollaborationPanel(viewModel, { showRemoteDialog = true }, {
                 showCollaboration = false
                 reviewApprovals = false
-            }, reviewApprovals)
+            }, reviewApprovals) { summary ->
+                inputText = listOf(inputText, summary).filter { it.isNotBlank() }.joinToString("\n")
+            }
         }
 
         if (showRemoteDialog) {

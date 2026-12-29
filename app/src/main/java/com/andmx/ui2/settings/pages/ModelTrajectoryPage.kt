@@ -102,13 +102,21 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tr("输入 ${count}"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text(tr("${count} 次调用"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.width(12.dp))
                 Text(tr("共 ${formatTokens(totalTokens)} tokens"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val input = calls.sumOf { it.inputTokens.toLong() }
+            val cached = calls.sumOf { it.cachedInputTokens.toLong() }
+            val ratio = if (input > 0) "${(cached * 100 / input).coerceIn(0, 100)}%" else "—"
+            Text(
+                "输入缓存命中 $ratio · 重试 ${calls.sumOf { it.attempts - 1 }} 次 · 失败 ${calls.count { it.finish == ModelCallTrace.Finish.ERROR }} 次",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
             Spacer(Modifier.height(12.dp))
             calls.asReversed().forEach { call ->
                 val expanded = expandedSeq == call.seq
@@ -164,6 +172,10 @@ fun ModelTrajectoryPage(onBack: () -> Unit) {
                     Text(call.finish.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     ExpandableDetails(expanded) {
                         Spacer(Modifier.height(10.dp))
+                        Text(
+                            "请求 ${call.attempts} 次 · 首次输出 ${if (call.firstMs > 0) formatDuration(call.firstMs) else "—"} · 省略 ${call.omitted} 张历史图片",
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                         TracePreviewBlock(tr("输入"), call.inputPreview)
                         Spacer(Modifier.height(8.dp))
                         TracePreviewBlock(tr("输出"), call.outputPreview)

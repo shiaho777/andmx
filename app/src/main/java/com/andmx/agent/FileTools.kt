@@ -164,7 +164,10 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
     override suspend fun execute(args: JsonObject): ToolResult =
         ThermalReadBudget.device.read(access.isRemote) { read(args) }
 
-    private suspend fun read(args: JsonObject): ToolResult {
+    internal suspend fun query(args: JsonObject): ToolResult =
+        ThermalReadBudget.device.read(access.isRemote) { read(args, query = true) }
+
+    private suspend fun read(args: JsonObject, query: Boolean = false): ToolResult {
         args.requireWirePath()?.let { return it }
         val path = args.wirePath()!!
         val rawOffset = args["offset"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
@@ -186,6 +189,9 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
         }
         val ext = resolved.substringAfterLast('.', "").lowercase()
         // 上游 read-image：图片经 image content 通道返回给模型。
+        if (query && (ext in IMAGE_EXTS || ext in VIDEO_EXTS || ext == "pdf")) {
+            return ToolResult("Use Read directly for media", isError = true)
+        }
         if (ext in IMAGE_EXTS) {
             val bytes = access.readBytes(resolved, 20 * 1024 * 1024)
                 ?: return ToolResult("读取图片失败或过大: $resolved", isError = true)
@@ -239,10 +245,10 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
             }
             return readVideo(resolved, host)
         }
-        return readTextFile(path, resolved, offset, limit)
+        return readTextFile(path, resolved, offset, limit, query)
     }
 
-    private suspend fun readTextFile(path: String, resolved: String, offset: Int, limit: Int?): ToolResult {
+    private suspend fun readTextFile(path: String, resolved: String, offset: Int, limit: Int?, query: Boolean): ToolResult {
         val mtime = access.statMtime(resolved)
         val size = access.statSize(resolved)
         val full = offset == 0 && limit == null
@@ -253,7 +259,7 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
                     val windowLimit = limit ?: DEFAULT_LINE_LIMIT
                     val (slice, total) = readHostWindow(host, offset, windowLimit)
                     val view = ReadTextFormatter.formatWindow(slice, total, offset)
-                    rememberText(resolved, view, offset, mtime, size)
+                    if (!query) rememberText(resolved, view, offset, mtime, size)
                     return ToolResult(view.output, isError = view.isError)
                 }
             }
@@ -261,11 +267,11 @@ class ReadFileTool(private val context: Context, private val readFileState: Read
         }
         return runCatching {
             val text = access.readText(path)
-            if (full && readFileState?.unchangedFullRead(resolved, mtime, size) == true &&
+            if (!query && full && readFileState?.unchangedFullRead(resolved, mtime, size) == true &&
                 readFileState.matches(resolved, text)
             ) return@runCatching ToolResult(ReadTextFormatter.UNCHANGED)
             val view = ReadTextFormatter.format(text, offset, limit)
-            rememberText(resolved, view, offset, mtime, size ?: text.toByteArray(Charsets.UTF_8).size.toLong(), text)
+            if (!query) rememberText(resolved, view, offset, mtime, size ?: text.toByteArray(Charsets.UTF_8).size.toLong(), text)
             ToolResult(view.output, isError = view.isError)
         }.getOrElse { ToolResult("读取失败: ${it.message}", isError = true) }
     }

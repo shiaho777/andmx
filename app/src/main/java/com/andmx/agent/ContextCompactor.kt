@@ -172,6 +172,10 @@ class ContextCompactor(
         return tokens
     }
 
+    internal fun notePrepared(result: CompactionResult, model: String) {
+        recordEvent("auto_compact", result.tokensBefore, result.tokensAfter, result.removedCount, model)
+    }
+
     /**
      * Compact the conversation history by summarizing old messages.
      *
@@ -186,6 +190,7 @@ class ContextCompactor(
         @Suppress("UNUSED_PARAMETER") settings: ProviderSettings,
         turn: TurnContext,
         instructions: String = "",
+        preparing: Boolean = false,
     ): CompactionResult? {
         if (history.size <= keepRecentMessages + 1) return null
 
@@ -235,7 +240,7 @@ class ContextCompactor(
                 toKeep
 
             val tokensAfter = estimateTokens(compacted)
-            recordEvent("auto_compact", tokensBefore, tokensAfter, toCompact.size, turn.model)
+            if (!preparing) recordEvent("auto_compact", tokensBefore, tokensAfter, toCompact.size, turn.model)
             CompactionResult(compacted, toCompact.size, summary, tokensBefore, tokensAfter)
         }.getOrNull()
     }

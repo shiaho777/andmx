@@ -76,6 +76,25 @@ class ReasoningRulesApplierTest {
     }
 
     @Test
+    fun openAiPreservesMultimodalWireBodyWithAndWithoutRules() {
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true; explicitNulls = false }
+        val request = ChatRequest(
+            model = "m",
+            messages = listOf(com.andmx.llm.ApiMessage("user", "line\n\"测试\"", imageUrls = listOf("data:image/png;base64," + "A".repeat(102400)))),
+            temperature = 0.25, stream = true,
+        )
+        val configured = provider.copy(models = mapOf("m" to com.andmx.llm.provider.ModelDefinition(
+            contextWindow = 128000, reasoning = ReasoningConfig(
+                style = com.andmx.llm.provider.ReasoningStyle.EFFORT,
+                levels = listOf(ReasoningLevels.EFFORT_HIGH), defaultLevel = "high",
+            ),
+        )))
+        val withEffort = request.copy(reasoningEffort = "high")
+        assertEquals(json.encodeToString(ChatRequest.serializer(), request), OpenAiChatAdapter.encodeRequest(withEffort, provider))
+        assertEquals(json.encodeToString(ChatRequest.serializer(), withEffort), OpenAiChatAdapter.encodeRequest(withEffort, configured))
+    }
+
+    @Test
     fun openAiEffortLevelWritesReasoningEffort() {
         val config = ReasoningConfig(
             levels = listOf(ReasoningLevels.EFFORT_HIGH),

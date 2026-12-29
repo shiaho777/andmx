@@ -37,8 +37,27 @@ class StageOneTest {
         ctx.deleteDatabase("andmx.db")
     }
 
+    @Test fun rulesSurviveRestartAndForkWithoutLeakingToOtherTasks() = runBlocking {
+        val repo = ConversationRepository(ctx)
+        val id = repo.createConversation("/project", "task")
+        repo.changeNotes(id, "rule first")
+        repo.changeNotes(id, "edit 1 updated")
+        repo.changeNotes(id, "question need approval")
+        val fork = requireNotNull(repo.forkConversation(id))
+        repo.changeNotes(id, "done 3")
+        AndmxDatabase.resetForTests()
+        val reopened = ConversationRepository(ctx)
+        val notes = requireNotNull(reopened.conversation(id)).taskNotes
+        assertTrue(TaskNotes.render(notes).contains("updated"))
+        assertFalse(TaskNotes.render(notes).contains("first"))
+        assertFalse(TaskNotes.render(notes).contains("need approval"))
+        assertTrue(TaskNotes.render(notes, true).contains("first"))
+        assertTrue(TaskNotes.render(requireNotNull(reopened.conversation(fork)).taskNotes).contains("need approval"))
+        assertEquals("", reopened.conversation(reopened.createConversation("/other", "task"))?.taskNotes)
+    }
+
     @Test fun upgradePublishedAndDevelopmentSchemas() = runBlocking {
-        for (version in listOf(25, 26, 27)) {
+        for (version in listOf(25, 26, 27, 28)) {
             reset()
             val name = "/com.andmx.data.AndmxDatabase/$version.json"
             val schema = javaClass.getResourceAsStream(name)!!.bufferedReader().use { JSONObject(it.readText()) }.getJSONObject("database")
@@ -84,6 +103,7 @@ class StageOneTest {
                     }
                     sqlite.insertOrThrow(tableName, null, values)
                 }
+                if (version == 28) sqlite.execSQL("INSERT INTO pending_terms SELECT id FROM messages")
                 sqlite.version = version
             }
             val db = AndmxDatabase.get(ctx)
@@ -102,7 +122,7 @@ class StageOneTest {
             val change = dao.workspaceChanges(1).single()
             assertEquals("", change.oldContent)
             assertEquals("changed", change.newContent)
-            assertEquals(28, db.openHelper.writableDatabase.version)
+            assertEquals(29, db.openHelper.writableDatabase.version)
             dao.deleteConversation(1)
             assertTrue(dao.workspaceChanges(1).isEmpty())
         }

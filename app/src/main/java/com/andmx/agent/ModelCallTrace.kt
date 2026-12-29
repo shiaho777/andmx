@@ -34,10 +34,12 @@ object ModelCallTrace {
         MEMORY("记忆抽取"),
         WEB_FETCH("网页摘要"),
         WORKFLOW("工作流"),
+        SIDE("临时提问"),
         UNKNOWN("未知来源"),
     }
 
     enum class Finish(val label: String) {
+        ERROR("请求失败"),
         STOP("正常结束"),
         TOOL_CALLS("工具调用"),
         LENGTH("达到长度限制"),
@@ -57,6 +59,9 @@ object ModelCallTrace {
         val inputPreview: String,
         val outputPreview: String,
         val durationMs: Long,
+        val attempts: Int = 1,
+        val omitted: Int = 0,
+        val firstMs: Long = 0,
     ) {
         val totalTokens: Int get() = inputTokens + outputTokens
     }
@@ -85,9 +90,12 @@ object ModelCallTrace {
         outputPreview: String,
         durationMs: Long,
         atMs: Long = System.currentTimeMillis(),
+        attempts: Int = 1,
+        omitted: Int = 0,
+        firstMs: Long = 0,
     ): Call = defaultStore.record(
         source, model, inputTokens, cachedInputTokens, outputTokens, finish,
-        inputPreview, outputPreview, durationMs, atMs,
+        inputPreview, outputPreview, durationMs, atMs, attempts, omitted, firstMs,
     )
 
     fun clear() = defaultStore.clear()
@@ -152,6 +160,9 @@ object ModelCallTrace {
             outputPreview: String,
             durationMs: Long,
             atMs: Long = System.currentTimeMillis(),
+            attempts: Int = 1,
+            omitted: Int = 0,
+            firstMs: Long = 0,
         ): Call = synchronized(this) {
             val call = Call(
                 seq = ++seqCounter,
@@ -165,6 +176,7 @@ object ModelCallTrace {
                 inputPreview = DiagnosticText.clean(inputPreview.take(PREVIEW_CHARS * 2)).take(PREVIEW_CHARS),
                 outputPreview = DiagnosticText.clean(outputPreview.take(PREVIEW_CHARS * 2)).take(PREVIEW_CHARS),
                 durationMs = durationMs,
+                attempts = attempts, omitted = omitted, firstMs = firstMs,
             )
             val next = (_calls.value + call).takeLast(MAX_CALLS)
             _calls.value = next

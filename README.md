@@ -140,7 +140,7 @@ For an x86_64 test emulator, add `-PtestAbi=x86_64` to the instrumentation comma
 
 ## Cross-device collaboration
 
-Open the collaboration board in Workflows to connect an SSH host, assign work and review remote permission requests. [ACP · SSH](docs/collaboration.md)
+Enter `/coordinate` in chat to assign work across projects, pick a model per local role, reuse assignments and review SSH requests. Use `/btw question` to ask a side question and `/rules` to manage task constraints. [Task and collaboration guide (Chinese)](docs/collaboration.md)
 
 See the [workspace and recovery guide (Chinese)](docs/workspace-recovery.md) for file delivery, approval filters, MCP imports and offline Alpine checks.
 

@@ -1,6 +1,9 @@
 package com.andmx.agent
 
 sealed interface SlashResult {
+    data class Rules(val args: String) : SlashResult
+    data class Btw(val question: String) : SlashResult
+    data object Coordinate : SlashResult
     data object NotCommand : SlashResult
     data object Clear : SlashResult
     data object Help : SlashResult
@@ -51,6 +54,9 @@ object SlashCommands {
     val list = listOf(
         Spec("/clear", "开始新对话", aliases = listOf("/new"), keywords = listOf("新建", "清空", "reset")),
         Spec("/compact", "压缩当前上下文", aliases = listOf("/compress", "/summarize"), keywords = listOf("压缩", "摘要")),
+        Spec("/coordinate", "跨项目协调、分配和复用任务", keywords = listOf("协作", "看板")),
+        Spec("/rules", "管理本任务的约束、纠正和待确认问题", keywords = listOf("约定", "约束")),
+        Spec("/btw", "临时提问，不改变当前任务", keywords = listOf("提问", "临时")),
         Spec("/goal", "查看或设置会话目标", aliases = listOf("/target", "/objective"), keywords = listOf("目标")),
         Spec("/stop", "停止当前任务", aliases = listOf("/cancel"), keywords = listOf("停止", "取消")),
         Spec("/model", "选择模型", keywords = listOf("模型")),
@@ -142,6 +148,9 @@ object SlashCommands {
             "/settings" -> SlashResult.OpenModel
             "/status" -> SlashResult.Status
             "/tools", "/capabilities" -> SlashResult.Tools
+            "/coordinate" -> SlashResult.Coordinate
+            "/rules" -> SlashResult.Rules(t.substringAfter(' ', "").trim())
+            "/btw" -> SlashResult.Btw(t.substringAfter(' ', "").trim())
             "/goal", "/target", "/objective" -> parseGoal(t)
             "/handoff", "/summary" -> SlashResult.Handoff
             "/export" -> SlashResult.Export

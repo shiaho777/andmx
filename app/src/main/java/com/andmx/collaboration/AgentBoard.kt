@@ -103,6 +103,16 @@ internal class AgentBoard @Inject constructor(
         }
     }
 
+    suspend fun reuse(leader: Long, group: String, prompt: String, criteria: String): List<Assignment> {
+        var added = emptyList<Assignment>()
+        change { all ->
+            val members = all.filter { it.group == group && it.leader == leader }
+            added = repeatGroup(members, prompt, criteria)
+            added + all
+        }
+        return added
+    }
+
     fun question(id: String, value: String) = run(id) { patch(id) { it.copy(question = value) } }
 
     fun accept(item: Assignment) = run(item.id) {
@@ -132,13 +142,16 @@ internal class AgentBoard @Inject constructor(
     private suspend fun launchLocal(item: Assignment) {
         checkLocal(item)
         val project = item.target.project
+        val notes = if (item.leader <= 0) "" else requireNotNull(repo.conversation(item.leader)) {
+            "主会话已移除，请重新建立分工"
+        }.taskNotes
         val worktree = if (item.isolated) LocalWorktree.create(context, project).path else ""
         checkLocal(item)
-        val id = repo.createConversation(project, "${item.role} · ${item.prompt.take(36)}", worktree)
+        val id = repo.createConversation(project, "${item.role} · ${item.prompt.take(36)}", worktree, notes)
         val next = item.copy(conversation = id, snapshot = AgentSnapshot(phase = "running", path = worktree.ifBlank { project }))
         patch(item.id) { next }
         checkLocal(item)
-        val job = controller.launchTask(id, next.prompt)
+        val job = controller.launchTask(id, next.prompt, item.target.provider, item.target.model)
         scope.launch {
             job.join()
             refresh(next.id)
@@ -166,7 +179,8 @@ internal class AgentBoard @Inject constructor(
             val prompt = value.trim()
             require(prompt.length in 1..64000) { "请填写 1 到 64000 字的内容" }
             check(if (op == "prepare") !item.started || item.snapshot.phase == "connecting" else item.snapshot.phase == "ready")
-            val changed = item.copy(prompt = prompt)
+            val criteria = item.criteria.takeIf { it.isNotBlank() && prompt.contains("\n\n验收要求\n$it") }.orEmpty()
+            val changed = item.copy(prompt = prompt, criteria = criteria)
             if (item.target.local) {
                 launchLocal(changed)
                 return@run
@@ -190,9 +204,9 @@ internal class AgentBoard @Inject constructor(
         else it.copy(snapshot = result)
     }
 
-    fun refresh(id: String, force: Boolean = false) {
-        if ((!force && id in busy.value) || !polling.add(id)) return
-        scope.launch {
+    fun refresh(id: String, force: Boolean = false): Job? {
+        if ((!force && id in busy.value) || !polling.add(id)) return null
+        return scope.launch {
             try {
                 val item = tasks.value.firstOrNull { it.id == id } ?: return@launch
                 if (!item.started || item.snapshot.finished) return@launch
@@ -206,6 +220,28 @@ internal class AgentBoard @Inject constructor(
                 polling.remove(id)
             }
         }
+    }
+
+    suspend fun report(leader: Long): String = withContext(Dispatchers.Main.immediate) {
+        fun linked() = tasks.value.filter { it.leader == leader && leader > 0 }
+        val active = linked().filter { it.started && !it.snapshot.finished }
+        val jobs = active.take(4).mapNotNull { refresh(it.id) }
+        withTimeoutOrNull(1800) { jobs.joinAll() }
+        val stale = active.any { it.id in warnings.value || it.id in busy.value || it.id in polling } || active.size > 4
+        val notice = if (stale) "部分任务使用最近保存的状态，请在看板确认。\n" else ""
+        notice + coordinationReport(linked(), leader)
+    }
+
+    suspend fun plan(leader: Long, prompt: String, criteria: String, mode: String): List<Assignment> {
+        val active = ProjectManager(context)
+        require(!active.isRemote) { "远程任务请在协作看板选择已验证的主机" }
+        val project = active.hostPath.value ?: active.guestMountPath
+        val target = AgentTarget(location = "本机", project = project, backend = "AndMX")
+        require(mode in setOf("single", "review", "parallel")) { "请指定 single、review 或 parallel" }
+        val items = assignments(target, target.takeIf { mode != "single" }, prompt, mode == "parallel", false)
+        val drafts = bindGroup(items, leader, criteria)
+        change { drafts + it }
+        return drafts
     }
 
     fun refreshAll() {

@@ -66,6 +66,7 @@ data class ConversationEntity(
     val worktreePath: String = "",
     val dispatchJson: String = "",
     val pendingTools: String = "",
+    val taskNotes: String = "",
 )
 
 @Entity(tableName = "task_groups")

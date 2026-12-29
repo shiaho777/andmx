@@ -117,6 +117,7 @@ class SubAgentOrchestrator(
      */
     private val approveTool: (suspend (permissionMode: String, tool: Tool, args: JsonObject) -> ApprovalOutcome)? = null,
     private val toolSearch: com.andmx.agent.ToolSearchRegistry? = null,
+    private val taskNotes: () -> String = { "" },
 ) {
     /** Events emitted by sub-agents. */
     sealed interface SubAgentEvent {
@@ -284,10 +285,10 @@ class SubAgentOrchestrator(
         val baseTools = toolsFactory() + PeerMessageTool(agentId, this, mailbox)
         val filtered = SubagentCatalog.filterTools(baseTools, agentDef) +
             RespondToCoordinatorTool(agentId, coordinatorMessageSink)
-        val tools = if (toolSearch != null && filtered.none { it.name == com.andmx.agent.ToolSearchRegistry.TOOL_SEARCH_NAME }) {
-            filtered + toolSearch.controlTools()
-        } else {
-            filtered
+        val childSearch = toolSearch?.let { com.andmx.agent.ToolSearchRegistry(mode = it.mode) }
+        val tools = if (childSearch == null) filtered else {
+            val controls = childSearch.controlTools()
+            filtered.filterNot { tool -> controls.any { it.name == tool.name } } + controls
         }
         val (runClient, baseTurn) = resolveRun(spec.model)
         val thought = spec.thoughtLevel.trim()
@@ -309,9 +310,10 @@ class SubAgentOrchestrator(
             approve = { tool, args ->
                 approveTool?.invoke(spec.permissionMode, tool, args) ?: ApprovalOutcome.AllowedOnce
             },
-            toolSearch = toolSearch,
+            toolSearch = childSearch,
         )
 
+        engine.inheritedNotes = taskNotes
         val outputFile = spec.outputFile.ifBlank { agentOutputFile(agentId) }
         agentLock.withLock {
             activeAgents[agentId] = AgentStateInfo(

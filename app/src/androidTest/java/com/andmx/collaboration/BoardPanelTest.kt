@@ -27,7 +27,7 @@ class BoardPanelTest {
             compose.onNodeWithText("执行 → 复核").performClick()
             compose.onAllNodesWithText("本机 AndMX")[0].performClick()
             compose.onAllNodesWithText("本机 AndMX")[1].performClick()
-            compose.onNode(hasSetTextAction()).performScrollTo().performTextInput(text)
+            compose.onAllNodes(hasSetTextAction())[0].performScrollTo().performTextInput(text)
             compose.onNodeWithText("保存到看板").performScrollTo().performClick()
             compose.waitUntil(10000) { board.tasks.value.any { it.prompt == text } }
             val first = board.tasks.value.first { it.prompt == text }
@@ -36,6 +36,10 @@ class BoardPanelTest {
             assertTrue(pair.none { it.started })
             assertFalse(pair.last().unlocked(pair))
             compose.onAllNodesWithText("本机运行")[0].assertHasClickAction()
+            compose.onAllNodesWithText("复用分工")[0].performClick()
+            compose.onNodeWithText("执行 → 复核").assertExists()
+            compose.onAllNodes(hasSetTextAction())[0].assert(!hasText(text, substring = true))
+            assertTrue(board.tasks.value.filter { it.group == first.group }.none { it.started })
         } finally {
             compose.runOnIdle {
                 board.tasks.value.find { it.prompt == text }?.let { board.removeGroup(it.group) }

@@ -62,6 +62,23 @@ class ToolSearchTest {
     }
 
     @Test
+    fun catalogStaysStableAndUpdatedPermissionsTakeEffect() = runTest {
+        val f = Fixture()
+        val window = DeferredCatalog(f.tools.filter { it.shouldDefer }, f.registry.announcement(f.tools, emptySet()))
+        fun projected(tools: List<Tool>) = mutableListOf(com.andmx.llm.ApiMessage("user", "query")).also {
+            window.applyTo(it, tools.filter { tool -> tool.shouldDefer })
+        }
+        val start = projected(f.tools)
+        f.registry.discover(listOf("CronCreate"))
+        assertEquals(start, projected(f.tools))
+        val smaller = projected(f.tools - f.cron)
+        assertEquals(start.first(), smaller.first())
+        assertTrue(smaller.last().content!!.contains("Unavailable now: CronCreate"))
+        f.registry.attach({ f.tools - f.cron }, { emptySet() })
+        assertNull(f.registry.resolveDeferred("CronCreate"))
+    }
+
+    @Test
     fun announcementListsOnlyDeferredNames() {
         val f = Fixture()
         val note = f.registry.announcement(f.tools, emptySet()).orEmpty()

@@ -166,6 +166,8 @@ class FileToolBatchATest {
         val edit = EditFileTool(context, state)
         try {
             access.writeText(path, "alpha\nbeta\n")
+            val query = ReadFileTool(context, state).query(buildJsonObject { put("file_path", path) })
+            assertTrue(query.output.contains("alpha"))
             val unread = edit.execute(buildJsonObject {
                 put("file_path", path)
                 put("old_string", "alpha")

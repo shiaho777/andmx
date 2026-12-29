@@ -73,6 +73,7 @@ internal class AgentFactory(
             runtimeTools = runtimeTools,
         )
         engine.addTools(toolSearchRegistry.controlTools())
+        engine.installReadProgram()
         engine.setMetaUserContext(metaUser)
         engine.setTodoItemsProvider { contexts.todoItemsJson(todoState) }
         engine.setPlanModeProvider {
@@ -99,6 +100,7 @@ internal class AgentFactory(
             client = client,
             turnProvider = { TurnContext(provider, settings.model) },
             parentHistoryProvider = { engine.snapshotHistory() },
+            taskNotes = engine::notesForTurn,
 
             resolveRun = { modelSpec ->
                 resolveSubAgentRun(modelSpec, provider, conversationId)

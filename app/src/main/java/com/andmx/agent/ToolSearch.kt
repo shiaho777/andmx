@@ -98,26 +98,17 @@ class ToolSearchRegistry(
     fun announcement(tools: List<Tool>, hidden: Set<String>): String? {
         val deferred = tools.filter { it.shouldDefer && it.name !in hidden }.sortedBy { it.name }
         if (deferred.isEmpty()) return null
-        val undiscovered = deferred.filter { !isDiscovered(it.name) }
-        val loaded = deferred.filter { isDiscovered(it.name) }
-        val paragraphs = mutableListOf<String>()
-        if (undiscovered.isNotEmpty()) {
-            paragraphs += buildString {
-                append("The following deferred tools are available via ${TOOL_SEARCH_NAME}. ")
-                append("Only their names are known — their parameter schemas are NOT loaded, so calling them directly fails. ")
-                append("Use ${TOOL_SEARCH_NAME} with query \"select:<name>[,<name>...]\" to load a schema, ")
-                append("then call it through ${DEFERRED_TOOL_CALL_NAME} with {\"name\":\"<name>\",\"input\":{...}}:\n")
-                append(undiscovered.joinToString("\n") { it.name })
-            }
-        }
-        if (loaded.isNotEmpty()) {
-            paragraphs += buildString {
-                append("These deferred tools are already loaded. Call them through ${DEFERRED_TOOL_CALL_NAME} ")
-                append("with {\"name\":\"<name>\",\"input\":{...}}; do not call them directly:\n")
-                append(loaded.joinToString("\n") { it.name })
-            }
-        }
-        return SystemReminder.wrap(paragraphs.joinToString("\n\n"))
+        return SystemReminder.wrap(
+            "Deferred tools: use ToolSearch with select:<name> to load parameters, then DeferredToolCall with {name,input}. " +
+                "Reuse definitions already found. Check availability updates before calling.\n" +
+                deferred.joinToString("\n") {
+                    when (it.name) {
+                        "BatchRead" -> "BatchRead (filter or count multiple read-only queries locally)"
+                        "Coordinate" -> "Coordinate (plan, reuse or review linked project tasks)"
+                        else -> it.name
+                    }
+                },
+        )
     }
 
     fun controlTools(): List<Tool> = listOf(ToolSearchTool(this), DeferredToolCallTool(this))

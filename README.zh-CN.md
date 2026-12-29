@@ -142,7 +142,7 @@ APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。[发布流程](docs/pre
 
 ## 跨设备协作
 
-在工作流中打开协作看板，连接 SSH 主机、分配任务并审批远端请求。 [ACP · SSH](docs/collaboration.md)
+在聊天中输入 `/coordinate` 打开协作看板，选择项目和执行模型、复用分工并审批远端请求。任务进行中可以用 `/btw 问题` 单独提问，用 `/rules` 管理长期有效的任务约定。[任务约定与协作看板](docs/collaboration.md)
 
 [工作台与启动救援](docs/workspace-recovery.md) 介绍了如何保存交付文件、按项目筛选审批、批量导入 MCP 配置，以及在 Alpine 启动失败后进行离线自检。
 
