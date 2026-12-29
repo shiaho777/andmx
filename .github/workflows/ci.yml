@@ -125,8 +125,8 @@ jobs:
           profile: pixel_2
           emulator-port: 5554
           disable-animations: true
-          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash -o pipefail -c 'python tools/device_tests.py emulator-5554 upgrade smoke ui ssh | tee device.log'
+          emulator-options: -no-window -no-snapshot -gpu swangle -feature -Vulkan -noaudio -no-boot-anim -camera-back none
+          script: bash tools/ci-emulator-tests.sh emulator-5554 upgrade smoke ui ssh
       - name: Capture host diagnostics on device failure
         if: failure()
         run: |
