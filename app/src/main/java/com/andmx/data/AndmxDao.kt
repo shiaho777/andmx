@@ -195,9 +195,6 @@ interface AndmxDao {
     @Query("SELECT * FROM thread_spawn_edges WHERE childConversationId IN (:ids)")
     fun observeParents(ids: List<Long>): Flow<List<ThreadSpawnEdgeEntity>>
 
-    @Query("UPDATE messages SET feedback = :v WHERE id = :id")
-    suspend fun setMessageFeedback(id: Long, v: Int)
-
     @Query("""SELECT id,conversationId,role,
         CASE WHEN role='tool' AND length(content)>4096 AND toolName NOT IN
             ('computer','spawn_agent','multi_agent','Agent','Task','TaskOutput','TaskStop')

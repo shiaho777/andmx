@@ -95,16 +95,9 @@ fun StatusCapsule(
     val doneAgents = subAgents.count { it.state.equals("completed", true) || it.state.equals("done", true) }
     val contextPct = if (contextWindow > 0) (contextTokens.toFloat() / contextWindow).coerceIn(0f, 1f) else 0f
 
-    val ttftLabel = turnMetrics?.ttftMs?.let { "首字 ${TurnMetrics.formatMs(it)}" }
-    val contextLabel = if (contextWindow > 0 && contextTokens > 0) {
-        "≈${formatTokens(contextTokens)} / ${formatTokens(contextWindow)}"
-    } else {
-        null
-    }
-    val summary = listOfNotNull(contextLabel, ttftLabel).joinToString(" · ")
-    val anythingToShow = goal.hasGoal || hasSteps || activeWorkflows.isNotEmpty() ||
-        subAgents.isNotEmpty() || (gitInfo?.branch?.isNotBlank() == true) ||
-        contextPct > 0.001f || summary.isNotEmpty()
+    val hasProgress = goal.hasGoal || hasSteps || activeWorkflows.isNotEmpty() ||
+        runningAgents > 0 || gitInfo?.branch?.isNotBlank() == true
+    val anythingToShow = hasProgress || subAgents.isNotEmpty() || contextTokens > 0 || turnMetrics != null
     if (!anythingToShow) return
 
     // auto 默认收起（用户可手动展开），
@@ -202,25 +195,12 @@ fun StatusCapsule(
                     }
                 }
             }
-            if (summary.isNotEmpty()) {
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
+            if (!hasProgress) {
+                Text(tr("任务详情"), style = MaterialTheme.typography.labelMedium)
             }
-            if (contextPct > 0.001f) {
-                Text(
-                    "${(contextPct * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = if (contextPct > 0.85f) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                )
+            Spacer(Modifier.weight(1f))
+            if (contextPct > 0.85f) {
+                Text(tr("上下文即将用满"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
             Icon(
                 Icons.AutoMirrored.Outlined.KeyboardArrowRight,
@@ -254,6 +234,7 @@ fun StatusCapsule(
                 if (subAgents.isNotEmpty()) AgentsSection(runningAgents, doneAgents, subAgents)
                 if (gitInfo?.branch?.isNotBlank() == true) GitSection(gitInfo)
                 turnMetrics?.let { metrics ->
+                    metrics.ttftMs?.let { Text(tr("首字延迟") + " " + TurnMetrics.formatMs(it), style = MaterialTheme.typography.labelSmall) }
                     metrics.tokensPerSecond?.let { Text("本轮平均速度约 ${TurnMetrics.formatTps(it)}", style = MaterialTheme.typography.labelSmall) }
                     metrics.totalTokens?.let { Text("本轮供应商上报 ${TurnMetrics.formatTokens(it)}", style = MaterialTheme.typography.labelSmall) }
                 }

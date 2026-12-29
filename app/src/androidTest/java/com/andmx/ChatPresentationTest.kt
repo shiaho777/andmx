@@ -8,9 +8,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,7 +21,7 @@ import com.andmx.ui2.chat.InputHistoryEntry
 import com.andmx.ui2.chat.MessageBubble
 import com.andmx.ui2.chat.ReasoningCard
 import com.andmx.ui2.chat.ReasoningItem
-import com.andmx.ui2.chat.SideChatDialog
+import com.andmx.ui2.chat.TaskMenu
 import com.andmx.ui2.markdown.CodeBlockThemed
 import com.andmx.ui2.markdown.CodeThemes
 import com.andmx.ui2.settings.tr
@@ -86,12 +84,12 @@ class ChatPresentationTest {
                 MessageBubble(
                     message = ChatMessage(role = "assistant", content = "Done"),
                     onQuote = { action = "quote" },
-                    onSideChat = { action = "side" },
+                    onRegenerate = { action = "retry" },
                     onBranch = { action = "branch" },
                 )
             }
         }
-        for ((label, expected) in listOf("引用" to "quote", "侧聊" to "side", "分支" to "branch")) {
+        for ((label, expected) in listOf("引用" to "quote", "重新生成" to "retry", "分支" to "branch")) {
             compose.onNodeWithContentDescription(tr("更多操作")).performClick()
             compose.onNodeWithText(tr(label)).performClick()
             compose.runOnIdle { assertEquals(expected, action) }
@@ -99,21 +97,27 @@ class ChatPresentationTest {
     }
 
     @Test
-    fun sideChatKeepsExcerptSeparateAndSendsOnce() {
+    fun conversationExportChoosesOneFormatAndKeepsImportSeparate() {
         val submitted = mutableListOf<String>()
         compose.setContent {
             AndMX2Theme {
-                SideChatDialog(
-                    excerpt = "Selected answer",
-                    onSubmit = { submitted.add(it) },
-                    onDismiss = {},
+                TaskMenu(
+                    onFind = null,
+                    onBrowser = {},
+                    onGit = null,
+                    onShare = { submitted.add("md") },
+                    onExport = { submitted.add("json") },
+                    onImport = { submitted.add("import") },
+                    onArchive = { submitted.add("archive") },
                 )
             }
         }
-        compose.onNodeWithText("Selected answer").assertIsDisplayed()
-        compose.onNode(hasSetTextAction()).performTextInput("  Explain the second step  ")
-        compose.onNodeWithContentDescription("发送").performClick()
-        compose.runOnIdle { assertEquals(listOf("Explain the second step"), submitted) }
+        for (label in listOf("Markdown", "会话 JSON", "任务树归档", "导入对话")) {
+            compose.onNodeWithContentDescription(tr("更多操作")).performClick()
+            if (label != "导入对话") compose.onNodeWithText(tr("导出对话")).performClick()
+            compose.onNodeWithText(tr(label)).performClick()
+        }
+        compose.runOnIdle { assertEquals(listOf("md", "json", "archive", "import"), submitted) }
     }
 
     @Test

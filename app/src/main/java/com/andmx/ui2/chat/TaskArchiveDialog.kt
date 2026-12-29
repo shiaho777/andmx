@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.settings.tr
 import com.andmx.ui2.theme.WorkbenchDialog
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
@@ -23,12 +24,12 @@ import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.m3.M3Checkbox
 
 @Composable
-internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
+internal fun TaskArchiveDialog(owner: Long, preview: TaskArchive? = null, dismiss: () -> Unit) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
     var options by remember { mutableStateOf(ArchiveOptions()) }
-    var archive by remember { mutableStateOf<TaskArchive?>(null) }
+    var archive by remember(preview) { mutableStateOf(preview) }
     var bytes by remember { mutableStateOf<ByteArray?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -55,17 +56,11 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
             status = "已导出 ${content.size} 字节"
         }
     }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) run {
-            bytes = null
-            archive = withContext(Dispatchers.IO) { requireNotNull(resolver.openInputStream(uri)).use(TaskArchive::read) }
-        }
-    }
     val data = archive
     WorkbenchDialog(
         scrollBody = false,
         onDismissRequest = dismiss,
-        title = { Text(if (data == null) "任务树归档" else if (bytes == null) "只读归档" else "导出预览") },
+        title = { Text(tr(if (data == null) "任务树归档" else if (bytes == null) "只读归档" else "导出预览")) },
         text = {
             Column {
                 if (busy) M3WavyProgressBar(progress = null)
@@ -77,7 +72,6 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
                         item { OptionRow("工具摘要（前 600 字）", options.tools, !busy) { options = options.copy(tools = it) } }
                         item { OptionRow("内联文档、图片与可用视频", options.media, !busy) { options = options.copy(media = it) } }
                         item { OptionRow("回答版本关系", options.versions, !busy) { options = options.copy(versions = it) } }
-                        item { TextAction(enabled = !busy, onClick = { open.launch(arrayOf("*/*")) }) { Text("以只读方式导入归档") } }
                     }
                 } else {
                     val entries = remember(data) { data.threads.flatMap { it.messages } }
@@ -137,12 +131,12 @@ internal fun TaskArchiveDialog(owner: Long, dismiss: () -> Unit) {
         },
         dismissButton = {
             TextAction(onClick = {
-                if (data == null || busy) dismiss() else {
+                if (preview != null || data == null || busy) dismiss() else {
                     archive = null
                     bytes = null
                     status = ""
                 }
-            }) { Text(if (data != null && !busy) "返回" else "关闭") }
+            }) { Text(if (preview == null && data != null && !busy) "返回" else "关闭") }
         },
     )
 }

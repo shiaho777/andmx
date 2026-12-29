@@ -43,7 +43,6 @@ import com.andmx.ui2.theme.TextAction
 data class SelectionActions(
     val onCopy: (String) -> Unit,
     val onQuote: (String) -> Unit,
-    val onSideChat: ((String) -> Unit)? = null,
     val onAnnotate: ((String) -> Unit)? = null,
 )
 
@@ -104,10 +103,6 @@ fun SelectableWithToolbar(
                         val annotate = actions.onAnnotate
                         if (annotate != null) {
                             TextAction(onClick = { annotating = selection.text; active = null }) { Text(tr("批注")) }
-                        }
-                        val side = actions.onSideChat
-                        if (side != null) {
-                            TextAction(onClick = { side(selection.text); active = null }) { Text(tr("侧聊")) }
                         }
                     }
                 }

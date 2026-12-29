@@ -1,5 +1,14 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.agent.SlashCommands
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import com.andmx.data.AndmxDatabase
+import com.andmx.ui2.settings.SettingsPage
+import com.andmx.ui2.settings.findSettings
+import androidx.compose.material.icons.outlined.Close
+import com.andmx.ui2.theme.ActionIcon
 import com.andmx.ui2.theme.WorkbenchSheet
 import ui.feice.mochi.basic.MochiSheetHeader
 import com.andmx.ui2.settings.ResourceSearchField
@@ -15,11 +24,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,21 +57,18 @@ data class CommandCenterItem(
     val onRun: () -> Unit,
 )
 
-data class CommandCenterTask(
-    val id: Long,
-    val title: String,
-    val subtitle: String = "",
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommandCenterSheet(
     open: Boolean,
     onDismiss: () -> Unit,
     items: List<CommandCenterItem>,
-    tasks: List<CommandCenterTask> = emptyList(),
+    slim: Boolean,
+    extraCommands: List<SlashCommands.Spec>,
+    onInsertCommand: (SlashCommands.Spec) -> Unit,
+    onOpenSetting: (SettingsPage) -> Unit,
     files: List<String> = emptyList(),
-    onOpenTask: (Long) -> Unit = {},
+    onOpenTask: (Long, Long?, String) -> Unit,
     onInsertFile: (String) -> Unit = {},
 ) {
     if (!open) return
@@ -79,12 +83,21 @@ fun CommandCenterSheet(
                 item.keywords.any { it.contains(q, true) }
         }
     }
-    val filteredTasks = remember(query, tasks) {
-        val q = query.trim()
-        val pool = if (q.isEmpty()) tasks else tasks.filter {
-            it.title.contains(q, true) || it.subtitle.contains(q, true)
-        }
-        pool.take(if (q.isEmpty()) 3 else 8)
+    val context = LocalContext.current
+    val tasks by remember(context) { AndmxDatabase.get(context).dao().observeConversations() }
+        .collectAsState(initial = emptyList())
+    val term = query.trim()
+    val matches = rememberMessageMatches(term, false)
+    val filteredTasks = remember(term, tasks, matches) {
+        if (term.isEmpty()) tasks.take(3) else filterConversations(tasks, term, matches.orEmpty().keys)
+    }
+    val settings = remember(term, slim) {
+        if (term.isEmpty()) emptyList() else findSettings(term, slim).flatMap { it.second }
+    }
+    val commands = remember(term, slim, extraCommands) {
+        if (term.isBlank() || term.contains(' ')) emptyList()
+        else SlashCommands.suggestions("/" + term.removePrefix("/"), extras = extraCommands)
+            .filterNot { slim && it.name in setOf("/skill", "/plugins") }
     }
     val filteredFiles = remember(query, files) {
         val q = query.trim()
@@ -93,7 +106,9 @@ fun CommandCenterSheet(
     }
 
     WorkbenchSheet(onDismiss = onDismiss) {
-        MochiSheetHeader(title = tr("搜索"))
+        MochiSheetHeader(title = tr("全局搜索"), actions = {
+            ActionIcon(onClick = onDismiss) { Icon(Icons.Outlined.Close, tr("关闭搜索")) }
+        })
         Column(
             Modifier
                 .fillMaxWidth()
@@ -103,15 +118,15 @@ fun CommandCenterSheet(
             ResourceSearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = tr("搜索命令、设置与入口…"),
+                placeholder = tr("搜索任务、文件、命令和设置"),
                 modifier = Modifier.focusRequester(focusRequester),
             )
             LaunchedEffect(Unit) {
                 focusRequester.requestFocus()
             }
             Spacer(Modifier.height(12.dp))
-            val hasAny = filtered.isNotEmpty() || filteredTasks.isNotEmpty() || filteredFiles.isNotEmpty()
-            if (!hasAny) {
+            val hasAny = commands.isNotEmpty() || settings.isNotEmpty() || filtered.isNotEmpty() || filteredTasks.isNotEmpty() || filteredFiles.isNotEmpty()
+            if (!hasAny && (term.isEmpty() || matches != null)) {
                 MochiEmptyState(title = tr("暂无相关结果"))
             } else {
                 LazyColumn(
@@ -120,11 +135,23 @@ fun CommandCenterSheet(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    mochiListSection("commands", header = tr("命令").takeIf { filtered.isNotEmpty() }) {
-                        rows(filtered, key = { it.id }) { item ->
-                            CommandResultRow(item.icon, item.title, item.subtitle) {
-                                item.onRun()
-                                onDismiss()
+                        if (filtered.isNotEmpty()) {
+                        mochiListSection("commands", header = tr("命令")) {
+                            rows(filtered, key = { it.id }) { item ->
+                                CommandResultRow(item.icon, item.title, item.subtitle) {
+                                    onDismiss()
+                                    item.onRun()
+                                }
+                            }
+                        }
+                    }
+                    if (settings.isNotEmpty()) {
+                        mochiListSection("settings-pages", header = tr("设置")) {
+                            rows(settings, key = { "settings_" + it.name }) { page ->
+                                CommandResultRow(page.icon, tr(page.title), "") {
+                                    onDismiss()
+                                    onOpenSetting(page)
+                                }
                             }
                         }
                     }
@@ -132,9 +159,22 @@ fun CommandCenterSheet(
                         val heading = if (query.isBlank()) tr("最近任务") else tr("任务")
                         mochiListSection("tasks", header = heading) {
                             rows(filteredTasks, key = { "task_${it.id}" }) { task ->
-                                CommandResultRow(Icons.Outlined.ChatBubbleOutline, task.title, task.subtitle) {
-                                    onOpenTask(task.id)
+                                val match = matches?.get(task.id)
+                                val subtitle = match?.excerpt?.replace(Regex("\\s+"), " ")
+                                    ?: task.project.substringAfterLast('/')
+                                CommandResultRow(Icons.Outlined.ChatBubbleOutline, task.title.ifBlank { tr("新任务") }, subtitle) {
                                     onDismiss()
+                                    onOpenTask(task.id, match?.messageId, term)
+                                }
+                            }
+                        }
+                    }
+                    if (commands.isNotEmpty()) {
+                        mochiListSection("slash", header = tr("斜杠命令")) {
+                            rows(commands, key = { "command_" + it.name }) { spec ->
+                                CommandResultRow(Icons.Outlined.Terminal, spec.name, tr(spec.desc)) {
+                                    onDismiss()
+                                    onInsertCommand(spec)
                                 }
                             }
                         }
@@ -174,9 +214,7 @@ fun defaultCommandCenterItems(
     onNewTask: () -> Unit,
     onOpenFiles: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenSkills: () -> Unit,
-    onToggleSidebar: () -> Unit,
-    onOpenBackgroundTasks: () -> Unit = {},
+    onOpenRuns: () -> Unit = {},
 ): List<CommandCenterItem> = listOf(
     CommandCenterItem(
         id = "new-task",
@@ -195,28 +233,12 @@ fun defaultCommandCenterItems(
         onRun = onOpenFiles,
     ),
     CommandCenterItem(
-        id = "skills",
-        title = tr("技能"),
-        subtitle = tr("管理已安装技能"),
-        icon = Icons.Outlined.Bolt,
-        keywords = listOf("skills", "skill", "技能"),
-        onRun = onOpenSkills,
-    ),
-    CommandCenterItem(
-        id = "background-tasks",
-        title = tr("后台任务"),
-        subtitle = tr("查看运行中的 shell 任务与输出"),
+        id = "runs",
+        title = tr("运行中心"),
+        subtitle = tr("查看子代理、后台任务与工作流"),
         icon = Icons.Outlined.TaskAlt,
-        keywords = listOf("background", "tasks", "task", "后台", "任务", "shell"),
-        onRun = onOpenBackgroundTasks,
-    ),
-    CommandCenterItem(
-        id = "sidebar",
-        title = tr("切换侧边栏"),
-        subtitle = tr("显示或隐藏任务侧边栏"),
-        icon = Icons.Outlined.Menu,
-        keywords = listOf("sidebar", "drawer", "侧边栏", "菜单"),
-        onRun = onToggleSidebar,
+        keywords = listOf("background", "tasks", "task", "agent", "workflow", "后台", "任务", "shell"),
+        onRun = onOpenRuns,
     ),
     CommandCenterItem(
         id = "settings",

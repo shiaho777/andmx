@@ -1,5 +1,7 @@
 package com.andmx
 
+import com.andmx.data.ConversationFile
+import com.andmx.data.ConversationTransfer
 import com.andmx.agent.multi.AgentMailbox
 import com.andmx.agent.plugins.PluginOptions
 import com.andmx.data.TaskArchive
@@ -76,6 +78,21 @@ class WorkbenchReliabilityTest {
         assertTrue(runCatching { PluginOptions.parse("""[{"key":"android.sdk_path","label":"overwrite"}]""") }.isFailure)
         assertTrue(runCatching { PluginOptions.parse("""[{"key":"key","type":"password","label":"pwd"}]""") }.isFailure)
         assertNotNull(PluginOptions.error(PluginOptions.ANDROID, PluginOptions.Field("api_level","API"), "-7"))
+    }
+
+    @Test fun conversationImportAcceptsExistingTextAndReadOnlyTreeFormats() {
+        val raw = """{"title":"old","format":"andmx-conversation-v1","messages":[{"role":"user","text":"go"}]}"""
+        assertEquals(ConversationTransfer.read(raw.byteInputStream()), ConversationFile.read(raw.byteInputStream()))
+        val tree = TaskArchive("andmx-task-archive-v1", listOf(TaskArchive.Thread(1, "title", null, emptyList(), emptyList())))
+        assertEquals(tree, ConversationFile.read(tree.encode().inputStream()))
+    }
+
+    @Test fun conversationImportChecksTheSelectedFormatsLimitsAndRoles() {
+        val raw = """{"format":"andmx-conversation-v1","title":"old","messages":[{"role":"user","text":"hello"}]}"""
+        listOf(raw.replace("user", "tool"), raw.replace("hello", "x".repeat(2 * 1024 * 1024)),
+            raw.replace("v1", "v2"), raw.replace("conversation", "task-archive")).forEach {
+            assertTrue(runCatching { ConversationFile.read(it.byteInputStream()) }.isFailure)
+        }
     }
 
     @Test fun invalidTargetsAndUntrustedArchivesAreRejected() {

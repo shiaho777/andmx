@@ -1,5 +1,8 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.theme.WorkbenchDialog
+import com.andmx.ui2.theme.TextAction
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Commit
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
@@ -45,7 +47,9 @@ internal fun TaskMenu(
     onShare: (() -> Unit)?,
     onExport: (() -> Unit)?,
     onImport: () -> Unit,
+    onArchive: () -> Unit,
 ) {
+    var exporting by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     fun pick(action: () -> Unit): () -> Unit = {
         open = false
@@ -75,18 +79,33 @@ internal fun TaskMenu(
             }
             Spacer(Modifier.height(8.dp))
             MochiListCard(colors = MochiListDefaults.colors(container = palette.surface)) {
-                if (onShare != null) {
-                    MochiListRow(tr("分享对话"), onClick = pick(onShare), leading = { Icon(Icons.Outlined.Share, null) })
+                if (onShare != null && onExport != null) {
+                    MochiListRow(tr("导出对话"), onClick = pick { exporting = true }, leading = { Icon(Icons.Outlined.Share, null) })
                 }
-                if (onExport != null) {
-                    MochiListRow(tr("分享对话文本文件"), onClick = pick(onExport), leading = { Icon(Icons.Outlined.Description, null) })
-                }
-                MochiListRow(tr("从文件导入对话并继续"), onClick = pick(onImport), leading = { Icon(Icons.Outlined.FileOpen, null) })
+                MochiListRow(tr("导入对话"), onClick = pick(onImport), leading = { Icon(Icons.Outlined.FileOpen, null) })
             }
         },
     ) {
         ActionIcon(onClick = { open = !open }, modifier = Modifier.size(46.dp), style = MochiButtonStyle.Tonal) {
             Icon(Icons.Outlined.MoreVert, tr("更多操作"))
         }
+    }
+    if (exporting && onShare != null && onExport != null) {
+        fun export(action: () -> Unit): () -> Unit = {
+            exporting = false
+            action()
+        }
+        WorkbenchDialog(
+            onDismissRequest = { exporting = false },
+            title = { Text(tr("导出对话")) },
+            text = {
+                MochiListCard {
+                    MochiListRow("Markdown", subtitle = tr("适合阅读和分享"), onClick = export(onShare))
+                    MochiListRow(tr("会话 JSON"), subtitle = tr("导入后可继续对话"), onClick = export(onExport))
+                    MochiListRow(tr("任务树归档"), subtitle = tr("可包含子任务和附件，仅供查阅"), onClick = export(onArchive))
+                }
+            },
+            confirmButton = { TextAction(onClick = { exporting = false }) { Text(tr("取消")) } },
+        )
     }
 }

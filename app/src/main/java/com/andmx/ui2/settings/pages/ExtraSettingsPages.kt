@@ -1,5 +1,13 @@
 package com.andmx.ui2.settings.pages
 
+import androidx.compose.material.icons.outlined.Add
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.list.MochiListDefaults
+import com.andmx.ui2.settings.SettingsPage
+import com.andmx.ui2.settings.SettingsLink
+import com.andmx.ui2.settings.SettingsItem
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Icon
@@ -79,7 +87,7 @@ import ui.feice.mochi.utils.MochiHapticProfile
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AutomationsPage(onBack: () -> Unit) {
+fun AutomationsPage(onBack: () -> Unit, open: (SettingsPage) -> Unit, onOpenRuns: (() -> Unit)?) {
     val context = LocalContext.current
     val store = remember { CronStore(context) }
     val scope = rememberCoroutineScope()
@@ -109,12 +117,19 @@ fun AutomationsPage(onBack: () -> Unit) {
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         ) {
-            Text(tr("当前工作区里已保存的定时任务。到点后在绑定的会话里跑一轮。"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AutomationOptions()
-            SettingsGroup(tr("新建")) {
+            var creating by rememberSaveable { mutableStateOf(false) }
+            MochiListSection(colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface)) {
+                if (onOpenRuns != null) {
+                    SettingsItem(Icons.Outlined.PlayCircleOutline, "运行中心", "查看子代理、后台任务与工作流", onClick = onOpenRuns)
+                }
+                SettingsItem(
+                    Icons.Outlined.Add,
+                    if (creating) "取消" else "新建定时任务",
+                    showArrow = false,
+                    onClick = { creating = !creating; createNote = "" },
+                )
+            }
+            if (creating) SettingsGroup(tr("新建")) {
                 WorkbenchField(
                     value = title,
                     onValueChange = { title = it },
@@ -176,6 +191,7 @@ fun AutomationsPage(onBack: () -> Unit) {
                             if (err == null) {
                                 title = ""
                                 prompt = ""
+                                creating = false
                                 tick++
                             }
                         }
@@ -184,8 +200,9 @@ fun AutomationsPage(onBack: () -> Unit) {
                 ) { Text(tr("添加定时任务")) }
                 if (createNote.isNotBlank()) Text(createNote, modifier = Modifier.padding(top = 8.dp))
             }
-            if (items.isEmpty()) {
-                Text(tr("还没有定时任务。"), modifier = Modifier.padding(top = 16.dp))
+            if (items.isEmpty() && !creating) {
+                Text(tr("还没有定时任务。"), modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items.forEach { item ->
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -222,6 +239,15 @@ fun AutomationsPage(onBack: () -> Unit) {
                             tick++
                         }
                     }) { Text(tr("删除")) }
+                }
+            }
+            AdvancedSettings {
+                AutomationOptions()
+                MochiListSection(
+                    modifier = Modifier.padding(top = 16.dp),
+                    colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface),
+                ) {
+                    SettingsLink(SettingsPage.HOOKS) { open(SettingsPage.HOOKS) }
                 }
             }
         }

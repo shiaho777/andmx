@@ -52,45 +52,13 @@ fun relativeTaskTime(ts: Long): String {
     }
 }
 
-enum class TimelineBucket(private val zh: String) {
-    TODAY(tr("今天")),
-    YESTERDAY(tr("昨天")),
-    THIS_WEEK(tr("本周")),
-    LAST_WEEK(tr("上周")),
-    THIS_MONTH(tr("本月")),
-    OLDER(tr("更早")),
-    ;
-    val label: String get() = com.andmx.ui2.settings.tr(zh)
-}
+enum class ViewMode {
+    GROUPED, BY_PROJECT;
 
-fun timelineBucket(ts: Long): TimelineBucket {
-    val now = Calendar.getInstance()
-    val target = Calendar.getInstance().apply { timeInMillis = ts }
-    fun startOfDay(c: Calendar): Calendar = (c.clone() as Calendar).apply {
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    val today = startOfDay(now)
-    val yesterday = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-    val weekStart = (today.clone() as Calendar).apply {
-        firstDayOfWeek = Calendar.MONDAY
-        set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-    }
-    val lastWeekStart = (weekStart.clone() as Calendar).apply { add(Calendar.WEEK_OF_YEAR, -1) }
-    val monthStart = (today.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
-    return when {
-        !target.before(today) -> TimelineBucket.TODAY
-        !target.before(yesterday) -> TimelineBucket.YESTERDAY
-        !target.before(weekStart) -> TimelineBucket.THIS_WEEK
-        !target.before(lastWeekStart) -> TimelineBucket.LAST_WEEK
-        !target.before(monthStart) -> TimelineBucket.THIS_MONTH
-        else -> TimelineBucket.OLDER
+    companion object {
+        fun fromPreference(value: String?) = entries.firstOrNull { it.name == value } ?: BY_PROJECT
     }
 }
-
-enum class ViewMode { GROUPED, BY_PROJECT, TIMELINE }
 enum class SortMode { UPDATED, CREATED }
 
 val groupColors = mapOf(

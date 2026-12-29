@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.ui2.product.LocalOpenProductIntro
 import ui.feice.mochi.basic.MochiToolbarScaffold
 import ui.feice.mochi.effect.mask.MochiFadeEdges
 import ui.feice.mochi.effect.mask.mochiFadeMask
@@ -271,9 +272,7 @@ fun ChatScreen(
 
     val lastBrowserUrl by viewModel.lastBrowserUrl.collectAsState()
     var browserTarget by remember(currentConversationId) { mutableStateOf<String?>(null) }
-    var showBackgroundTasks by remember { mutableStateOf(false) }
     var selectionError by remember { mutableStateOf<String?>(null) }
-    var sideChatExcerpt by remember { mutableStateOf<String?>(null) }
     var showFiles by remember { mutableStateOf(false) }
     var filesInitialPath by remember { mutableStateOf<String?>(null) }
     var filesLastPath by remember { mutableStateOf<String?>(null) }
@@ -282,6 +281,7 @@ fun ChatScreen(
     var fileTreeRequestKey by remember { mutableStateOf(0) }
     var fileTreeRequestPath by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    val openIntro = LocalOpenProductIntro.current
     var showCommandCenter by remember { mutableStateOf(false) }
     var findOpen by remember(currentConversationId) { mutableStateOf(false) }
     var findQuery by remember(currentConversationId) { mutableStateOf("") }
@@ -373,6 +373,7 @@ fun ChatScreen(
     var showGitActions by remember { mutableStateOf(false) }
     var showConflictResolver by remember { mutableStateOf(false) }
     var showProjectImport by remember(currentConversationId) { mutableStateOf(false) }
+    var archivePreview by remember { mutableStateOf<com.andmx.data.TaskArchive?>(null) }
     var showTaskArchive by remember(currentConversationId) { mutableStateOf(false) }
     var showDeliveries by remember { mutableStateOf(false) }
     var reviewApprovals by remember { mutableStateOf(false) }
@@ -490,7 +491,7 @@ fun ChatScreen(
     val sessionFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) viewModel.importPortableConversation(uri)
+        if (uri != null) viewModel.importConversation(uri) { archivePreview = it }
     }
 
     LaunchedEffect(Unit) {
@@ -640,7 +641,12 @@ fun ChatScreen(
     }
 
     // ── 输入触发：/ 与 # 建议 ──
-    val slashSuggestions by remember(inputText, pluginSlashSpecs, customSlashSpecs, skills, subAgentCatalog, slim) {
+    val extraCommands = remember(pluginSlashSpecs, customSlashSpecs, skills, subAgentCatalog) {
+        val skillCommands = skills.filter { it.hasSkillMd }.map { SlashCommands.Spec("/${it.name}", it.description.ifBlank { tr("技能") }) }
+        val agentCommands = subAgentCatalog.filter { it.enabled }.map { SlashCommands.Spec("/${it.name}", it.description) }
+        pluginSlashSpecs + customSlashSpecs + skillCommands + agentCommands
+    }
+    val slashSuggestions by remember(inputText, extraCommands, slim) {
         derivedStateOf {
             val t = inputText
             // 中文 IME 的 、/／ 归一为 / 触发斜杠命令联想。
@@ -650,9 +656,7 @@ fun ChatScreen(
                 else -> null
             }
             if (normalized != null && !normalized.contains(' ')) {
-                val skillCommands = skills.filter { it.hasSkillMd }.map { SlashCommands.Spec("/${it.name}", it.description.ifBlank { tr("技能") }) }
-                val agentCommands = subAgentCatalog.filter { it.enabled }.map { SlashCommands.Spec("/${it.name}", it.description) }
-                SlashCommands.suggestions(normalized, if (slim) 10 else 8, extras = pluginSlashSpecs + customSlashSpecs + skillCommands + agentCommands)
+                SlashCommands.suggestions(normalized, if (slim) 10 else 8, extras = extraCommands)
                     .filterNot { slim && it.name in setOf("/skill", "/plugins") }.take(8)
             } else emptyList()
         }
@@ -863,6 +867,9 @@ fun ChatScreen(
             settingsInitialPage = SettingsPage.HOME
             showSettings = true
         },
+        onProjectImport = { showProjectImport = true },
+        onDeliveries = { showDeliveries = true },
+        onOpenRuns = { drawerOpen = false; viewModel.openWorkflows() },
         onOpenSearch = {
             drawerOpen = false
             showCommandCenter = true
@@ -1171,6 +1178,7 @@ fun ChatScreen(
                     }),
                     onShare = if (currentConversationId > 0L) ({ viewModel.shareConversation() }) else null,
                     onExport = if (currentConversationId > 0L) ({ viewModel.sharePortableConversation() }) else null,
+                    onArchive = { showTaskArchive = true },
                     onImport = { sessionFilePicker.launch(arrayOf("application/json", "application/octet-stream")) },
                 )
             }
@@ -1489,13 +1497,6 @@ fun ChatScreen(
                                                                     inputText = if (inputText.isBlank()) annotated else inputText.trimEnd() + "\n" + annotated
                                                                 }
                                                             },
-                                                            onSideChat = if (
-                                                                item.message.role == "assistant" &&
-                                                                !item.message.isProcess &&
-                                                                !isLoading
-                                                            ) {
-                                                                { sideChatExcerpt = it }
-                                                            } else null,
                                                         )
                                                     } else null,
                                                     onCopy = if (!item.message.isStreaming && item.message.content.isNotBlank()) {
@@ -1546,22 +1547,6 @@ fun ChatScreen(
                                                                 item.message.content,
                                                             )
                                                         }
-                                                    } else null,
-                                                    onSideChat = if (
-                                                        item.message.role == "assistant" &&
-                                                        !item.message.isStreaming &&
-                                                        !item.message.isProcess &&
-                                                        item.message.content.isNotBlank() &&
-                                                        !isLoading
-                                                    ) {
-                                                        { sideChatExcerpt = item.message.content }
-                                                    } else null,
-                                                    onFeedback = if (
-                                                        item.message.role == "assistant" &&
-                                                        !item.message.isStreaming &&
-                                                        !item.message.isProcess
-                                                    ) {
-                                                        { v -> viewModel.setMessageFeedback(item.message.id, v) }
                                                     } else null,
                                                 )
                                                 versionsByPrompt[item.message.id]?.let { group ->
@@ -1714,17 +1699,6 @@ fun ChatScreen(
                     },
                     onDismissResult = { viewModel.clearRewindResult() },
                 )
-                sideChatExcerpt?.let { excerpt ->
-                    SideChatDialog(
-                        excerpt = excerpt,
-                        onShare = { viewModel.sharePlainText(tr("AndMX 选段"), it) },
-                        onSubmit = { q ->
-                            sideChatExcerpt = null
-                            viewModel.startSideChat(excerpt, q)
-                        },
-                        onDismiss = { sideChatExcerpt = null },
-                    )
-                }
                 if (fileRewindOpen) {
                     FileRewindDialog(
                         changes = fileChanges,
@@ -1854,10 +1828,10 @@ fun ChatScreen(
 
             if (workflowsOpen) {
                 WorkflowsDialog(
-                    onProjectImport = { viewModel.dismissWorkflows(); showProjectImport = true },
-                    onArchive = { viewModel.dismissWorkflows(); showTaskArchive = true },
-                    onDeliveries = { viewModel.dismissWorkflows(); showDeliveries = true },
-                    onCollaborate = { viewModel.dismissWorkflows(); showCollaboration = true },
+                    tasks = backgroundTasks,
+                    agents = subAgentItems,
+                    onStop = { viewModel.stopBackgroundTask(it) },
+                    loadOutput = { viewModel.backgroundTaskOutput(it) },
                     defs = workflowDefs,
                     runs = workflowRuns,
                     onPickRun = { viewModel.openWorkflowDetail(it) },
@@ -1909,22 +1883,26 @@ fun ChatScreen(
                         settingsInitialPage = SettingsPage.HOME
                     },
                     initialPage = settingsInitialPage,
+                    onOpenRuns = { showSettings = false; viewModel.openWorkflows() },
+                    onCollaborate = { showSettings = false; showCollaboration = true },
                 )
             }
 
             CommandCenterSheet(
                 open = showCommandCenter,
                 onDismiss = { showCommandCenter = false },
-                tasks = recentConversations.map {
-                    com.andmx.ui2.drawer.CommandCenterTask(
-                        id = it.id,
-                        title = it.title,
-                        subtitle = it.subtitle,
-                    )
-                },
+                slim = slim,
                 files = indexedFiles,
-                onOpenTask = { id ->
-                    showCommandCenter = false
+                extraCommands = extraCommands,
+                onInsertCommand = { inputText = SlashCommands.complete(it) + inputText },
+                onOpenSetting = { page ->
+                    if (page == SettingsPage.QUICK_START) openIntro() else {
+                        settingsInitialPage = page
+                        showSettings = true
+                    }
+                },
+                onOpenTask = { id, messageId, term ->
+                    pendingFind = messageId?.let { ConversationFindRequest(id, it, term) }
                     viewModel.switchToConversation(id)
                 },
                 onInsertFile = { path ->
@@ -1947,20 +1925,8 @@ fun ChatScreen(
                         settingsInitialPage = SettingsPage.HOME
                         showSettings = true
                     },
-                    onOpenSkills = {
-                        showCommandCenter = false
-                        settingsInitialPage = SettingsPage.SKILLS
-                        showSettings = true
-                    },
-                    onToggleSidebar = {
-                        showCommandCenter = false
-                        drawerOpen = !drawerOpen
-                    },
-                    onOpenBackgroundTasks = {
-                        showCommandCenter = false
-                        showBackgroundTasks = true
-                    },
-                ).filterNot { slim && it.id == "skills" },
+                    onOpenRuns = { viewModel.openWorkflows() },
+                ),
             )
         } // end Box
 
@@ -1974,15 +1940,6 @@ fun ChatScreen(
                     inputText = listOf(inputText.trimEnd(), element).filter { it.isNotEmpty() }.joinToString("\n")
                     browserTarget = null
                 },
-            )
-        }
-
-        if (showBackgroundTasks) {
-            BackgroundTasksDialog(
-                tasks = backgroundTasks,
-                onDismiss = { showBackgroundTasks = false },
-                onStop = { viewModel.stopBackgroundTask(it) },
-                loadOutput = { viewModel.backgroundTaskOutput(it) },
             )
         }
 
@@ -2049,6 +2006,7 @@ fun ChatScreen(
         }
 
         if (showProjectImport) ProjectImportDialog(currentConversationId) { showProjectImport = false }
+        archivePreview?.let { TaskArchiveDialog(0L, it) { archivePreview = null } }
         if (showTaskArchive) TaskArchiveDialog(currentConversationId) { showTaskArchive = false }
         if (showDeliveries) DeliveryCenter(currentConversationId) { showDeliveries = false }
         if (showCollaboration && !showRemoteDialog) {

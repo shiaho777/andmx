@@ -1,7 +1,6 @@
 package com.andmx.data
 
 import com.andmx.llm.VideoAttachments
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.Base64
 import kotlinx.coroutines.flow.first
@@ -19,7 +18,7 @@ internal data class ArchiveOptions(
 )
 
 @Serializable
-internal data class TaskArchive(val format: String, val threads: List<Thread>) {
+internal data class TaskArchive(val format: String, val threads: List<Thread>) : ConversationFile {
     @Serializable
     data class Thread(val id: Long, val title: String, val parent: Long?, val messages: List<Entry>, val versions: List<Link>)
 
@@ -35,20 +34,15 @@ internal data class TaskArchive(val format: String, val threads: List<Thread>) {
     fun encode(): ByteArray = Json.encodeToString(this).toByteArray().also { require(it.size <= MAX) { LARGE } }
 
     companion object {
-        private const val FORMAT = "andmx-task-archive-v1"
-        private const val MAX = 12 * 1024 * 1024
+        const val FORMAT = "andmx-task-archive-v1"
+        const val MAX = 12 * 1024 * 1024
         private const val LARGE = "归档超过 12 MiB、64 个任务或 5000 条消息，请缩小范围"
 
-        fun read(input: InputStream): TaskArchive {
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(65536)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                require(output.size() + n <= MAX) { LARGE }
-                output.write(buffer, 0, n)
-            }
-            val archive = Json.decodeFromString<TaskArchive>(output.toString("UTF-8"))
+        fun read(input: InputStream) = decode(input.readBounded(MAX))
+
+        fun decode(bytes: ByteArray): TaskArchive {
+            require(bytes.size <= MAX) { LARGE }
+            val archive = Json.decodeFromString<TaskArchive>(bytes.decodeToString())
             require(archive.format == FORMAT && archive.threads.size in 1..64) { "归档格式或版本不支持" }
             require(archive.threads.sumOf { it.messages.size } <= 5000) { LARGE }
             val ids = mutableSetOf<Long>()

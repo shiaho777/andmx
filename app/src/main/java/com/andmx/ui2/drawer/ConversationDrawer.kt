@@ -1,5 +1,7 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.ui2.settings.ResourceSearchField
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.foundation.layout.size
 import com.andmx.ui2.theme.DestinationTile
 import androidx.compose.ui.Alignment
@@ -11,7 +13,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.andmx.ui2.theme.windowWidthDp
 import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
-import androidx.compose.material.icons.outlined.Terminal
 import com.andmx.ui2.theme.settleContent
 import com.andmx.ui2.settings.tr
 import android.content.Context
@@ -53,8 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -99,6 +98,9 @@ fun ConversationDrawer(
     onOpenFiles: (projectPath: String?) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    onOpenRuns: () -> Unit = {},
+    onProjectImport: () -> Unit = {},
+    onDeliveries: () -> Unit = {},
     onOpenSkills: () -> Unit = {},
     fileTreeRequestPath: String? = null,
     fileTreeRequestKey: Int = 0,
@@ -121,20 +123,11 @@ fun ConversationDrawer(
         context.getSharedPreferences(DRAWER_PREFS, Context.MODE_PRIVATE)
     }
     var query by remember { mutableStateOf("") }
-    var searchOpen by remember { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
-    val searchFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var viewMode by remember {
-        mutableStateOf(
-            runCatching {
-                ViewMode.valueOf(
-                    drawerPrefs.getString(KEY_VIEW_MODE, ViewMode.BY_PROJECT.name)
-                        ?: ViewMode.BY_PROJECT.name
-                )
-            }.getOrDefault(ViewMode.BY_PROJECT)
-        )
+        mutableStateOf(ViewMode.fromPreference(drawerPrefs.getString(KEY_VIEW_MODE, null)))
     }
     var sortMode by remember {
         mutableStateOf(
@@ -163,23 +156,13 @@ fun ConversationDrawer(
     var fileTreeOpen by remember { mutableStateOf(false) }
     var fileTreePath by remember { mutableStateOf<String?>(null) }
     val searchTerm = query.trim()
-    var messageMatches by remember(searchTerm, showArchived) {
-        mutableStateOf<Map<Long, ConversationMessageMatch>?>(null)
-    }
-    LaunchedEffect(searchTerm, showArchived) {
-        if (searchTerm.isBlank()) return@LaunchedEffect
-        delay(160)
-        dao.observeConversationMessageMatches(searchTerm, showArchived).collect { matches ->
-            messageMatches = matches.associateBy { it.conversationId }
-        }
-    }
+    val messageMatches = rememberMessageMatches(searchTerm, showArchived)
 
     fun clearSearch() {
         if (searchFocused) {
             focusManager.clearFocus()
             keyboard?.hide()
         }
-        searchOpen = false
         query = ""
     }
 
@@ -228,11 +211,6 @@ fun ConversationDrawer(
         if (drawerState.isClosed) {
             clearSearch()
             if (open) onDismiss()
-        }
-    }
-    LaunchedEffect(drawerState.isOpen, searchOpen, showArchived) {
-        if (drawerState.isOpen && searchOpen && !showArchived) {
-            searchFocus.requestFocus()
         }
     }
 
@@ -292,10 +270,10 @@ fun ConversationDrawer(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = Modifier.width(width),
             ) {
-                BackHandler(drawerState.isOpen && (fileTreeOpen || searchOpen || showArchived)) {
+                BackHandler(drawerState.isOpen && (fileTreeOpen || showArchived)) {
                     when {
                         fileTreeOpen -> closeFileTree()
-                        searchOpen -> clearSearch()
+                        showArchived && query.isNotEmpty() -> clearSearch()
                         showArchived -> {
                             clearSearch()
                             showArchived = false
@@ -324,8 +302,12 @@ fun ConversationDrawer(
                             conversationId = currentConversationId,
                             guestRootPath = projectManager.guestMountPath,
                         )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            TextAction(onClick = { closeAnd(onProjectImport) }) { Text(tr("放入项目")) }
+                            TextAction(onClick = { closeAnd(onDeliveries) }) { Text(tr("交付文件")) }
+                        }
                     } else {
-                    if (!showArchived && !searchOpen) {
+                    if (!showArchived) {
                         Column(
                             Modifier
                                 .fillMaxWidth()
@@ -347,9 +329,9 @@ fun ConversationDrawer(
                                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                DestinationTile(tr("搜索任务"), Icons.Outlined.Search, { searchOpen = true },
+                                DestinationTile(tr("全局搜索"), Icons.Outlined.Search, { closeAnd(onOpenSearch) },
                                     Modifier.weight(1f), compact = true, accent = true)
-                                DestinationTile(tr("搜索命令"), Icons.Outlined.Terminal, { closeAnd(onOpenSearch) },
+                                DestinationTile(tr("运行中心"), Icons.Outlined.TaskAlt, { closeAnd(onOpenRuns) },
                                     Modifier.weight(1f), compact = true)
                                 if (!com.andmx.android.Workbench.read().slim) {
                                     DestinationTile(tr("技能"), Icons.Outlined.AutoAwesome, { closeAnd(onOpenSkills) },
@@ -372,7 +354,7 @@ fun ConversationDrawer(
                             drawerPrefs.edit().putString(KEY_SORT_MODE, it.name).apply()
                         },
                         allExpanded = collapsedGroups.isEmpty(),
-                        canToggleExpand = !showArchived && viewMode != ViewMode.TIMELINE,
+                        canToggleExpand = !showArchived,
                         onToggleExpandAll = {
                             if (collapsedGroups.isEmpty()) collapseAll(groupKeys) else expandAll()
                         },
@@ -382,10 +364,6 @@ fun ConversationDrawer(
                             showArchived = !showArchived
                             showAllArchived = false
                         },
-                        searchOpen = searchOpen,
-                        onToggleSearch = {
-                            if (searchOpen) clearSearch() else searchOpen = true
-                        },
                         onNewGroup = if (!showArchived && viewMode == ViewMode.GROUPED) {
                             { createGroupOpen = true }
                         } else {
@@ -393,15 +371,12 @@ fun ConversationDrawer(
                         },
                     )
 
-                    if (searchOpen || showArchived) {
-                        SearchField(
-                            query = query,
-                            archived = showArchived,
-                            onQueryChange = { query = it },
-                            modifier = Modifier
-                                .focusRequester(searchFocus)
-                                .onFocusChanged { searchFocused = it.isFocused },
-                            onClose = if (!showArchived) ::clearSearch else null,
+                    if (showArchived) {
+                        ResourceSearchField(
+                            value = query,
+                            placeholder = tr("搜索归档任务..."),
+                            onValueChange = { query = it },
+                            modifier = Modifier.padding(horizontal = 12.dp).onFocusChanged { searchFocused = it.isFocused },
                         )
                         Spacer(Modifier.height(2.dp))
                     }
@@ -553,7 +528,7 @@ fun ConversationDrawer(
                         )
                     }
 
-                    if (searchOpen || showArchived) {
+                    if (showArchived) {
                         DrawerFooter(onOpenSettings = { closeAnd(onOpenSettings) })
                     } else {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -701,7 +676,7 @@ private fun TaskList(
 ) {
     val pinned = conversations.filter { it.pinned }.sortedWith(conversationComparator(sortMode))
     val unpinned = conversations.filterNot { it.pinned }
-    val showWorkspaceMeta = viewMode == ViewMode.TIMELINE
+    val showWorkspaceMeta = viewMode == ViewMode.GROUPED
     val visiblePinned = if (showAllPinned || pinned.size <= VISIBLE_LIMIT) {
         pinned
     } else {
@@ -747,66 +722,6 @@ private fun TaskList(
         }
 
         when (viewMode) {
-            ViewMode.TIMELINE -> {
-                val groups = unpinned
-                    .sortedWith(conversationComparator(sortMode))
-                    .groupBy {
-                        timelineBucket(
-                            activityTimestamp(
-                                createdAt = it.createdAt,
-                                updatedAt = it.updatedAt,
-                                preferCreated = sortMode == SortMode.CREATED,
-                            ),
-                        )
-                    }
-                    .toList()
-                    .sortedBy { it.first.ordinal }
-                groups.forEach { (bucket, items) ->
-                    val key = "tl_${bucket.name}"
-                    val expanded = key in expandedSections
-                    val visible = if (expanded || items.size <= VISIBLE_LIMIT) {
-                        items
-                    } else {
-                        items.take(VISIBLE_LIMIT)
-                    }
-                    item(key = "h_$key") {
-                        SectionHeader(
-                            title = bucket.label,
-                            collapsed = key in collapsedGroups,
-                            onToggle = { onToggleCollapse(key) },
-                        )
-                    }
-                    if (key !in collapsedGroups) {
-                        items(visible, key = { it.id }) { conv ->
-                            ConversationRow(
-                                conversation = conv,
-                                selected = conv.id == currentConversationId,
-                                sortMode = sortMode,
-                                compact = false,
-                                showWorkspaceMeta = true,
-                                streaming = conv.id in streamingConversationIds,
-                                awaitingApproval = conv.id in approvalConversationIds,
-                                onClick = { onSelect(conv.id) },
-                                onRename = { onRename(conv) },
-                                onDelete = { onDelete(conv) },
-                                onArchive = { onArchive(conv) },
-                                onTogglePin = { onTogglePin(conv) },
-                                onToggleUnread = { onToggleUnread(conv) },
-                                onMoveToGroup = { onMoveToGroup(conv) },
-                            )
-                        }
-                        if (items.size > VISIBLE_LIMIT) {
-                            item(key = "more_$key") {
-                                ShowMoreButton(
-                                    expanded = expanded,
-                                    onClick = { onToggleSectionLimit(key) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             ViewMode.BY_PROJECT -> {
                 val groups = unpinned
                     .groupBy { ProjectManager.displayName(it.project) }
@@ -974,7 +889,6 @@ private fun buildGroupKeys(
 ): List<String> {
     val unpinned = conversations.filterNot { it.pinned }
     return when (viewMode) {
-        ViewMode.TIMELINE -> TimelineBucket.entries.map { "tl_${it.name}" }
         ViewMode.BY_PROJECT -> unpinned
             .map { "proj_${ProjectManager.displayName(it.project)}" }
             .distinct()
@@ -988,4 +902,21 @@ private fun buildGroupKeys(
             ids
         }
     }
+}
+
+@Composable
+internal fun rememberMessageMatches(searchTerm: String, showArchived: Boolean): Map<Long, ConversationMessageMatch>? {
+    val context = LocalContext.current
+    val dao = remember(context) { AndmxDatabase.get(context).dao() }
+    var messageMatches by remember(searchTerm, showArchived) {
+        mutableStateOf<Map<Long, ConversationMessageMatch>?>(null)
+    }
+    LaunchedEffect(searchTerm, showArchived) {
+        if (searchTerm.isBlank()) return@LaunchedEffect
+        delay(160)
+        dao.observeConversationMessageMatches(searchTerm, showArchived).collect { matches ->
+            messageMatches = matches.associateBy { it.conversationId }
+        }
+    }
+    return messageMatches
 }

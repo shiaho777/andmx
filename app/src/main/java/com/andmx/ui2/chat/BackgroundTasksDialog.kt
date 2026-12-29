@@ -1,6 +1,5 @@
 package com.andmx.ui2.chat
 
-import com.andmx.ui2.theme.WorkbenchDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,9 +35,8 @@ import kotlinx.coroutines.withContext
 import com.andmx.ui2.theme.TextAction
 
 @Composable
-fun BackgroundTasksDialog(
+internal fun BackgroundTasksList(
     tasks: List<BackgroundTasks.Snapshot>,
-    onDismiss: () -> Unit,
     onStop: (String) -> Unit,
     loadOutput: (String) -> String?,
 ) {
@@ -52,38 +50,29 @@ fun BackgroundTasksDialog(
         }
     }
 
-    WorkbenchDialog(
-        scrollBody = false,
-        onDismissRequest = onDismiss,
-        title = { Text(tr("后台任务")) },
-        text = {
-            if (tasks.isEmpty()) {
-                Text(
-                    tr("暂无后台任务"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    if (tasks.isEmpty()) {
+        Text(
+            tr("暂无后台任务"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        LazyColumn(
+            Modifier.heightIn(max = 460.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(tasks, key = { it.id }) { task ->
+                TaskRow(
+                    task = task,
+                    expanded = expanded == task.id,
+                    output = outputs[task.id],
+                    onToggle = { expanded = if (expanded == task.id) null else task.id },
+                    onStop = { onStop(task.id) },
                 )
-            } else {
-                LazyColumn(
-                    Modifier.heightIn(max = 460.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(tasks, key = { it.id }) { task ->
-                        TaskRow(
-                            task = task,
-                            expanded = expanded == task.id,
-                            output = outputs[task.id],
-                            onToggle = { expanded = if (expanded == task.id) null else task.id },
-                            onStop = { onStop(task.id) },
-                        )
-                    }
-                }
             }
-        },
-        confirmButton = {
-            TextAction(onClick = onDismiss) { Text(tr("关闭")) }
-        },
-    )
+        }
+    }
+
 }
 
 @Composable

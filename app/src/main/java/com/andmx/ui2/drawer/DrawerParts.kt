@@ -31,7 +31,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,8 +68,6 @@ import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
-import ui.feice.mochi.m3.M3TextField
-import ui.feice.mochi.m3.M3TextFieldDefaults
 
 @Composable
 fun NewTaskButton(onClick: () -> Unit) {
@@ -105,8 +101,6 @@ fun TaskToolbar(
     onToggleExpandAll: () -> Unit,
     showArchived: Boolean,
     onToggleArchived: () -> Unit,
-    searchOpen: Boolean,
-    onToggleSearch: () -> Unit,
     onNewGroup: (() -> Unit)? = null,
 ) {
     var sortMenu by remember { mutableStateOf(false) }
@@ -132,12 +126,6 @@ fun TaskToolbar(
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
-            )
-            ToolbarIcon(
-                icon = Icons.Outlined.Search,
-                contentDescription = tr("搜索归档"),
-                selected = searchOpen,
-                onClick = onToggleSearch,
             )
             ToolbarIcon(
                 icon = Icons.Outlined.Archive,
@@ -195,17 +183,6 @@ fun TaskToolbar(
                         sortMenu = false
                     },
                 )
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                DropdownMenuItem(
-                    text = { Text(tr("时间线视图")) },
-                    trailingIcon = {
-                        if (viewMode == ViewMode.TIMELINE) Icon(Icons.Outlined.Check, null)
-                    },
-                    onClick = {
-                        onViewChange(ViewMode.TIMELINE)
-                        sortMenu = false
-                    },
-                )
                 if (onNewGroup != null) {
                     DropdownMenuItem(
                         text = { Text(tr("新建分组")) },
@@ -241,50 +218,6 @@ fun ToolbarIcon(
     ) {
         Icon(icon, contentDescription, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-@Composable
-fun SearchField(
-    query: String,
-    archived: Boolean,
-    onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    onClose: (() -> Unit)? = null,
-) {
-    val placeholder = if (archived) tr("搜索归档任务...") else tr("搜索任务...")
-    M3TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium,
-        placeholder = { Text(placeholder, fontSize = AndMXType.input.fontSize) },
-        leadingIcon = {
-            Icon(Icons.Outlined.Search, null, Modifier.size(18.dp))
-        },
-        trailingIcon = if (query.isNotEmpty() || onClose != null) {
-            {
-                ActionIcon(onClick = {
-                    if (query.isNotEmpty()) onQueryChange("") else onClose?.invoke()
-                }) {
-                    Icon(
-                        Icons.Outlined.Close,
-                        if (query.isNotEmpty()) tr("清除搜索") else tr("关闭搜索"),
-                        Modifier.size(18.dp),
-                    )
-                }
-            }
-        } else null,
-        shape = CircleShape,
-        colors = M3TextFieldDefaults.colors(
-            focusedContainer = MaterialTheme.colorScheme.surfaceContainer,
-            unfocusedContainer = MaterialTheme.colorScheme.surfaceContainer,
-            focusedIndicator = Color.Transparent,
-            unfocusedIndicator = Color.Transparent,
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-    )
 }
 
 @Composable

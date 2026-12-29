@@ -1,5 +1,11 @@
 package com.andmx.ui2.chat
 
+import com.andmx.agent.BackgroundTasks
+import com.andmx.ui2.theme.SlidingChoices
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.AnimatedContent
 import com.andmx.ui2.theme.WorkbenchDialog
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
@@ -42,59 +48,88 @@ fun WorkflowsDialog(
     runs: List<WorkflowStore.RunListItem>,
     onPickRun: (String) -> Unit,
     onDismiss: () -> Unit,
-    onCollaborate: () -> Unit = {},
-    onDeliveries: () -> Unit = {},
-    onProjectImport: () -> Unit = {},
-    onArchive: () -> Unit = {},
+    tasks: List<BackgroundTasks.Snapshot>,
+    agents: List<SubAgentItem>,
+    onStop: (String) -> Unit,
+    loadOutput: (String) -> String?,
 ) {
+    var tab by remember {
+        mutableIntStateOf(when {
+            agents.any { it.state.lowercase() in setOf("running", "streaming") } -> 0
+            tasks.any { it.state == BackgroundTasks.TaskState.RUNNING } -> 1
+            else -> 2
+        })
+    }
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     WorkbenchDialog(
         scrollBody = false,
         onDismissRequest = onDismiss,
-        title = { Text(tr("工作流")) },
+        title = { Text(tr("运行中心")) },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                MochiListSection {
-                    MochiListRow("放入项目", onClick = onProjectImport, chevron = true)
-                    MochiListRow("任务树归档", onClick = onArchive, chevron = true)
-                    MochiListRow("交付文件", onClick = onDeliveries, chevron = true)
-                    MochiListRow("跨设备协作", subtitle = "Agent 看板", onClick = onCollaborate, chevron = true)
-                }
-                MochiListSection(header = tr("定义")) {
-                    defs.forEach { def ->
-                        MochiListRow(
-                            title = def.title,
-                            subtitle = listOfNotNull(
-                                "${def.definitionId}@${def.definitionVersion}",
-                                def.description?.takeIf { it.isNotBlank() },
-                            ).joinToString("\n"),
-                            value = "${def.phaseOrder.size} ${tr("个阶段")}",
-                            status = { MochiListStatusChip(def.kind) },
-                        )
+            Column(Modifier.fillMaxWidth()) {
+                SlidingChoices(
+                    labels = listOf(tr("子代理"), tr("后台任务"), tr("工作流")),
+                    selected = tab,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                ) { tab = it }
+                AnimatedContent(tab, label = "runTab") { page ->
+                    when (page) {
+                        0 -> Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                            if (agents.isEmpty()) {
+                                Text(tr("当前任务暂无子代理"), style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                MochiListSection {
+                                    agents.forEach { agent ->
+                                        MochiListRow(
+                                            title = agent.task.ifBlank { agent.id },
+                                            subtitle = agent.result.ifBlank { agent.activities.lastOrNull().orEmpty() }.take(240)
+                                                .takeIf { it.isNotBlank() },
+                                            status = { MochiListStatusChip(agent.state) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        1 -> BackgroundTasksList(tasks, onStop, loadOutput)
+                        else -> Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                            MochiListSection(header = tr("定义")) {
+                                defs.forEach { def ->
+                                    MochiListRow(
+                                        title = def.title,
+                                        subtitle = listOfNotNull(
+                                            "${def.definitionId}@${def.definitionVersion}",
+                                            def.description?.takeIf { it.isNotBlank() },
+                                        ).joinToString("\n"),
+                                        value = "${def.phaseOrder.size} ${tr("个阶段")}",
+                                        status = { MochiListStatusChip(def.kind) },
+                                    )
+                                }
+                            }
+                            if (defs.isEmpty()) {
+                                Text(tr("没有已保存的工作流定义"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            MochiListSection(header = tr("运行")) {
+                                runs.forEach { run ->
+                                    MochiListRow(
+                                        title = run.task.take(48),
+                                        subtitle = "${run.definitionId}\n${fmt.format(Date(run.updatedAtMs))}",
+                                        status = { MochiListStatusChip(run.status.name) },
+                                        onClick = { onPickRun(run.runId) },
+                                        chevron = true,
+                                    )
+                                }
+                            }
+                            if (runs.isEmpty()) {
+                                Text(tr("还没有工作流运行。让 agent 用 CreateWorkflow 起一个，或用 expert 定义。"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
-                }
-                if (defs.isEmpty()) {
-                    Text(tr("没有已保存的工作流定义"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                MochiListSection(header = tr("运行")) {
-                    runs.forEach { run ->
-                        MochiListRow(
-                            title = run.task.take(48),
-                            subtitle = "${run.definitionId}\n${fmt.format(Date(run.updatedAtMs))}",
-                            status = { MochiListStatusChip(run.status.name) },
-                            onClick = { onPickRun(run.runId) },
-                            chevron = true,
-                        )
-                    }
-                }
-                if (runs.isEmpty()) {
-                    Text(tr("还没有工作流运行。让 agent 用 CreateWorkflow 起一个，或用 expert 定义。"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         },

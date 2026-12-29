@@ -1,5 +1,8 @@
 package com.andmx.ui2.chat
 
+import com.andmx.data.ConversationFile
+import com.andmx.data.TaskArchive
+import com.andmx.data.ConversationTransfer
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -929,7 +932,7 @@ class ChatViewModel @Inject constructor(
                             val connected = controller.mcpStatus.value
                             val body = buildString {
                                 if (configured.isEmpty() && connected.isEmpty()) {
-                                    appendLine(tr("未配置 MCP 服务器（在设置 → 扩展管理 → MCP 服务器中添加）。"))
+                                    appendLine(tr("未配置 MCP 服务器（在设置 → 扩展 → MCP 服务器中添加）。"))
                                 } else {
                                     appendLine(tr("MCP 服务器："))
                                     configured.forEach { cfg ->
@@ -1006,7 +1009,7 @@ class ChatViewModel @Inject constructor(
                 if (cmd.name.isBlank()) {
                     val names = _skills.value.map { it.name }
                     appendLocalAssistant(
-                        if (names.isEmpty()) tr("没有已安装的技能（在设置 → 扩展管理 → 技能中安装）。")
+                        if (names.isEmpty()) tr("没有已安装的技能（在设置 → 扩展 → 技能中安装）。")
                         else "已安装技能（${names.size}）：\n" + names.joinToString("\n") { "- `$it`" } +
                             tr("\n用法 `/skill <名称> [任务]`"),
                     )
@@ -1154,18 +1157,19 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun importPortableConversation(uri: android.net.Uri) {
+    internal fun importConversation(uri: android.net.Uri, preview: (TaskArchive) -> Unit) {
         val project = projectManager.hostPath.value ?: projectManager.guestMountPath
         viewModelScope.launch {
             attempt {
                 val payload = withContext(Dispatchers.IO) {
-                    requireNotNull(context.contentResolver.openInputStream(uri)).use {
-                        com.andmx.data.ConversationTransfer.read(it)
-                    }
+                    requireNotNull(context.contentResolver.openInputStream(uri)).use(ConversationFile::read)
                 }
-                repo.importConversation(project, payload)
-            }.onSuccess(::switchToConversation).onFailure {
-                _error.value = tr("无法导入会话，请检查文件格式和大小。")
+                when (payload) {
+                    is ConversationTransfer -> switchToConversation(repo.importConversation(project, payload))
+                    is TaskArchive -> preview(payload)
+                }
+            }.onFailure {
+                _error.value = tr("无法导入，请检查会话或只读归档的格式和大小。")
             }
         }
     }
@@ -1190,7 +1194,7 @@ class ChatViewModel @Inject constructor(
                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     clipData = android.content.ClipData.newUri(context.contentResolver, "conversation", uri)
                 }
-                startChooser(intent, tr("分享对话文本文件"))
+                startChooser(intent, tr("会话 JSON"))
             }.onFailure {
                 _error.value = tr("无法导出会话。文件为空或超过大小上限。")
             }
@@ -1630,26 +1634,6 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** 针对一段回复开独立会话，注入选段上下文。 */
-    fun startSideChat(excerpt: String, question: String) {
-        viewModelScope.launch {
-            val project = projectManager.hostPath.value ?: projectManager.guestMountPath
-            val id = repo.createConversation(project = project, title = tr("新任务"))
-            val body = buildString {
-                append("The user opened a side chat about this excerpt from the parent conversation:\n\n---\n")
-                append(excerpt.take(6_000))
-                append("\n---\n\nAnswer their question about it.")
-            }
-            controller.injectPersistedReminder(
-                id,
-                com.andmx.agent.SystemReminder.Source.SELECTION_SIDE_CHAT,
-                body,
-            )
-            switchToConversation(id)
-            sendMessage(question)
-        }
-    }
-
     // ── /fork /rewind /resume ─────────────────────────────────────────────
 
     private val _rewindPickerOpen = MutableStateFlow(false)
@@ -1843,14 +1827,6 @@ class ChatViewModel @Inject constructor(
             return
         }
         rewindToCheckpoint(hit.id)
-    }
-
-    /** assistant 消息赞/踩（上游 assistant-feedback）：同值再点清除。 */
-    fun setMessageFeedback(messageId: Long, value: Int) {
-        val cur = transcript.messages.value.firstOrNull { it.id == messageId } ?: return
-        val next = if (cur.feedback == value) 0 else value
-        transcript.feedback(messageId, next)
-        viewModelScope.launch { attempt { repo.setMessageFeedback(messageId, next) } }
     }
 
     /** /continue：直接恢复最近一条会话（上游 /continue 对齐）。 */

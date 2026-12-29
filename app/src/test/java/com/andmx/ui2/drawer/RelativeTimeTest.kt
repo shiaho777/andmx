@@ -1,7 +1,6 @@
 package com.andmx.ui2.drawer
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -45,75 +44,15 @@ class RelativeTimeTest {
     }
 
     @Test
-    fun nowIsToday() {
-        assertEquals(TimelineBucket.TODAY, timelineBucket(System.currentTimeMillis()))
+    fun legacyViewUsesProjectsAndPreservesExistingModes() {
+        assertEquals(ViewMode.BY_PROJECT, ViewMode.fromPreference("TIMELINE"))
+        assertEquals(ViewMode.BY_PROJECT, ViewMode.fromPreference(null))
+        ViewMode.entries.forEach { assertEquals(it, ViewMode.fromPreference(it.name)) }
     }
 
     @Test
-    fun startOfTodayIsToday() {
-        val todayStart = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        assertEquals(TimelineBucket.TODAY, timelineBucket(todayStart))
-    }
-
-    @Test
-    fun noonYesterdayIsYesterday() {
-        val yesterdayNoon = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, -1)
-            set(Calendar.HOUR_OF_DAY, 12)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        assertEquals(TimelineBucket.YESTERDAY, timelineBucket(yesterdayNoon))
-    }
-
-    @Test
-    fun fortyDaysAgoIsOlder() {
-        val ts = ago(TimeUnit.DAYS.toMillis(40))
-        assertEquals(TimelineBucket.OLDER, timelineBucket(ts))
-    }
-
-    @Test
-    fun ninetyDaysAgoIsOlder() {
-        val ts = ago(TimeUnit.DAYS.toMillis(90))
-        assertEquals(TimelineBucket.OLDER, timelineBucket(ts))
-    }
-
-    @Test
-    fun currentWeekStartFallsInTodayOrThisWeek() {
-        val weekStart = Calendar.getInstance().apply {
-            firstDayOfWeek = Calendar.MONDAY
-            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        // 周一当天 weekStart == 今天(今天 bucket)；周二起 weekStart 是"昨天"(yesterday bucket)
-        // 或更早——两种都合法，bucket 永不应早于本周的上一档。
-        assertTrue(
-            timelineBucket(weekStart) in setOf(
-                TimelineBucket.TODAY,
-                TimelineBucket.YESTERDAY,
-                TimelineBucket.THIS_WEEK,
-            ),
-        )
-    }
-
-    @Test
-    fun currentMonthStartNeverOlderThanThisMonth() {
-        val monthStart = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        assertTrue(timelineBucket(monthStart) != TimelineBucket.OLDER)
+    fun creationAndUpdateSortKeepSeparateTimestamps() {
+        assertEquals(10L, activityTimestamp(10L, 30L, preferCreated = true))
+        assertEquals(30L, activityTimestamp(10L, 30L, preferCreated = false))
     }
 }

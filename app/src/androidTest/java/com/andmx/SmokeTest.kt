@@ -189,24 +189,29 @@ class SmokeTest {
     @Test
     fun coldLaunchDrawerSearchAndSettingsStayLocal() {
         compose.onNodeWithContentDescription("切换侧边栏").assertIsDisplayed().performClick()
-        compose.onNodeWithText("搜索任务").assertIsDisplayed()
-        compose.onNodeWithText("搜索命令").assertIsDisplayed()
+        compose.onNodeWithText("全局搜索").assertIsDisplayed()
+        compose.onNodeWithText("运行中心").assertIsDisplayed()
         compose.onNodeWithText("设置").assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("搜索任务").assertIsNotDisplayed()
+        compose.onNodeWithText("全局搜索").assertIsNotDisplayed()
         compose.onNodeWithContentDescription("切换侧边栏").assertIsDisplayed().performClick()
 
-        compose.onNodeWithText("搜索任务").performClick()
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("搜索任务").assertIsDisplayed().performClick()
-        compose.onNode(hasSetTextAction() and hasText("搜索任务..."))
+        compose.onNodeWithText("运行中心").performClick()
+        compose.onNodeWithText("后台任务").performClick()
+        compose.onNodeWithText("暂无后台任务").assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithContentDescription("切换侧边栏").performClick()
+        compose.onNodeWithText("全局搜索").performClick()
+        compose.onNode(hasSetTextAction() and hasText("搜索任务、文件、命令和设置"))
             .assertIsDisplayed()
             .performTextInput("offline-smoke-no-matching-task")
-        compose.onNodeWithContentDescription("清除搜索").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("清除").assertIsDisplayed().performClick()
+        compose.onNode(hasSetTextAction() and hasText("搜索任务、文件、命令和设置")).performTextInput("/compact")
+        compose.onNode(hasText("/compact") and hasText("压缩当前上下文")).assertIsDisplayed()
         compose.onNodeWithContentDescription("关闭搜索").assertIsDisplayed().performClick()
-
-        compose.onNodeWithText("搜索命令").performClick()
-        compose.onNode(hasSetTextAction() and hasText("搜索命令、设置与入口…"))
+        compose.onNodeWithContentDescription("切换侧边栏").performClick()
+        compose.onNodeWithText("全局搜索").performClick()
+        compose.onNode(hasSetTextAction() and hasText("搜索任务、文件、命令和设置"))
             .assertIsDisplayed()
             .performTextInput("settings")
         compose.onNodeWithText("打开应用设置").assertIsDisplayed().performClick()
@@ -236,19 +241,21 @@ class SmokeTest {
         try {
             compose.onNodeWithContentDescription("切换侧边栏").performClick()
             compose.onNodeWithText("设置").performClick()
-            tap("扩展管理")
+            tap("扩展")
             compose.onNodeWithText("MCP 服务器").assertIsDisplayed()
             back()
-            tap("工作区与运行环境")
+            tap("工作环境")
+            tap("展开高级选项")
             compose.onNodeWithText("运行环境").performScrollTo().assertIsDisplayed()
-            back()
             tap("工具与权限")
             tap("浏览器控制")
             compose.onNodeWithText("忽略证书校验").assertDoesNotExist()
             back()
             back()
+            back()
             repeat(2) { step ->
                 tap("自动化")
+                tap("展开高级选项")
                 val label = "启用动态工作流工具"
                 compose.waitUntil(5_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
                 val row = compose.onNodeWithText(label).performScrollTo()
@@ -445,11 +452,11 @@ class SmokeTest {
         }
         try {
             compose.onNodeWithContentDescription("切换侧边栏").performClick()
-            compose.onNodeWithText("搜索任务").performClick()
-            compose.onNode(hasSetTextAction() and hasText("搜索任务...")).performTextInput(query)
+            compose.onNodeWithText("全局搜索").performClick()
+            compose.onNode(hasSetTextAction() and hasText("搜索任务、文件、命令和设置")).performTextInput(query)
             compose.waitUntil(5_000) { compose.onAllNodesWithText(narration).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(narration).assertIsDisplayed()
-            compose.onNodeWithText(title).performClick()
+            compose.onNode(hasText(title) and hasText(narration)).assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithText(narration).fetchSemanticsNodes().isNotEmpty() &&
                 compose.onAllNodesWithText("1/1").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("在任务中查找").assertIsDisplayed()

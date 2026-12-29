@@ -1,5 +1,12 @@
 package com.andmx.ui2.settings.pages
 
+import androidx.compose.animation.AnimatedVisibility
+import com.andmx.ui2.theme.LocalMotion
+import com.andmx.ui2.theme.TonalAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.Icon
 import com.andmx.android.Capacity
 import com.andmx.android.Workbench
 import androidx.compose.runtime.mutableStateOf
@@ -91,32 +98,35 @@ fun GeneralPage(onBack: () -> Unit, open: (SettingsPage) -> Unit) {
                     checked = options.slim,
                     onCheckedChange = { Workbench.update(context, options.copy(slim = it)) },
                 )
-                if (!options.slim) SwitchRow(
-                    title = "优先离线语音",
-                    description = "模型就绪后使用本机 Whisper 分段预览，录音结束后再转写全文。",
-                    checked = options.offlineVoice,
-                    onCheckedChange = { Workbench.update(context, options.copy(offlineVoice = it)) },
-                )
-                val budget = options.effective
-                val files = options.fileLimit(s.indexFileLimit)
-                val english = com.andmx.ui2.settings.UiLang.tag == "en"
-                val reason = if (english && options.manual == null && !options.lowRam && options.ramMiB > 0) {
-                    "${options.ramMiB} MiB RAM"
-                } else tr(options.reason)
-                StackedSettingRow(
-                    title = "${tr("资源用量")} · ${tr(budget.label)}",
-                    description = if (english) {
-                        "$reason. Cache up to ${budget.sessions} sessions, index $files files and run ${budget.tools} tools in parallel. Changes apply on the next dispatch or index build. Active tasks are kept."
-                    } else {
-                        "$reason。缓存会话上限 ${budget.sessions}，索引上限 $files 个文件，最多 ${budget.tools} 个工具并行。下次调度和索引时生效，活动任务不会被清理。"
-                    },
-                ) {
-                    SegmentedRow(
-                        options = listOf("auto" to "自动") + Capacity.entries.map { it.name to it.label },
-                        selected = options.manual?.name ?: "auto",
-                        onSelect = { id -> Workbench.update(context, options.copy(manual = Capacity.entries.find { it.name == id })) },
-                        modifier = Modifier.fillMaxWidth(),
+                AdvancedSettings {
+                    if (!options.slim) SwitchRow(
+                        title = "优先离线语音",
+                        description = "模型就绪后使用本机 Whisper 分段预览，录音结束后再转写全文。",
+                        checked = options.offlineVoice,
+                        onCheckedChange = { Workbench.update(context, options.copy(offlineVoice = it)) },
                     )
+                    val budget = options.effective
+                    val files = options.fileLimit(s.indexFileLimit)
+                    val english = com.andmx.ui2.settings.UiLang.tag == "en"
+                    val reason = if (english && options.manual == null && !options.lowRam && options.ramMiB > 0) {
+                        "${options.ramMiB} MiB RAM"
+                    } else tr(options.reason)
+                    StackedSettingRow(
+                        title = "${tr("资源用量")} · ${tr(budget.label)}",
+                        description = if (english) {
+                            "$reason. Cache up to ${budget.sessions} sessions, index $files files and run ${budget.tools} tools in parallel. Changes apply on the next dispatch or index build. Active tasks are kept."
+                        } else {
+                            "$reason。缓存会话上限 ${budget.sessions}，索引上限 $files 个文件，最多 ${budget.tools} 个工具并行。下次调度和索引时生效，活动任务不会被清理。"
+                        },
+                    ) {
+                        SegmentedRow(
+                            options = listOf("auto" to "自动") + Capacity.entries.map { it.name to it.label },
+                            selected = options.manual?.name ?: "auto",
+                            onSelect = { id -> Workbench.update(context, options.copy(manual = Capacity.entries.find { it.name == id })) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    SettingsLink(SettingsPage.SHORTCUTS) { open(SettingsPage.SHORTCUTS) }
                 }
             }
 
@@ -140,8 +150,6 @@ fun GeneralPage(onBack: () -> Unit, open: (SettingsPage) -> Unit) {
                 )
                 PanelDivider()
                 SettingsLink(SettingsPage.CHAT) { open(SettingsPage.CHAT) }
-                PanelDivider()
-                SettingsLink(SettingsPage.SHORTCUTS) { open(SettingsPage.SHORTCUTS) }
             }
 
             SettingsPanel(tr("通知")) {
@@ -312,10 +320,17 @@ internal fun ChatDisplayPage(onBack: () -> Unit) {
 @Composable
 internal fun AdvancedSettings(initiallyOpen: Boolean = false, content: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(initiallyOpen) }
-    TextAction(onClick = { expanded = !expanded }) {
+    val motion = LocalMotion.current
+    TonalAction(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+    ) {
         Text(tr(if (expanded) "收起高级选项" else "展开高级选项"))
+        Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)
     }
-    if (expanded) content()
+    AnimatedVisibility(visible = expanded, enter = motion.riseIn(), exit = motion.riseOut()) {
+        Column(Modifier.fillMaxWidth()) { content() }
+    }
 }
 
 @Composable

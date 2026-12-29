@@ -46,8 +46,6 @@ import com.andmx.ui2.theme.TextAction
 @Composable
 fun AboutPage(onBack: () -> Unit) {
     val context = LocalContext.current
-    val diagnostics = diagnostics() + "\nappInitMs=" + com.andmx.exec.alpine.RuntimeRecovery.appMs
-    var reviewing by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
 
     SettingsScaffold(title = tr("关于"), onBack = onBack) {
@@ -108,12 +106,6 @@ fun AboutPage(onBack: () -> Unit) {
             AboutLink(context, "维护者与贡献者", "$PRODUCT_REPO/graphs/contributors")
             AboutLink(context, "贡献指南", "$PRODUCT_REPO/blob/main/CONTRIBUTING.md")
             AboutLink(context, "在 GitHub 反馈", "$PRODUCT_REPO/issues")
-            SettingsItem(
-                icon = Icons.Outlined.ContentCopy,
-                title = tr("预览并复制诊断信息"),
-                subtitle = tr("包含版本、网络状态和 Alpine 耗时。由你选择是否粘贴到反馈中。"),
-                onClick = { reviewing = true },
-            )
         }
     }
 
@@ -130,7 +122,19 @@ fun AboutPage(onBack: () -> Unit) {
             confirmButton = { TextAction(onClick = { showGuide = false }) { Text(tr("完成")) } },
         )
     }
+}
 
+@Composable
+internal fun DiagnosticsItem() {
+    val context = LocalContext.current
+    val diagnostics = diagnostics() + "\nappInitMs=" + com.andmx.exec.alpine.RuntimeRecovery.appMs
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    SettingsItem(
+        icon = Icons.Outlined.ContentCopy,
+        title = tr("预览并复制诊断信息"),
+        subtitle = tr("包含版本、网络状态和 Alpine 耗时。由你选择是否粘贴到反馈中。"),
+        onClick = { reviewing = true },
+    )
     if (reviewing) {
         WorkbenchDialog(
             scrollBody = false,

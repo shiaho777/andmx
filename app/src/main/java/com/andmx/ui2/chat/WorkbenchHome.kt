@@ -2,7 +2,6 @@ package com.andmx.ui2.chat
 
 import com.andmx.ui2.theme.DestinationTile
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
@@ -16,7 +15,6 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,12 +42,6 @@ internal fun WorkbenchTitle(modifier: Modifier, drafting: Boolean, active: Boole
             Box(Modifier.height(if (spacious) 164.dp else 90.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
                     WorkbenchRobot(drafting, active)
-                }
-                if (spacious && !drafting) {
-                    Icon(Icons.Outlined.AutoAwesome, null, Modifier.offset(x = 90.dp, y = (-42).dp).size(26.dp),
-                        tint = MaterialTheme.colorScheme.primary)
-                    Icon(Icons.Outlined.AutoAwesome, null, Modifier.offset(x = (-86).dp, y = 36.dp).size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (this@BoxWithConstraints.maxHeight > 158.dp && !drafting) {

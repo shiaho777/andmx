@@ -564,12 +564,6 @@ internal class ChatTranscript(
         )
     }
 
-    fun feedback(messageId: Long, next: Int) {
-        _messages.value = _messages.value.map {
-            if (it.id == messageId) it.copy(feedback = next) else it
-        }
-    }
-
     fun showApproval(req: ApprovalRequest?) {
         if (req == null) {
             _approvals.value = _approvals.value.map {

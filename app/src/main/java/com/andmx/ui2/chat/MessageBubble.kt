@@ -32,17 +32,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.ThumbDown
-import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,8 +70,6 @@ fun MessageBubble(
     onBranch: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onQuote: (() -> Unit)? = null,
-    onSideChat: (() -> Unit)? = null,
-    onFeedback: ((Int) -> Unit)? = null,
     fileExists: ((String) -> Boolean)? = null,
     mergedCodeComments: List<AssistantCodeComment>? = null,
     isEditing: Boolean = false,
@@ -105,8 +98,6 @@ fun MessageBubble(
             onCopy = onCopy,
             onBranch = onBranch,
             onQuote = onQuote,
-            onSideChat = onSideChat,
-            onFeedback = onFeedback,
             fileExists = fileExists,
             mergedCodeComments = mergedCodeComments,
             highlightRanges = highlightRanges,
@@ -260,8 +251,6 @@ private fun AssistantProcessBlock(
     onCopy: (() -> Unit)? = null,
     onBranch: (() -> Unit)? = null,
     onQuote: (() -> Unit)? = null,
-    onSideChat: (() -> Unit)? = null,
-    onFeedback: ((Int) -> Unit)? = null,
     fileExists: ((String) -> Boolean)? = null,
     mergedCodeComments: List<AssistantCodeComment>? = null,
     highlightRanges: List<FindHighlight> = emptyList(),
@@ -328,14 +317,6 @@ private fun AssistantProcessBlock(
                 onQuote?.let { menuAction(tr("引用"), Icons.Outlined.FormatQuote, action = it) },
                 onRegenerate?.let { menuAction(tr("重新生成"), Icons.Outlined.Refresh, action = it) },
                 onBranch?.let { menuAction(tr("分支"), Icons.Outlined.AccountTree, action = it) },
-                onSideChat?.let { menuAction(tr("侧聊"), Icons.Outlined.ChatBubbleOutline, action = it) },
-                onFeedback?.let { vote ->
-                    menuAction(tr("有帮助"), if (message.feedback == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                        divider = true) { vote(1) }
-                },
-                onFeedback?.let { vote ->
-                    menuAction(tr("没帮助"), if (message.feedback == -1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown) { vote(-1) }
-                },
             )
             val palette = MaterialTheme.colorScheme
             MochiMessageBubble(

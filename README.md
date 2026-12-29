@@ -78,15 +78,15 @@ The workbench screenshots below show the Android 15 build from `main` at [`509d1
 | **Control tool execution** | New tasks default to **full access**. The Agent can change or delete files, run commands and access the network without routine prompts. Explicit project rules to deny an action or ask first still apply. |
 | **Review results** | Expand tool cards to inspect inputs and output, including the exit code for shell runs. Open **File changes** for line-by-line diffs and review tracked changes before confirming a revert. |
 | **Return to a task** | Search task titles and message text from the sidebar, jump to a match inside a folded process, and pick up where you were reading when switching tasks. |
-| **Choose how to connect** | Use a provider or a reachable self-hosted endpoint via OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages. Manage MCP servers, skills and plugins in **Extensions**. Configure Android Use in **Tools and permissions**. Dynamic workflow tools are off by default. Enable them in **Automations → Experimental**. |
+| **Choose how to connect** | Use a provider or a reachable self-hosted endpoint via OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages. Manage MCP servers, skills and plugins in **Extensions**. Configure Android Use in **Environment → Tools and permissions → Show advanced options**. Dynamic workflow tools are off by default. Enable them in **Automations → Show advanced options → Experimental**. |
 
 Track requested features and known issues in the [issue tracker](https://github.com/shiaho777/andmx/issues).
 
 ## Install and get started
 
-On a fresh install, choose **Try the offline sample** to practice declining, approving, inspecting and restoring a local edit. Choose **Set up a model and try your own file** to import one UTF-8 text file of up to 32 KB. You confirm the selected model endpoint before sending its contents, review the proposed revision, and can save a separate copy from Android’s file picker. **Settings → About and updates → Quick start** reopens both paths.
+On a fresh install, choose **Try the offline sample** to practice declining, approving, inspecting and restoring a local edit. Choose **Set up a model and try your own file** to import one UTF-8 text file of up to 32 KB. You confirm the selected model endpoint before sending its contents, review the proposed revision, and can save a separate copy from Android’s file picker. **Settings → About and more → Quick start** reopens both paths.
 
-Permission status and data destinations are documented under **Settings → Tools and permissions → Privacy and permissions** and in the [privacy statement](PRIVACY.md). **Settings → About and updates → About** provides project resources, GitHub feedback and a diagnostic preview you can copy.
+Permission status and data destinations are documented under **Settings → Environment → Tools and permissions → Privacy and permissions** and in the [privacy statement](PRIVACY.md). **Settings → About and more → About** provides project resources and a link to report issues on GitHub. Open **About and more → Usage and diagnostics** to preview and copy diagnostics.
 
 Build from source with JDK 21, Android SDK 36, Build-Tools 35.0.0, NDK 27.0.12077973 and 28.2.13676358, CMake 3.22.1, Python 3.9+, Go 1.24+ and `mke2fs`. Set `ANDROID_HOME` to your SDK directory. The build verifies and packages pinned Linux inputs.
 
@@ -113,7 +113,7 @@ Workspace tools and the Alpine VM execute on the device. Model calls send prompt
 
 ## Contribute and get help
 
-- Report bugs with the app version, Android version, build type, steps to reproduce, and expected and actual results. **Settings → About and updates → About → Copy diagnostics** provides the version and device details. Remove credentials and private content from reports and screenshots. [Report an issue](https://github.com/shiaho777/andmx/issues/new)
+- Report bugs with the app version, Android version, build type, steps to reproduce, and expected and actual results. **Settings → About and more → Usage and diagnostics → Preview and copy diagnostics** provides the version and device details. Remove credentials and private content from reports and screenshots. [Report an issue](https://github.com/shiaho777/andmx/issues/new)
 - Contributions to Android UI, model adapters, tool behavior, tests, and documentation are welcome. The repository uses Issue-linked PRs into `main` with `CI / build` as its merge gate. [Contribution guide](CONTRIBUTING.md)
 
 <details>

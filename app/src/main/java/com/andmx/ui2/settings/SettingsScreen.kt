@@ -1,5 +1,10 @@
 package com.andmx.ui2.settings
 
+import androidx.compose.runtime.remember
+import com.andmx.ui2.settings.pages.AdvancedSettings
+import com.andmx.ui2.settings.pages.DiagnosticsItem
+import com.andmx.exec.alpine.RuntimeRecovery
+import androidx.compose.ui.platform.LocalContext
 import ui.feice.mochi.navigation.MochiLargeTitleScaffold
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
@@ -95,14 +100,15 @@ enum class SettingsPage(val title: String, val icon: ImageVector) {
     APPEARANCE("外观", Icons.Outlined.Palette),
     GENERAL("常规", Icons.Outlined.Tune),
     CHAT("对话显示", Icons.AutoMirrored.Outlined.List),
-    EXTENSIONS("扩展管理", Icons.Outlined.Extension),
-    WORKSPACE("工作区与运行环境", Icons.Outlined.Terminal),
+    AI("AI 行为", Icons.Outlined.SmartToy),
+    EXTENSIONS("扩展", Icons.Outlined.Extension),
+    WORKSPACE("工作环境", Icons.Outlined.Terminal),
     TOOLS("工具与权限", Icons.Outlined.Security),
-    INSIGHTS("使用统计与诊断", Icons.Outlined.QueryStats),
-    HELP("关于与更新", Icons.Outlined.Info),
+    INSIGHTS("用量与诊断", Icons.Outlined.QueryStats),
+    HELP("关于与更多", Icons.Outlined.Info),
     PERSONALIZATION("个性化", Icons.Outlined.Person),
     CODE_PREVIEW("代码预览", Icons.Outlined.Code),
-    MODEL("模型设置", Icons.Outlined.Dns),
+    MODEL("模型", Icons.Outlined.Dns),
     SKILLS("技能", Icons.Outlined.Bolt),
     SUBAGENT("子智能体", Icons.Outlined.SmartToy),
     MCP("MCP 服务器", Icons.Outlined.Storage),
@@ -129,6 +135,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onClose: () -> Unit = {},
     initialPage: SettingsPage = SettingsPage.HOME,
+    onOpenRuns: (() -> Unit)? = null,
+    onCollaborate: (() -> Unit)? = null,
 ) {
     var stack by rememberSaveable(initialPage) { mutableStateOf(listOf(initialPage.name)) }
     val page = SettingsPage.valueOf(stack.last())
@@ -154,7 +162,7 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize(),
     ) { target ->
         state.SaveableStateProvider(target.name) {
-            SettingsContent(target, open, backFromPage, onClose)
+            SettingsContent(target, open, backFromPage, onClose, onOpenRuns, onCollaborate)
         }
     }
 }
@@ -165,13 +173,15 @@ private fun SettingsContent(
     open: (SettingsPage) -> Unit,
     backFromPage: () -> Unit,
     onClose: () -> Unit,
+    onOpenRuns: (() -> Unit)?,
+    onCollaborate: (() -> Unit)?,
 ) {
     when (target) {
         SettingsPage.HOME -> SettingsHome(onOpen = open, onClose = onClose)
         SettingsPage.GENERAL -> GeneralPage(backFromPage, open)
         SettingsPage.CHAT -> ChatDisplayPage(backFromPage)
         SettingsPage.APPEARANCE -> AppearancePage(backFromPage) { open(SettingsPage.CODE_PREVIEW) }
-        SettingsPage.EXTENSIONS, SettingsPage.WORKSPACE, SettingsPage.TOOLS,
+        SettingsPage.AI, SettingsPage.EXTENSIONS, SettingsPage.WORKSPACE, SettingsPage.TOOLS,
         SettingsPage.INSIGHTS, SettingsPage.HELP -> {
             SettingsScaffold(target.title, backFromPage) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -179,14 +189,31 @@ private fun SettingsContent(
                         Modifier.widthIn(max = Chrome.maxReadingWidth)
                             .fillMaxWidth().padding(vertical = 12.dp),
                     ) {
-                        SettingsList(settingsSections(target, com.andmx.android.Workbench.read().slim), open)
-                        if (target == SettingsPage.WORKSPACE) {
-                            Column(Modifier.padding(horizontal = Chrome.gutter)) {
-                                SettingsGroup("运行环境") { AlpineRecoverySection() }
+                        val groups = settingsSections(target, com.andmx.android.Workbench.read().slim)
+                        Column(Modifier.padding(horizontal = Chrome.gutter)) {
+                            SettingsList(groups.filterNot { it.first == "高级" }, open)
+                            if (target == SettingsPage.TOOLS) ApprovalRulesSection()
+                            if (target == SettingsPage.INSIGHTS) {
+                                SettingsGroup("诊断信息") { DiagnosticsItem() }
                             }
-                        }
-                        if (target == SettingsPage.TOOLS) {
-                            Column(Modifier.padding(horizontal = Chrome.gutter)) { ApprovalRulesSection() }
+                            if (target == SettingsPage.WORKSPACE) {
+                                val context = LocalContext.current
+                                val recoveryNeeded = remember(context) {
+                                    RuntimeRecovery.safe(context) || RuntimeRecovery.issue(context) != null
+                                }
+                                AdvancedSettings(initiallyOpen = recoveryNeeded) {
+                                    SettingsGroup("运行环境") {
+                                        AlpineRecoverySection()
+                                        if (onCollaborate != null) {
+                                            SettingsItem(Icons.Outlined.Terminal, "跨设备协作", onClick = onCollaborate)
+                                        }
+                                    }
+                                }
+                            }
+                            val advanced = groups.filter { it.first == "高级" }
+                            if (advanced.isNotEmpty()) {
+                                AdvancedSettings { SettingsList(advanced, open) }
+                            }
                         }
                     }
                 }
@@ -200,7 +227,7 @@ private fun SettingsContent(
         SettingsPage.MCP -> McpPage(backFromPage)
         SettingsPage.PLUGIN -> PluginPage(backFromPage)
         SettingsPage.COMMAND -> CommandPage(backFromPage)
-        SettingsPage.AUTOMATIONS -> AutomationsPage(backFromPage)
+        SettingsPage.AUTOMATIONS -> AutomationsPage(backFromPage, open, onOpenRuns)
         SettingsPage.HOOKS -> HooksPage(backFromPage)
         SettingsPage.BROWSER -> BrowserSettingsPage(backFromPage)
         SettingsPage.COMPUTER -> ComputerUsePage(backFromPage)
@@ -254,7 +281,7 @@ private fun SettingsHome(
                 Column(Modifier.settleContent(query.isBlank())) {
                     if (query.isBlank()) {
                         SettingsTiles(filtered.first().second, onOpen)
-                        SettingsList(filtered.drop(1), onOpen)
+                        SettingsList(filtered.drop(1), onOpen, concise = true)
                     } else {
                         SettingsList(filtered, onOpen)
                     }
@@ -266,7 +293,6 @@ private fun SettingsHome(
 
 @Composable
 private fun SettingsTiles(pages: List<SettingsPage>, onOpen: (SettingsPage) -> Unit) {
-    val slim = com.andmx.android.Workbench.read().slim
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -279,7 +305,6 @@ private fun SettingsTiles(pages: List<SettingsPage>, onOpen: (SettingsPage) -> U
                         icon = page.icon,
                         onClick = { onOpen(page) },
                         modifier = Modifier.weight(1f).fillMaxHeight(),
-                        subtitle = tr(settingsDescription(page, slim)),
                         accent = page == SettingsPage.GENERAL,
                     )
                 }
@@ -289,7 +314,11 @@ private fun SettingsTiles(pages: List<SettingsPage>, onOpen: (SettingsPage) -> U
 }
 
 @Composable
-private fun SettingsList(groups: List<Pair<String, List<SettingsPage>>>, onOpen: (SettingsPage) -> Unit) {
+private fun SettingsList(
+    groups: List<Pair<String, List<SettingsPage>>>,
+    onOpen: (SettingsPage) -> Unit,
+    concise: Boolean = false,
+) {
     groups.forEach { (title, items) ->
         MochiListSection(
             header = title.takeIf { it.isNotBlank() }?.let { tr(it) },
@@ -297,7 +326,10 @@ private fun SettingsList(groups: List<Pair<String, List<SettingsPage>>>, onOpen:
             colors = MochiListDefaults.colors(container = MaterialTheme.colorScheme.surface),
         ) {
             items.forEach { item ->
-                key(item) { SettingsLink(item) { onOpen(item) } }
+                key(item) {
+                    if (concise) SettingsItem(item.icon, item.title, onClick = { onOpen(item) })
+                    else SettingsLink(item) { onOpen(item) }
+                }
             }
         }
     }

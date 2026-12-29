@@ -57,16 +57,17 @@ class SettingsSearchTest {
     }
 
     @Test
-    fun homeHasTwelveDestinationsAndSearchFindsAllAvailablePages() {
+    fun homeHasEightDestinationsAndSearchFindsAllAvailablePages() {
         for (slim in listOf(false, true)) {
             fun matches(query: String) = findSettings(query, slim) { it }.flatMap { it.second }
             val home = matches(" ")
             assertEquals(
-                listOf("常规", "外观", "模型设置", "个性化", "记忆", "子智能体", "扩展管理", "自动化",
-                    "工作区与运行环境", "工具与权限", "使用统计与诊断", "关于与更新"),
+                listOf("常规", "外观", "模型", "AI 行为", "扩展", "自动化", "工作环境", "关于与更多"),
                 home.map { it.title },
             )
-            val nested = home.flatMap { page -> settingsSections(page, slim).flatMap { it.second } }
+            fun descendants(page: SettingsPage): List<SettingsPage> =
+                settingsSections(page, slim).flatMap { it.second }.flatMap { listOf(it) + descendants(it) }
+            val nested = home.flatMap(::descendants)
             val hidden = if (slim) listOf(SettingsPage.PLUGIN, SettingsPage.SKILLS) else emptyList()
             val available = SettingsPage.entries - SettingsPage.HOME - hidden
             assertEquals(available.sortedBy { it.name }, (home + nested).sortedBy { it.name })
