@@ -1,5 +1,11 @@
 package com.andmx.workspace
 
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.DirectoryIteratorException
+import java.io.IOException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
@@ -533,6 +539,46 @@ class WorkspaceIndex private constructor(context: Context) {
         private const val MAX_CONTENT_BYTES = 512 * 1024
         private const val MAX_CONTENT_LINES = 8_000
         private const val MAX_FILE_SIZE_FOR_CONTENT = 768 * 1024L
+
+        internal suspend fun searchFileNames(root: File, term: String, budget: Int, limit: Int): List<String> {
+            if (term.isBlank() || !root.isDirectory || root.parent == null) return emptyList()
+            val ignore = WorkspaceIgnore.load(root)
+            val queue = ArrayDeque<java.nio.file.Path>()
+            val base = root.toPath()
+            queue.add(base)
+            val matches = mutableListOf<String>()
+            var remaining = budget
+            while (queue.isNotEmpty() && matches.size < limit && remaining > 0) {
+                currentCoroutineContext().ensureActive()
+                val dir = queue.removeFirst()
+                try {
+                    Files.newDirectoryStream(dir).use { entries ->
+                        for (entry in entries) {
+                            currentCoroutineContext().ensureActive()
+                            if (--remaining < 0) break
+                            val name = entry.fileName.toString()
+                            if (name.startsWith(".")) continue
+                            val path = base.relativize(entry).toString()
+                            val folder = Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)
+                            if (ignore.ignores(path, folder)) continue
+                            if (folder) {
+                                if (name !in IGNORED_DIRS) queue.add(entry)
+                            } else if (path.contains(term, true) && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+                                matches.add(path)
+                                if (matches.size == limit) break
+                            }
+                        }
+                    }
+                } catch (_: IOException) {
+                    continue
+                } catch (_: DirectoryIteratorException) {
+                    continue
+                } catch (_: SecurityException) {
+                    continue
+                }
+            }
+            return matches
+        }
 
         private val IGNORED_DIRS = setOf(
             "node_modules", ".git", ".svn", ".hg", ".idea", ".vscode", ".gradle",

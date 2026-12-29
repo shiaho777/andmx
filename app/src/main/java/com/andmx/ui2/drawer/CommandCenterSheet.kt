@@ -1,5 +1,11 @@
 package com.andmx.ui2.drawer
 
+import com.andmx.workspace.WorkspaceIndex
+import com.andmx.android.Workbench
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
 import com.andmx.agent.SlashCommands
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.runtime.collectAsState
@@ -67,7 +73,8 @@ fun CommandCenterSheet(
     extraCommands: List<SlashCommands.Spec>,
     onInsertCommand: (SlashCommands.Spec) -> Unit,
     onOpenSetting: (SettingsPage) -> Unit,
-    files: List<String> = emptyList(),
+    projectPath: String?,
+    files: List<String>,
     onOpenTask: (Long, Long?, String) -> Unit,
     onInsertFile: (String) -> Unit = {},
 ) {
@@ -99,10 +106,18 @@ fun CommandCenterSheet(
         else SlashCommands.suggestions(SlashCommands.suggestionQuery(term) ?: "/$term", extras = extraCommands)
             .filterNot { slim && it.name in setOf("/skill", "/plugins") }
     }
-    val filteredFiles = remember(query, files) {
-        val q = query.trim()
-        if (q.isEmpty()) emptyList()
-        else files.filter { it.contains(q, true) }.take(8)
+    var filteredFiles by remember(term, projectPath, files) { mutableStateOf(emptyList<String>()) }
+    val localPath = projectPath?.takeIf { it.startsWith("/") && it.length > 1 }
+    var searchingFiles by remember(term, localPath, files) { mutableStateOf(term.isNotEmpty() && localPath != null) }
+    LaunchedEffect(term, localPath, files) {
+        if (term.isEmpty() || localPath == null) return@LaunchedEffect
+        val budget = Workbench.current.effective.files
+        if (files.isEmpty()) delay(240)
+        filteredFiles = withContext(Dispatchers.IO) {
+            if (files.isEmpty()) WorkspaceIndex.searchFileNames(File(localPath), term, budget, 8)
+            else files.asSequence().filter { it.contains(term, true) }.take(8).toList()
+        }
+        searchingFiles = false
     }
 
     WorkbenchSheet(onDismiss = onDismiss) {
@@ -126,7 +141,7 @@ fun CommandCenterSheet(
             }
             Spacer(Modifier.height(12.dp))
             val hasAny = commands.isNotEmpty() || settings.isNotEmpty() || filtered.isNotEmpty() || filteredTasks.isNotEmpty() || filteredFiles.isNotEmpty()
-            if (!hasAny && (term.isEmpty() || matches != null)) {
+            if (!hasAny && !searchingFiles && (term.isEmpty() || matches != null)) {
                 MochiEmptyState(title = tr("暂无相关结果"))
             } else {
                 LazyColumn(
@@ -182,7 +197,7 @@ fun CommandCenterSheet(
                     if (filteredFiles.isNotEmpty()) {
                         mochiListSection("files", header = tr("文件")) {
                             rows(filteredFiles, key = { "file_$it" }) { path ->
-                                CommandResultRow(Icons.Outlined.Description, path.substringAfterLast('/'), path) {
+                                CommandResultRow(Icons.Outlined.Description, path.substringAfterLast('/'), path.substringBeforeLast('/', "")) {
                                     onInsertFile(path)
                                     onDismiss()
                                 }

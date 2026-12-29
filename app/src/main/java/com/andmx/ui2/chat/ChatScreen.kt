@@ -1,5 +1,6 @@
 package com.andmx.ui2.chat
 
+import com.andmx.workspace.WorkspaceIndex
 import com.andmx.ui2.product.LocalOpenProductIntro
 import ui.feice.mochi.basic.MochiToolbarScaffold
 import ui.feice.mochi.effect.mask.MochiFadeEdges
@@ -729,13 +730,11 @@ fun ChatScreen(
     }
     // 行尾 @query → 子代理 / 会话 / 插件命令 / 文件浏览 混合面板。
     // 上游 file-mention-panel 等价：索引文件参与 @ 行内补全。
-    var indexedFiles by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(hostPath) {
-        indexedFiles = hostPath?.let {
-            runCatching {
-                com.andmx.workspace.WorkspaceIndex.get(context).listIndexedFiles(it)
-            }.getOrNull()
-        } ?: emptyList()
+    val workspaceIndex = remember(context) { WorkspaceIndex.get(context) }
+    val indexStatus by workspaceIndex.status.collectAsState()
+    var indexedFiles by remember(hostPath) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(hostPath, indexStatus.phase, indexStatus.builtAt) {
+        indexedFiles = hostPath?.let { workspaceIndex.listIndexedFiles(it) }.orEmpty()
     }
     val mentionSuggestions by remember(pluginSlashSpecs) {
         derivedStateOf {
@@ -1887,6 +1886,7 @@ fun ChatScreen(
                 onDismiss = { showCommandCenter = false },
                 slim = slim,
                 files = indexedFiles,
+                projectPath = hostPath,
                 extraCommands = extraCommands,
                 onInsertCommand = { inputText = SlashCommands.complete(it) + inputText },
                 onOpenSetting = { page ->

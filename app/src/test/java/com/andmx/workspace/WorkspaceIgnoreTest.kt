@@ -1,10 +1,35 @@
 package com.andmx.workspace
 
+import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceIgnoreTest {
+    @Test
+    fun unindexedSearchRespectsExclusionsSymlinksAndLimits() = runBlocking {
+        val root = Files.createTempDirectory("andmx-search").toFile()
+        try {
+            root.resolve(WorkspaceIgnore.FILE_NAME).writeText("private/\n")
+            listOf("src", "private", "build", ".cache").forEach {
+                root.resolve(it).mkdir()
+                root.resolve("$it/README.md").writeText("contents only")
+            }
+            Files.createSymbolicLink(root.resolve("alias").toPath(), root.resolve("src").toPath())
+            Files.createSymbolicLink(root.resolve("README.link").toPath(), root.resolve("src/README.md").toPath())
+            assertEquals(listOf("src/README.md"), WorkspaceIndex.searchFileNames(root, "readme", 100, 8))
+            assertTrue(WorkspaceIndex.searchFileNames(root, "contents", 100, 8).isEmpty())
+            assertTrue(WorkspaceIndex.searchFileNames(root, "readme", 0, 8).isEmpty())
+            root.resolve("README.txt").writeText("sample")
+            assertEquals(1, WorkspaceIndex.searchFileNames(root, "readme", 100, 1).size)
+        } finally {
+            root.resolve("alias").delete()
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun workspaceAndSearchPreferTheCurrentIgnoreFile() {
         val root = java.nio.file.Files.createTempDirectory("andmx-ignore").toFile()
