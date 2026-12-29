@@ -35,7 +35,7 @@ Android 界面使用 Jetpack Compose 与 Mochi Compose 的 Material 3 Expressive
 
 | Token | 字号/行高 | 字重 | 用途 |
 |-------|-----------|------|------|
-| chatBody | 15/23 | normal | 聊天正文、主阅读文本 |
+| chatBody | 16/25 | normal | 聊天正文、主阅读文本 |
 | chatBodyMuted | 13.5/20 | normal | 次级说明 |
 | cardTitle | 13/18 | medium | 卡片标题 |
 | cardMeta | 12/16 | normal | 元信息、时间戳 |
@@ -43,7 +43,7 @@ Android 界面使用 Jetpack Compose 与 Mochi Compose 的 Material 3 Expressive
 | code | 13/19 | normal | 代码块（等宽字体） |
 | stat | 17/22 | semibold | 数据指标 |
 | statLarge | 18/24 | semibold | 大指标 |
-| input | 14/21 | normal | 输入框 |
+| input | 16/24 | normal | 输入框 |
 
 Material 标题阶（AndMXTypography）：titleLarge 21/28 bold、titleMedium 16/22 semibold、titleSmall 15/21 semibold。页面级标题使用 headlineMedium 30/38 或 headlineLarge 34/42。
 

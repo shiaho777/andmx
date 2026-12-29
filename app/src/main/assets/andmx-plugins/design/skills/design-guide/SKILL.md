@@ -29,7 +29,7 @@ description: AndMX 设计资源指引：配色、字阶、间距与动效原则�
 
 | Token | 字号/行高 | 字重 | 用途 |
 |-------|-----------|------|------|
-| chatBody | 15/23 | normal | 聊天正文、主阅读文本 |
+| chatBody | 16/25 | normal | 聊天正文、主阅读文本 |
 | chatBodyMuted | 13.5/20 | normal | 次级说明 |
 | cardTitle | 13/18 | medium | 卡片标题 |
 | cardMeta | 12/16 | normal | 元信息、时间戳 |
@@ -37,7 +37,7 @@ description: AndMX 设计资源指引：配色、字阶、间距与动效原则�
 | code | 13/19 | normal | 代码块（等宽字体） |
 | stat | 17/22 | semibold | 数据指标 |
 | statLarge | 18/24 | semibold | 大指标 |
-| input | 14/21 | normal | 输入框 |
+| input | 16/24 | normal | 输入框 |
 
 - 层级靠字号+字重表达，不靠颜色堆叠；一屏最多 3 个字号层级。
 - 行高已随字号给定，不要另行压缩；中文正文不小于 13sp。
