@@ -11,6 +11,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -295,7 +296,10 @@ class SmokeTest {
         compose.onNodeWithText("前沿快讯").awaitDisplayed().performClick()
         val input = compose.onNode(hasSetTextAction())
         input.assertIsFocused().performTextInput("优先关注 Android。")
-        input.assertTextContains("无法核实时请直说。优先关注 Android。", substring = true)
+        compose.onNodeWithContentDescription("切换侧边栏").performClick()
+        compose.onNodeWithText("设置").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        input.assertIsNotFocused().assertTextContains("无法核实时请直说。优先关注 Android。", substring = true)
         compose.onNodeWithText("前沿快讯").assertDoesNotExist()
         compose.onNodeWithText("拆解需求").assertDoesNotExist()
         input.performTextClearance()

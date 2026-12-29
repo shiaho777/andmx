@@ -202,8 +202,13 @@ fun ConversationDrawer(
     }
 
     LaunchedEffect(open) {
-        if (open && drawerState.isClosed) drawerState.open()
-        else if (!open && drawerState.isOpen) drawerState.close()
+        if (open) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+            if (drawerState.isClosed) drawerState.open()
+        } else if (drawerState.isOpen) {
+            drawerState.close()
+        }
     }
     LaunchedEffect(drawerState.currentValue) {
         if (drawerState.isClosed) {

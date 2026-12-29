@@ -207,7 +207,7 @@ private fun McpListView(
         }
     ) { padding ->
         if (!loadingPlugins && entries.isEmpty() && pluginEntries.isEmpty()) {
-            Column(Modifier.padding(padding).fillMaxSize()) {
+            Column(Modifier.padding(padding).fillMaxSize().padding(16.dp)) {
                 McpHeader()
                 EmptyState(
                     icon = Icons.Outlined.Cloud,
