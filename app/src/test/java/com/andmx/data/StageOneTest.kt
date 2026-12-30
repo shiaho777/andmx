@@ -57,7 +57,7 @@ class StageOneTest {
     }
 
     @Test fun upgradePublishedAndDevelopmentSchemas() = runBlocking {
-        for (version in listOf(25, 26, 27, 28)) {
+        for (version in listOf(25, 26, 27, 28, 29)) {
             reset()
             val name = "/com.andmx.data.AndmxDatabase/$version.json"
             val schema = javaClass.getResourceAsStream(name)!!.bufferedReader().use { JSONObject(it.readText()) }.getJSONObject("database")
@@ -77,7 +77,7 @@ class StageOneTest {
                     for (j in 0 until fields.length()) {
                         val field = fields.getJSONObject(j)
                         val key = field.getString("columnName")
-                        if (field.getBoolean("notNull")) {
+                        if (field.optBoolean("notNull")) {
                             if (field.getString("affinity") == "INTEGER") values.put(key, 0) else values.put(key, "")
                         }
                     }
@@ -103,7 +103,7 @@ class StageOneTest {
                     }
                     sqlite.insertOrThrow(tableName, null, values)
                 }
-                if (version == 28) sqlite.execSQL("INSERT INTO pending_terms SELECT id FROM messages")
+                if (version >= 28) sqlite.execSQL("INSERT INTO pending_terms SELECT id FROM messages")
                 sqlite.version = version
             }
             val db = AndmxDatabase.get(ctx)
@@ -122,7 +122,7 @@ class StageOneTest {
             val change = dao.workspaceChanges(1).single()
             assertEquals("", change.oldContent)
             assertEquals("changed", change.newContent)
-            assertEquals(29, db.openHelper.writableDatabase.version)
+            assertEquals(30, db.openHelper.writableDatabase.version)
             dao.deleteConversation(1)
             assertTrue(dao.workspaceChanges(1).isEmpty())
         }
@@ -201,6 +201,30 @@ class StageOneTest {
         assertFalse(restarted.claimInput(id, "unique", "{}", ""))
         AndmxDatabase.resetForTests()
         assertEquals("idle", ConversationRepository(ctx).conversation(id)?.taskStatus)
+    }
+
+    @Test fun durableRecoveryKeepsReceiptsAndOriginalPromptAcrossRetries() = runBlocking {
+        val repo = ConversationRepository(ctx)
+        val id = repo.createConversation("/root/project", "resume")
+        val prompt = repo.admitUser(id, "work", emptyList(), emptyList(), null, null)
+        repo.completeTool(id, "Bash") { repo.addMessage(id, "tool", "ok", "Edit", """{"x":1,"y":2}""") }
+        repo.settleTurn(id)
+        assertTrue(runCatching { repo.recovery(id) }.isFailure)
+        assertTrue(repo.acknowledge(id, null))
+        AndmxDatabase.resetForTests()
+        val after = ConversationRepository(ctx)
+        val plan = after.recovery(id)
+        val guard = com.andmx.agent.ReplayGuard(plan.rows, plan.anchor.uncertain)
+        assertNotNull(guard.blocked("Edit", """{"y":2, "x":1}"""))
+        assertNull(guard.blocked("Edit", """{"x":2}"""))
+        assertNotNull(guard.blocked("Bash", "{}"))
+        after.admitUser(id, plan.prompt(), emptyList(), emptyList(), null, null, resumeFrom = prompt)
+        after.settleTurn(id)
+        assertEquals(prompt, after.recovery(id).anchor.root)
+        assertTrue(runCatching { after.admitUser(id, "stale", emptyList(), emptyList(), null, null, resumeFrom = prompt) }.isFailure)
+        after.admitUser(id, "different", emptyList(), emptyList(), null, null)
+        after.settleTurn(id)
+        assertTrue(after.recovery(id).rows.isEmpty())
     }
 
     @Test fun exclusiveClaimAndExplicitCompletion() = runBlocking {

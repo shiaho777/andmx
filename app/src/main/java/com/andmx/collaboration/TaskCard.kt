@@ -119,6 +119,7 @@ internal fun TaskCard(
             if (expanded) {
                 Detail("任务 ${task.id}")
                 if (state.historyText.isNotBlank()) Detail("历史\n${state.historyText.takeLast(4000)}")
+                state.deliveries.forEach { SelectionContainer { Detail(it) } }
                 if (state.tools.isNotEmpty()) SelectionContainer { Detail(state.tools.joinToString("\n")) }
                 M3OutlinedTextField(question, { question = it }, label = { Text("待确认问题（仅记录在本机）") }, modifier = Modifier.fillMaxWidth())
                 if (question != task.question) TextAction(onClick = { board.question(task.id, question.trim()) }) { Text("保存问题") }

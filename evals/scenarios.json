@@ -129,6 +129,30 @@
     ]
   },
   {
+    "id": "routing-and-review",
+    "fixture": "不同项目、前置任务和两个候选模型",
+    "task": "按角色选模型、沿用任务约定、派发并复核",
+    "accept": "约定可追溯，复核只能读取，跨项目禁止自动派发，持久状态限额有效",
+    "checks": [
+      "agent.RuntimeContinuityTest.tentativeNotesHaveProvenanceAndRequireExplicitReplacement",
+      "agent.RuntimeContinuityTest.routingRespectsPinsProviderAndCapacity",
+      "agent.RuntimeContinuityTest.dependentReviewIsBoundToItsOwnProjectAndEvidence",
+      "agent.RuntimeContinuityTest.verifierRejectsMutationEvenIfTheModelInventsACall",
+      "agent.RuntimeContinuityTest.programStateIsBounded"
+    ]
+  },
+  {
+    "id": "safe-recovery",
+    "fixture": "断开的文本流、残缺工具参数和重启后的数据库",
+    "task": "从保存点恢复工作",
+    "accept": "部分工具不执行，文本只接续一次，已完成的相同写入不能重复",
+    "checks": [
+      "agent.RuntimeContinuityTest.networkLossContinuesTextOnceAndNeverExecutesPartialCalls",
+      "agent.RuntimeContinuityTest.interruptedReplyCannotReplayPriorWriteOrRunTruncatedArguments",
+      "data.StageOneTest.durableRecoveryKeepsReceiptsAndOriginalPromptAcrossRetries"
+    ]
+  },
+  {
     "id": "screenshot-loop",
     "fixture": "本地 HTTP 流式端点，每次截图返回 100 KiB 的模拟图片数据",
     "task": "连续获取 10 次画面，再输出最终回答",

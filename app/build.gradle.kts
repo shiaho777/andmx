@@ -228,3 +228,12 @@ val checkRuntimeDependencies by tasks.registering {
 }
 
 tasks.named("preBuild") { dependsOn(checkRuntimeDependencies) }
+
+tasks.register<JavaExec>("liveAgentEval") {
+    dependsOn("compileDebugUnitTestKotlin")
+    classpath(files(provider { tasks.named<Test>("testDebugUnitTest").get().classpath }))
+    mainClass.set("com.andmx.agent.LiveAgentEval")
+    if (providers.environmentVariable("ANDMX_EVAL_INTERACTIVE").orNull == "1") standardInput = System.`in`
+    workingDir(rootProject.projectDir)
+    maxHeapSize = "192m"
+}

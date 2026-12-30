@@ -518,7 +518,7 @@ class ChatViewModel @Inject constructor(
     fun addCommandByName(name: String, payload: String = "") = composer.addCommandByName(name, payload)
     private val outbox = MessageQueue(
         viewModelScope, _error, _currentConversationId, controller, repo, _isLoading, compactJobs,
-        interruptions, composerConfig, ::admitGuide, ::applyGoalCommand,
+        interruptions, composerConfig, { text, promote -> admitGuide(text, promote) }, ::applyGoalCommand,
     ) { item, owner ->
         runTurn(item.text, item.images, videos = item.videos, owner = owner, input = item)
     }
@@ -658,7 +658,7 @@ class ChatViewModel @Inject constructor(
             _error.value = it
             return
         }
-        val pending = QueuedMessage(withContext, images, videos).identified()
+        val pending = QueuedMessage(withContext, images, videos, authored = trimmed.takeIf { it.length <= 4000 }.orEmpty()).identified()
         composer.clear()
         if (compactJob?.isActive == true || outbox.isDispatching(conversationId)) {
             outbox.enqueue(pending)
@@ -666,7 +666,7 @@ class ChatViewModel @Inject constructor(
         }
         if (_isLoading.value || controller.isTurnRunning(_currentConversationId.value)) {
             if (followupMode == "guide" && images.isEmpty() && videos.isEmpty()) {
-                admitGuide(withContext)
+                admitGuide(withContext, authored = trimmed)
             } else {
                 outbox.enqueue(pending)
             }
@@ -679,7 +679,7 @@ class ChatViewModel @Inject constructor(
             outbox.steer(null)
         }
         _isLoading.value = true
-        runTurn(withContext, images, editMessageId = editId, videos = videos)
+        runTurn(withContext, images, editMessageId = editId, videos = videos, authored = trimmed)
     }
 
     /** turnSteer：任务运行中把消息直接注入当前轮。 */
@@ -690,21 +690,22 @@ class ChatViewModel @Inject constructor(
             sendMessage(trimmed)
             return
         }
-        admitGuide(composer.buildMessageWithContext(trimmed))
+        admitGuide(composer.buildMessageWithContext(trimmed), authored = trimmed)
     }
 
-    private fun admitGuide(withContext: String, promoteAgents: Boolean = false) {
+    private fun admitGuide(withContext: String, promoteAgents: Boolean = false, authored: String = "") {
         composer.clear()
         outbox.steer(withContext)
         viewModelScope.launch {
             val id = _currentConversationId.value
             if (id > 0L) {
                 attempt {
-                    repo.addMessage(
+                    val row = repo.addMessage(
                         conversationId = id,
                         role = "user",
                         content = withContext,
                     )
+                    if (authored.isNotEmpty()) controller.captureGuide(id, authored, row)
                 }
                 if (promoteAgents) controller.backgroundForegroundAgents(id)
                 else controller.injectUserMessage(id, withContext)
@@ -757,6 +758,28 @@ class ChatViewModel @Inject constructor(
             }
             is SlashResult.Btw -> {
                 askAside(cmd.question)
+                return true
+            }
+            SlashResult.Recover -> {
+                val id = _currentConversationId.value
+                viewModelScope.launch {
+                    if (controller.isTurnRunning(id) || _isLoading.value || outbox.isDispatching(id) ||
+                        pendingEditMessageId != null || compactJob?.isActive == true) {
+                        _error.value = "请先结束当前操作"
+                        return@launch
+                    }
+                    val plan = com.andmx.agent.attempt { repo.recovery(id) }
+                    if (_currentConversationId.value != id) return@launch
+                    plan.onSuccess { runTurn(it.prompt(), recovery = it) }
+                        .onFailure { _error.value = it.message ?: "没有可恢复的任务" }
+                }
+                return true
+            }
+            is SlashResult.Route -> {
+                viewModelScope.launch {
+                    val result = com.andmx.agent.attempt { controller.route(cmd.args) }
+                    appendLocalAssistant(result.getOrElse { it.message ?: "路由设置失败" })
+                }
                 return true
             }
             is SlashResult.Rules -> {
@@ -1519,6 +1542,8 @@ class ChatViewModel @Inject constructor(
         videos: List<com.andmx.llm.VideoAttachment> = emptyList(),
         owner: Long = _currentConversationId.value,
         input: QueuedMessage? = null,
+        authored: String = input?.authored.orEmpty(),
+        recovery: com.andmx.data.RecoveryPlan? = null,
     ) {
         viewModelScope.launch {
             val conversationId = owner.takeIf { it > 0 } ?: ensureConversationReady()
@@ -1548,7 +1573,8 @@ class ChatViewModel @Inject constructor(
             if (editMessageId != null) {
                 truncateFromUserMessage(conversationId, editMessageId)
             }
-            controller.launchTurn(conversationId, text, images, videos, input)
+            if (recovery != null) controller.resumeTurn(conversationId, recovery)
+            else controller.launchTurn(conversationId, text, images, videos, input, authored = authored)
         }
     }
 

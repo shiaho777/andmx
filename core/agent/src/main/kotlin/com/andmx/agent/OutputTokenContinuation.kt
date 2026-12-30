@@ -2,6 +2,8 @@ package com.andmx.agent
 
 object OutputTokenContinuation {
     const val MAX = 3
+    const val NETWORK_PROMPT =
+        "The network stream was interrupted. Continue exactly after the last visible text. Do not repeat earlier text or completed actions."
     const val PROMPT =
         "Output token limit hit. Resume directly — no apology, no recap of " +
             "what you were doing. Pick up mid-thought if that is where the " +
@@ -34,7 +36,7 @@ object OutputTokenContinuation {
     }
 
     fun isContinuationMessage(role: String, content: String?): Boolean =
-        role == "user" && content == PROMPT
+        role == "user" && (content == PROMPT || content == NETWORK_PROMPT)
 
     fun withoutContinuationMessages(messages: List<com.andmx.llm.ApiMessage>): List<com.andmx.llm.ApiMessage> {
         if (messages.none { isContinuationMessage(it.role, it.content) }) return messages

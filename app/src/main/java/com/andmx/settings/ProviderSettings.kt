@@ -102,6 +102,8 @@ data class ProviderSettings(
     val searchApiProvider: String = "",
     val searchApiKey: String = "",
     val embeddedSearch: Boolean = false,
+    val modelRoutes: String = "",
+    val routeBase: String = "",
     val bashShellRuntime: String = "",
 ) {
     /**
@@ -121,6 +123,7 @@ class SettingsStore(
 ) {
     private val credentials = CredentialPersistence(cipher)
     private val activeProviderKey = stringPreferencesKey("active_provider_id")
+    private val routesKey = stringPreferencesKey("model_routes")
     private val modelKey = stringPreferencesKey("model")
     private val instructionsKey = stringPreferencesKey("custom_instructions")
     private val themeModeKey = stringPreferencesKey("theme_mode")
@@ -179,6 +182,7 @@ class SettingsStore(
         val def = ProviderSettings()
         return ProviderSettings(
             activeProviderId = p[activeProviderKey] ?: def.activeProviderId,
+            modelRoutes = p[routesKey].orEmpty(),
             model = p[modelKey] ?: def.model,
             customInstructions = p[instructionsKey] ?: def.customInstructions,
             themeMode = when (val mode = p[themeModeKey]) {
@@ -254,6 +258,7 @@ class SettingsStore(
         context.dataStore.edit { p ->
             val settings = change(read(p))
             p[activeProviderKey] = settings.activeProviderId
+            p[routesKey] = settings.modelRoutes
             p[modelKey] = settings.model
             p[instructionsKey] = settings.customInstructions
             p.writeAppearance(settings)

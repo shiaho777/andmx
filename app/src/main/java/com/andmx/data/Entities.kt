@@ -396,3 +396,11 @@ data class ProviderEntity(
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
+
+@Entity(
+    tableName = "agent_state",
+    primaryKeys = ["conversationId", "slot"],
+    foreignKeys = [ForeignKey(entity = ConversationEntity::class, parentColumns = ["id"],
+        childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE)],
+)
+data class AgentStateEntity(val conversationId: Long, val slot: String, val payload: String)

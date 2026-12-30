@@ -103,6 +103,7 @@ class ToolSearchRegistry(
                 "Reuse definitions already found. Check availability updates before calling.\n" +
                 deferred.joinToString("\n") {
                     when (it.name) {
+                        "run_code" -> "run_code (isolated JS, parallel reads, reusable scripts and session storage)"
                         "BatchRead" -> "BatchRead (filter or count multiple read-only queries locally)"
                         "Coordinate" -> "Coordinate (plan, reuse or review linked project tasks)"
                         else -> it.name

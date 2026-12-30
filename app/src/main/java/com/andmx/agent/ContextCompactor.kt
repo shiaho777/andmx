@@ -148,11 +148,11 @@ class ContextCompactor(
 
     private fun outputReserveTokens(contextWindow: Int, maxOutputTokens: Int): Long {
         val declared = maxOutputTokens.takeIf { it > 0 } ?: OUTPUT_RESERVE_TOKENS
-        return minOf(declared, PREFLIGHT_OUTPUT_RESERVE_TOKENS, contextWindow).toLong()
+        return minOf(declared, PREFLIGHT_OUTPUT_RESERVE_TOKENS, contextWindow / 2).toLong()
     }
 
     fun autoCompactThresholdTokens(effectiveWindow: Int): Int =
-        (effectiveWindow - BUFFER_TOKENS).coerceAtLeast(0)
+        (effectiveWindow - minOf(BUFFER_TOKENS, effectiveWindow / 3)).coerceAtLeast(0)
 
     fun microcompactThresholdTokens(contextWindow: Int, maxOutputTokens: Int = 0): Int =
         Microcompact.thresholdTokens(
@@ -313,7 +313,11 @@ class ContextCompactor(
                 ApiMessage(role = "system", content = system),
                 ApiMessage(role = "user", content = content),
             ))
-            val raw = client.chat(request).getOrThrow().content ?: return null
+            val alternate = turn.summaryModel?.takeUnless { it == turn.model }
+            val summary = alternate?.let {
+                attempt { client.chat(request.copy(model = it)).getOrThrow().content }.getOrNull()
+            }
+            val raw = summary?.takeIf { it.isNotBlank() } ?: client.chat(request).getOrThrow().content ?: return null
             previous = extractSummary(raw)
             if (previous.removePrefix("Summary:").isBlank()) return null
             start = end

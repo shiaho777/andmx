@@ -63,6 +63,7 @@ internal data class AgentSnapshot(
     val text: String = "",
     val note: String = "",
     val tools: List<String> = emptyList(),
+    val deliveries: List<String> = emptyList(),
     val approvals: List<Permission> = emptyList(),
 ) {
     val finished get() = phase in setOf("done", "failed", "stopped")
@@ -81,6 +82,7 @@ internal data class Assignment(
     val snapshot: AgentSnapshot = AgentSnapshot(),
     val question: String = "",
     val accepted: Boolean = false,
+    val scheduled: Boolean = false,
     val leader: Long = 0,
     val criteria: String = "",
 ) {
@@ -89,7 +91,7 @@ internal data class Assignment(
         all.any { it.id == after && it.snapshot.phase == "done" && it.question.isBlank() }
 
     fun handoff() = "成果来源 · $role · ${target.label}\n${snapshot.path.ifBlank { target.project }}\n" +
-        "任务 $id\n" + snapshot.text.take(24000) +
+        "任务 $id\n" + snapshot.deliveries.joinToString("\n", postfix = "\n") + snapshot.text.take(24000) +
         if (snapshot.tools.isEmpty()) "" else "\n工具记录\n" + snapshot.tools.takeLast(10).joinToString("\n")
 }
 

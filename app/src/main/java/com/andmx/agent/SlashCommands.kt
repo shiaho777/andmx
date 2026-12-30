@@ -1,6 +1,8 @@
 package com.andmx.agent
 
 sealed interface SlashResult {
+    data object Recover : SlashResult
+    data class Route(val args: String) : SlashResult
     data class Rules(val args: String) : SlashResult
     data class Btw(val question: String) : SlashResult
     data object Coordinate : SlashResult
@@ -65,6 +67,8 @@ object SlashCommands {
         Spec("/help", "显示可用命令", aliases = listOf("/?"), keywords = listOf("帮助")),
         Spec("/plan", "进入计划模式", aliases = listOf("/readonly", "/read"), keywords = listOf("只读", "sandbox")),
         Spec("/tools", "显示工具能力", aliases = listOf("/capabilities"), keywords = listOf("工具")),
+        Spec("/recover", "核对已完成的工具记录并接续中断任务"),
+        Spec("/route", "查看或设置按任务选择模型", keywords = listOf("路由", "模型")),
         Spec("/handoff", "生成交接摘要", aliases = listOf("/summary"), keywords = listOf("交接")),
         Spec("/export", "导出当前对话", keywords = listOf("导出")),
         Spec("/export-session", "分享可导入的对话文本文件", keywords = listOf("导出", "会话")),
@@ -149,6 +153,8 @@ object SlashCommands {
             "/status" -> SlashResult.Status
             "/tools", "/capabilities" -> SlashResult.Tools
             "/coordinate" -> SlashResult.Coordinate
+            "/recover" -> SlashResult.Recover
+            "/route" -> SlashResult.Route(t.substringAfter(' ', "").trim())
             "/rules" -> SlashResult.Rules(t.substringAfter(' ', "").trim())
             "/btw" -> SlashResult.Btw(t.substringAfter(' ', "").trim())
             "/goal", "/target", "/objective" -> parseGoal(t)

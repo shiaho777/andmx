@@ -76,6 +76,7 @@ class ConversationRepository(context: Context) {
                 pendingQueueJson = "",
                 dispatchJson = "",
                 pendingTools = "",
+                taskNotes = TaskNotes.beforeFork(src.taskNotes, fromId, untilMessageId),
                 worktreePath = worktreePath ?: src.worktreePath,
                 permissionGrantsJson = "",
                 unreadAt = null,
@@ -84,6 +85,13 @@ class ConversationRepository(context: Context) {
         dao.copyPrefix(fromId, newId, untilMessageId)
         dao.touchConversation(newId, src.title.ifBlank { "未命名会话" } + " · 分叉", now)
         newId
+    }
+
+    internal suspend fun captureGuide(id: Long, text: String, row: Long): String = database.withTransaction {
+        val old = requireNotNull(dao.getConversation(id)).taskNotes
+        val next = TaskNotes.capture(old, text, id, row)
+        if (old != next) dao.setTaskNotes(id, next)
+        TaskNotes.render(next)
     }
 
     internal suspend fun changeNotes(id: Long, input: String): Pair<String, String> = database.withTransaction {
@@ -114,8 +122,43 @@ class ConversationRepository(context: Context) {
     suspend fun claimInput(id: Long, request: String, payload: String, remaining: String) =
         database.withTransaction { !dao.admitted(request) && dao.claimInput(id, payload, remaining) == 1 }
 
+    private suspend fun anchor(id: Long, last: Long): RecoveryAnchor =
+        dao.agentState(id, "resume")?.let { Json.decodeFromString<RecoveryAnchor>(it) }?.takeIf { it.last == last }
+            ?: RecoveryAnchor(last, last)
+
+    private suspend fun saveAnchor(id: Long, anchor: RecoveryAnchor) {
+        dao.saveAgentState(AgentStateEntity(id, "resume", Json.encodeToString(anchor)))
+    }
+
+    private suspend fun checkRecovery(id: Long): Long {
+        val task = requireNotNull(dao.getConversation(id))
+        require(task.taskStatus in setOf("failed", "cancelled", "idle") && task.pendingTools.isEmpty() &&
+            task.dispatchJson.isEmpty() && task.pendingQueueJson in setOf("", "[]")) { "请先核对中断任务和待发队列，或等待当前任务结束" }
+        val last = requireNotNull(dao.promptBefore(id, Long.MAX_VALUE)) { "没有可恢复的任务" }
+        if (task.taskStatus == "idle") {
+            val saved = dao.agentState(id, "resume")?.let { Json.decodeFromString<RecoveryAnchor>(it) }
+            require(saved?.last == last) { "没有可恢复的中断记录" }
+        }
+        return last
+    }
+
+    internal suspend fun recovery(id: Long): RecoveryPlan = database.withTransaction {
+        val current = anchor(id, checkRecovery(id))
+        val rows = dao.recoveryRows(id, current.root)
+        require(rows.size <= 256) { "记录过多，请核对历史后另发任务" }
+        RecoveryPlan(current, requireNotNull(dao.prompt(id, current.root)).content, rows)
+    }
+
     suspend fun acknowledge(id: Long, queue: String?) = database.withTransaction {
+        val task = dao.getConversation(id) ?: return@withTransaction false
+        val pending = task.pendingTools
         if (dao.acknowledgeInterruption(id) != 1) return@withTransaction false
+        if (task.dispatchJson.isNotEmpty()) dao.clearAgentState(id, "resume")
+        else dao.promptBefore(id, Long.MAX_VALUE)?.let { last ->
+            val prior = anchor(id, last)
+            val names = if (pending.length >= 300) listOf("*") else pending.split(", ").filter { it.isNotBlank() }
+            saveAnchor(id, prior.copy(uncertain = prior.uncertain + names))
+        }
         dao.acknowledgeChanges(id)
         if (queue != null) dao.setPendingQueue(id, queue)
         true
@@ -142,17 +185,24 @@ class ConversationRepository(context: Context) {
     suspend fun setPendingTools(id: Long, names: String) = dao.setPendingTools(id, names)
 
     suspend fun admitUser(id: Long, text: String, images: List<String>, videos: List<com.andmx.llm.VideoAttachment>,
-                          request: String?, version: String?): Long = database.withTransaction {
+                          request: String?, version: String?, authored: String = "", resumeFrom: Long = 0, review: Boolean = false): Long = database.withTransaction {
         val task = requireNotNull(dao.getConversation(id))
         check(task.taskStatus != "interrupted")
         check(task.dispatchJson.isEmpty() || request != null &&
             Json.parseToJsonElement(task.dispatchJson).let { it as kotlinx.serialization.json.JsonObject }["requestId"] ==
                 kotlinx.serialization.json.JsonPrimitive(request))
         check(request == null || !dao.admitted(request))
+        if (resumeFrom > 0) check(checkRecovery(id) == resumeFrom) { "恢复点已变更" }
         val row = dao.insertMessage(MessageEntity(
             conversationId = id, role = "user", content = text, requestId = request, versionKey = version,
             imageUrlsJson = Json.encodeToString(images), videosJson = if (videos.isEmpty()) "" else Json.encodeToString(videos),
         ))
+        if (resumeFrom > 0) saveAnchor(id, anchor(id, resumeFrom).copy(last = row))
+        else if (review) saveAnchor(id, RecoveryAnchor(row, row, review = true))
+        if (authored.isNotBlank()) {
+            val captured = TaskNotes.capture(task.taskNotes, authored, id, row)
+            if (captured != task.taskNotes) dao.setTaskNotes(id, captured)
+        }
         dao.admitInput(id)
         dao.touchConversation(id, task.title, System.currentTimeMillis())
         row
@@ -199,6 +249,8 @@ class ConversationRepository(context: Context) {
         dao.touchConversation(safeId, titleKeep(safeId), System.currentTimeMillis())
         return messageId
     }
+
+    suspend fun deliveryMessages(id: Long) = dao.deliveryMessages(id)
 
     suspend fun publishDeliveries(conversation: Long, files: Map<Long, String>) = database.withTransaction {
         files.forEach { (id, value) -> dao.publishDelivery(id, conversation, value) }
@@ -287,12 +339,18 @@ class ConversationRepository(context: Context) {
      * Truncate a conversation: delete every message whose DB id >= [fromDbId]
      * (inclusive). Used by re-edit to roll the transcript back to a given point.
      */
-    suspend fun truncateFrom(conversationId: Long, fromDbId: Long) =
+    suspend fun truncateFrom(conversationId: Long, fromDbId: Long) = database.withTransaction {
+        val old = dao.getConversation(conversationId)?.taskNotes.orEmpty()
+        val next = TaskNotes.beforeFork(old, conversationId, fromDbId)
+        if (next != old) dao.setTaskNotes(conversationId, next)
+        dao.clearAgentState(conversationId, "program")
+        dao.clearAgentState(conversationId, "resume")
         dao.deleteMessagesFrom(conversationId, fromDbId)
+    }
 
     /** Delete all messages in a conversation (keeps the conversation row itself). */
     suspend fun clearMessages(conversationId: Long) {
-        dao.deleteMessagesFrom(conversationId, 0)
+        truncateFrom(conversationId, 0)
     }
 
     // ── v7: Session metadata ──

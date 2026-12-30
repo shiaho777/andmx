@@ -21,6 +21,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import java.io.File
 
+@kotlinx.serialization.Serializable
+private data class Receipt(val path: String, val purpose: String, val turn: String, val source: String)
+
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 internal interface BoardEntryPoint {
@@ -43,6 +46,7 @@ internal class AgentBoard @Inject constructor(
     val warnings = MutableStateFlow(emptyMap<String, String>())
     val ready = MutableStateFlow(false)
     private val polling = mutableSetOf<String>()
+    val authorized = MutableStateFlow(emptySet<String>())
 
     init {
         scope.launch {
@@ -113,7 +117,10 @@ internal class AgentBoard @Inject constructor(
         return added
     }
 
-    fun question(id: String, value: String) = run(id) { patch(id) { it.copy(question = value) } }
+    fun question(id: String, value: String) = run(id) {
+        tasks.value.firstOrNull { it.id == id }?.let { pause(it.group) }
+        patch(id) { it.copy(question = value) }
+    }
 
     fun accept(item: Assignment) = run(item.id) {
         change { all ->
@@ -139,22 +146,75 @@ internal class AgentBoard @Inject constructor(
         }
     }
 
-    private suspend fun launchLocal(item: Assignment) {
+    fun schedule(before: List<Assignment>, plan: List<Assignment>) = run("") {
+        require(plan.isNotEmpty() && plan.all { it.target.local && it.group == before.first().group })
+        plan.forEach { checkLocal(it) }
+        val group = plan.first().group
+        change { all ->
+            check(all.filter { it.group == group } == before && before.none { it.id in busy.value }) { "任务状态已变，请刷新" }
+            plan + all.filterNot { it.group == group }
+        }
+        authorized.value += group
+        dispatch(group)
+    }
+
+    fun pause(group: String) {
+        authorized.value -= group
+    }
+
+    private fun dispatch(group: String) {
+        if (group !in authorized.value) return
+        val all = tasks.value.filter { it.group == group }
+        if (all.none { !it.started } || all.any { it.question.isNotBlank() || it.started && it.snapshot.phase !in setOf("running", "done") }) {
+            pause(group)
+            return
+        }
+        all.filter { it.readyForDispatch(all) }.forEach { item ->
+            run(item.id) {
+                try {
+                    launchLocal(item, all)
+                } catch (error: Exception) {
+                    pause(group)
+                    throw error
+                }
+            }
+        }
+    }
+
+    private suspend fun launchLocal(item: Assignment, plan: List<Assignment>? = null) {
         checkLocal(item)
         val project = item.target.project
         val notes = if (item.leader <= 0) "" else requireNotNull(repo.conversation(item.leader)) {
             "主会话已移除，请重新建立分工"
         }.taskNotes
-        val worktree = if (item.isolated) LocalWorktree.create(context, project).path else ""
+        val prior = plan?.firstOrNull { it.id == item.after }
+        val worktree = when {
+            prior?.isolated == true -> prior.snapshot.path.also { require(it.isNotBlank() && it != project) }
+            item.isolated -> LocalWorktree.create(context, project).path
+            else -> ""
+        }
+        if (plan != null) check(item.group in authorized.value && tasks.value.contains(item)) { "已暂停派发" }
         checkLocal(item)
         val id = repo.createConversation(project, "${item.role} · ${item.prompt.take(36)}", worktree, notes)
         val next = item.copy(conversation = id, snapshot = AgentSnapshot(phase = "running", path = worktree.ifBlank { project }))
-        patch(item.id) { next }
-        checkLocal(item)
-        val job = controller.launchTask(id, next.prompt, item.target.provider, item.target.model)
+        change { all ->
+            require(all.any { it.id == item.id && !it.started })
+            if (plan != null) check(item.group in authorized.value && item.readyForDispatch(all) && item in all)
+            all.map { if (it.id == item.id) next else it }
+        }
+        val job = try {
+            checkLocal(item)
+            if (plan != null) check(item.group in authorized.value && item.readyForDispatch(tasks.value)) { "已暂停派发" }
+            controller.launchTask(id, if (plan == null) next.prompt else item.brief(plan),
+                item.target.provider, item.target.model, plan != null && item.review)
+        } catch (e: Exception) {
+            patch(item.id) { item }
+            throw e
+        }
         scope.launch {
             job.join()
-            refresh(next.id)
+            while (next.id in polling) delay(50)
+            refresh(next.id, true)
         }
     }
 
@@ -163,18 +223,25 @@ internal class AgentBoard @Inject constructor(
         val task = repo.conversation(id) ?: return item.snapshot.copy(phase = "failed", note = "本机任务已移除")
         if (controller.isTurnRunning(id)) return item.snapshot
         val rows = repo.recentMessages(id, 32)
+        val files = repo.deliveryMessages(id).mapNotNull { row ->
+            runCatching { wire.decodeFromString<Receipt>(row.content) }.getOrNull()?.let {
+                "会话 #$id，消息 #${row.id}，${it.path}，${it.purpose.take(160)}，${it.turn} / ${it.source.take(96)}"
+            }
+        }
         val phase = when (task.taskStatus) {
             "completed" -> "done"
             "interrupted" -> "interrupted"
             else -> "failed"
         }
         return item.snapshot.copy(phase = phase, text = rows.lastOrNull { it.role == "assistant" }?.content.orEmpty().takeLast(120000),
+            deliveries = files,
             tools = rows.filter { it.role == "tool" }.map { "消息 #${it.id} · ${it.toolName} · " + if (it.toolError) "失败" else "完成" })
     }
 
     fun act(item: Assignment, op: String, value: String = "", key: String = "") = run(item.id) {
         val current = tasks.value.first { it.id == item.id }
         check(current == item && current.unlocked(tasks.value)) { "任务状态已变，请刷新" }
+        if (op == "prepare" || op == "stop") pause(item.group)
         if (op == "prepare" || op == "send") {
             val prompt = value.trim()
             require(prompt.length in 1..64000) { "请填写 1 到 64000 字的内容" }
@@ -211,7 +278,10 @@ internal class AgentBoard @Inject constructor(
                 val item = tasks.value.firstOrNull { it.id == id } ?: return@launch
                 if (!item.started || item.snapshot.finished) return@launch
                 val snapshot = if (item.target.local) localSnapshot(item) else link.request(item, "status")
-                if (snapshot != null) applySnapshot(id, snapshot)
+                if (snapshot != null) {
+                    applySnapshot(id, snapshot)
+                    if (snapshot.phase != "running") dispatch(item.group)
+                }
                 if (warnings.value[id]?.startsWith("连接中断") == true) warnings.value -= id
             } catch (e: Exception) {
                 ensureActive()

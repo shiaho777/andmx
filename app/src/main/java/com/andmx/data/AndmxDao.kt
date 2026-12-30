@@ -27,6 +27,23 @@ data class VersionLink(val promptId: Long, val conversationId: Long, val version
 
 @Dao
 interface AndmxDao {
+    @Query("SELECT * FROM messages WHERE conversationId = :id AND role = 'tool' AND toolName = 'deliver_file' AND toolError = 0 ORDER BY id DESC LIMIT 16")
+    suspend fun deliveryMessages(id: Long): List<MessageEntity>
+
+    @Query("""SELECT id, role, substr(content, -2000) AS content, toolName, toolArgs, toolError FROM messages
+        WHERE conversationId = :id AND id > :root AND role IN ('tool', 'assistant') ORDER BY id LIMIT 257""")
+    suspend fun recoveryRows(id: Long, root: Long): List<RecoveryRow>
+
+    @Query("SELECT payload FROM agent_state WHERE conversationId = :id AND slot = :slot")
+    suspend fun agentState(id: Long, slot: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAgentState(row: AgentStateEntity)
+
+    @Query("DELETE FROM agent_state WHERE conversationId = :id AND slot = :slot")
+    suspend fun clearAgentState(id: Long, slot: String)
+
+
     @Query("UPDATE conversations SET taskNotes = :notes WHERE id = :id")
     suspend fun setTaskNotes(id: Long, notes: String): Int
 

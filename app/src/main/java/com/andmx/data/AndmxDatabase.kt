@@ -10,6 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         ConversationEntity::class,
+        AgentStateEntity::class,
         MessageEntity::class,
         MessageTerms::class,
         PendingTerms::class,
@@ -29,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DiscoveredToolEntity::class,
         BackgroundTaskEntity::class,
     ],
-    version = 29,
+    version = 30,
     exportSchema = true,
 )
 abstract class AndmxDatabase : RoomDatabase() {
@@ -69,6 +70,7 @@ abstract class AndmxDatabase : RoomDatabase() {
                     MIGRATION_26_27,
                     MIGRATION_27_28,
                     MIGRATION_28_29,
+                    MIGRATION_29_30,
                 )
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
@@ -93,6 +95,16 @@ abstract class AndmxDatabase : RoomDatabase() {
             synchronized(this) {
                 instance?.close()
                 instance = null
+            }
+        }
+
+        internal val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS agent_state (
+                    conversationId INTEGER NOT NULL, slot TEXT NOT NULL, payload TEXT NOT NULL,
+                    PRIMARY KEY(conversationId, slot),
+                    FOREIGN KEY(conversationId) REFERENCES conversations(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                )""")
             }
         }
 

@@ -579,6 +579,7 @@ internal class Session(
     var engine: AgentEngine,
     var providerId: String,
     var model: String,
+    var routeBase: String = "",
     val planTool: UpdatePlanTool,
     val goalState: GoalToolState,
     val todoState: TodoState = TodoState(),

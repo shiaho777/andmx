@@ -148,8 +148,11 @@ class SubAgentOrchestrator(
     enum class AgentState { RUNNING, WAITING, COMPLETED, FAILED, CLOSED }
 
     /** Internal state tracking for a sub-agent. */
+    @Volatile internal var routes: com.andmx.agent.RoleRouting? = null
+
     private data class AgentStateInfo(
         val engine: AgentEngine,
+        val turn: com.andmx.agent.TurnContext,
         val task: String,
         val state: AgentState,
         val result: String = "",
@@ -290,7 +293,14 @@ class SubAgentOrchestrator(
             val controls = childSearch.controlTools()
             filtered.filterNot { tool -> controls.any { it.name == tool.name } } + controls
         }
-        val (runClient, baseTurn) = resolveRun(spec.model)
+        val (runClient, inherited) = if (SubagentModelCatalog.isInherit(spec.model)) client to turnProvider() else resolveRun(spec.model)
+        val plan = routes?.takeIf { SubagentModelCatalog.isInherit(spec.model) }
+        val role = if (plan == null) "" else com.andmx.agent.RoleRouting.classify(spec.agentName)
+            .ifEmpty { com.andmx.agent.RoleRouting.classify(spec.task) }
+        val model = plan?.select(inherited.provider, role, inherited.model) ?: inherited.model
+        val baseTurn = if (plan == null) inherited else inherited.copy(
+            model = model, summaryModel = plan.select(inherited.provider, "summary", model),
+        )
         val thought = spec.thoughtLevel.trim()
         val turn = if (thought.isBlank() || thought.equals("inherit", ignoreCase = true)) {
             baseTurn
@@ -317,7 +327,7 @@ class SubAgentOrchestrator(
         val outputFile = spec.outputFile.ifBlank { agentOutputFile(agentId) }
         agentLock.withLock {
             activeAgents[agentId] = AgentStateInfo(
-                engine, spec.task, AgentState.RUNNING,
+                engine, turn, spec.task, AgentState.RUNNING,
                 acceptsQuestions = tools.any { it.name == "agent_message" },
                 background = spec.background, agentType = spec.agentName,
                 outputFile = outputFile,
@@ -438,7 +448,7 @@ class SubAgentOrchestrator(
             semaphore.acquire()
             acquired = true
             val result = StringBuilder()
-            info.engine.runTurn(settings, turnProvider(), input).collect { event ->
+            info.engine.runTurn(settings, info.turn, input).collect { event ->
                 when (event) {
                     is AgentEvent.AssistantDelta -> _events.tryEmit(SubAgentEvent.Delta(agentId, event.text))
                     is AgentEvent.Assistant -> {

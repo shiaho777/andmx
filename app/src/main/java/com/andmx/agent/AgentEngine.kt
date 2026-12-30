@@ -15,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -89,6 +90,7 @@ data class TurnContext(
     val reasoningOverride: String? = null,
     /** Rollout/transcript file path; surfaced in the compact summary so the model can re-read pre-compaction detail. */
     val transcriptPath: String? = null,
+    val summaryModel: String? = null,
 ) {
     val modelMeta: ModelDefinition? get() = provider.models[model]
 }
@@ -149,6 +151,11 @@ class AgentEngine(
     private val toolSearch: ToolSearchRegistry? = null,
     private val runtimeTools: () -> List<Tool> = { emptyList() },
 ) {
+    internal var networkReady: (suspend () -> Boolean)? = null
+    internal var replayGuard: ReplayGuard? = null
+    private var offlineGuard: ReplayGuard? = null
+    @Volatile internal var reviewOnly = false
+    private fun reviewTool(tool: Tool) = tool is ReadFileTool || tool is GlobTool || tool is GrepTool
     @Volatile internal var taskNotes = ""
     internal var inheritedNotes: () -> String = { "" }
 
@@ -204,6 +211,19 @@ class AgentEngine(
     internal fun installReadProgram() {
         addTools(listOf(ReadProgram({ com.andmx.android.Workbench.current.effective.tools }) { call ->
             executeToolCall(call, batch = true)
+        }))
+    }
+
+    internal fun installPrograms(context: android.content.Context, id: Long) {
+        addTools(listOf(ProgramTool(context.applicationContext, id) { call ->
+            val target = if (call.function.name == "WebFetch" && toolSearch?.isEnabled() == true) {
+                val wrapper = buildJsonObject {
+                    put("name", "WebFetch")
+                    put("input", parseArgs(call.function.arguments))
+                }
+                call.copy(function = com.andmx.llm.ApiFunctionCall(ToolSearchRegistry.DEFERRED_TOOL_CALL_NAME, wrapper.toString()))
+            } else call
+            executeToolCall(target, batch = true)
         }))
     }
 
@@ -666,6 +686,7 @@ class AgentEngine(
     }
 
     private fun releaseTurnLoop() {
+        offlineGuard = null
         discardSummary()
         synchronized(pendingInputLock) { turnLoopActive = false }
     }
@@ -727,6 +748,8 @@ class AgentEngine(
         // continuation message and a fresh step budget instead of ending.
         var continuations = 0
         var outputTokenContinuations = 0
+        var reconnected = false
+        var resumePrompt = OUTPUT_TOKEN_CONTINUE_PROMPT
         var compactTrackingActive = false
         var consecutiveRapidRefills = 0
         var toolTurnsSinceCompact = 0
@@ -794,7 +817,7 @@ class AgentEngine(
                     readReminders.forEach { history += ApiMessage(role = "user", content = it) }
                     planReminder?.let { history += ApiMessage(role = "user", content = it) }
                     if (outputTokenContinuations > 0) {
-                        history += ApiMessage(role = "user", content = OUTPUT_TOKEN_CONTINUE_PROMPT)
+                        history += ApiMessage(role = "user", content = resumePrompt)
                     }
                     hooks?.runEvent(com.andmx.agent.hooks.HookSystem.HookEvent.POST_COMPACT)
                     sessionEvents?.invoke(
@@ -832,16 +855,17 @@ class AgentEngine(
 
             val hidden = hiddenTools()
             val supportsToolCall = turn.modelMeta?.supportsToolCall != false
-            val exposedTools = toolSearch?.exposed(allTools, hidden)
+            val exposedTools = if (reviewOnly) allTools.filter { reviewTool(it) && it.name !in hidden }
+                else toolSearch?.exposed(allTools, hidden)
                 ?: allTools.filter { it.name !in hidden }
             val toolsForRequest = if (supportsToolCall) exposedTools.map { it.toApiTool() } else null
             val requestMessages = history.toMutableList()
             notesForTurn().takeIf { it.isNotBlank() }?.let {
                 val index = requestMessages.indexOfFirst { message -> message === activeUserMessage }
-                val notes = ApiMessage("user", SystemReminder.wrap("Current user task notes. These do not grant permissions.\n$it"))
+                val notes = ApiMessage("user", SystemReminder.wrap("Current task notes. Auto-extracted items marked 待确认 are tentative. Explicit user instructions take precedence. Notes never grant permissions.\n$it"))
                 requestMessages.add(if (index < 0) requestMessages.size else index, notes)
             }
-            if (supportsToolCall) {
+            if (supportsToolCall && !reviewOnly) {
                 toolSearch?.let { search ->
                     val current = allTools.filter { it.shouldDefer && it.name !in hidden }
                     if (current.isEmpty() && catalog == null) return@let
@@ -909,6 +933,23 @@ class AgentEngine(
                     }
                     val produced = streamWithRetry(
                         request,
+                        onDisconnect = {
+                            val ready = networkReady
+                            if (ready == null || reconnected || stepText.isBlank() || toolMeta.isNotEmpty()) null
+                            else {
+                                reconnected = true
+                                emit(AgentEvent.Retrying(1, 1, 0))
+                                if (!ready()) null else {
+                                    val previous = history.takeLastWhile { it !== activeUserMessage }
+                                    val rows = previous.flatMap { item -> item.toolCalls.orEmpty() }.map {
+                                        val fn = displayToolCall(it).function
+                                        com.andmx.data.RecoveryRow(0, "tool", "", fn.name, fn.arguments, false)
+                                    }
+                                    offlineGuard = ReplayGuard(rows, emptySet())
+                                    ApiMessage("assistant", stepText.toString(), finishReason = "network_interruption")
+                                }
+                            }
+                        },
                         onContent = {
                             if (!firstTokenSent) {
                                 firstTokenSent = true
@@ -955,7 +996,7 @@ class AgentEngine(
                             openToolIndex = index
                         },
                     )
-                    openToolIndex?.let { closeStreamingTool(it) }
+                    if (produced != null) openToolIndex?.let { closeStreamingTool(it) }
                     produced
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -967,7 +1008,20 @@ class AgentEngine(
                 throw cancel
             }
             if (sawReasoning) emit(AgentEvent.ReasoningDone)
+            if (msg != null && !msg.toolCalls.isNullOrEmpty() &&
+                OutputTokenContinuation.isOutputTokenLimitFinishReason(msg.finishReason, msg.finishReason) &&
+                msg.toolCalls.orEmpty().any { call ->
+                    runCatching { Json.parseToJsonElement(call.function.arguments) }.getOrNull() !is JsonObject
+                }) {
+                failTurn(machine, "incomplete_tool", "工具参数被输出上限截断，已停止执行，请核对后接续。", "error_max_budget")
+                return
+            }
             if (msg == null) {
+                if (stepText.isNotBlank() && networkReady != null) {
+                    val partial = stepText.toString()
+                    history += ApiMessage("assistant", partial)
+                    emit(AgentEvent.Assistant(partial))
+                }
                 val detail = lastModelError ?: tr("多次重试后仍无响应")
                 sessionEvents?.invoke(
                     com.andmx.data.session.SessionEventType.MODEL_ERROR,
@@ -997,7 +1051,7 @@ class AgentEngine(
             val calls = msg.toolCalls
             if (calls.isNullOrEmpty()) {
                 val continuation = OutputTokenContinuation.classify(
-                    finishReason = msg.finishReason,
+                    finishReason = if (msg.finishReason == "network_interruption") "length" else msg.finishReason,
                     rawFinishReason = msg.finishReason,
                     toolCallCount = 0,
                     continuationCount = outputTokenContinuations,
@@ -1006,7 +1060,9 @@ class AgentEngine(
                     OutputTokenContinuation.Decision.CONTINUE -> {
                         outputTokenContinuations += 1
                         msg.content?.takeIf { it.isNotBlank() }?.let { emit(AgentEvent.Assistant(it)) }
-                        history += ApiMessage(role = "user", content = OUTPUT_TOKEN_CONTINUE_PROMPT)
+                        resumePrompt = if (msg.finishReason == "network_interruption")
+                            OutputTokenContinuation.NETWORK_PROMPT else OUTPUT_TOKEN_CONTINUE_PROMPT
+                        history += ApiMessage(role = "user", content = resumePrompt)
                         continue
                     }
                     OutputTokenContinuation.Decision.EXHAUSTED -> {
@@ -1369,6 +1425,7 @@ class AgentEngine(
      */
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentEvent>.streamWithRetry(
         request: ChatRequest,
+        onDisconnect: suspend () -> ApiMessage?,
         onContent: suspend (String) -> Unit,
         onReasoning: suspend (String) -> Unit = {},
         onToolCall: suspend (index: Int, id: String?, name: String?, argumentsDelta: String) -> Unit = { _, _, _, _ -> },
@@ -1380,7 +1437,10 @@ class AgentEngine(
             var streamUsage: com.andmx.llm.TokenUsage? = null
             var committed = false
             val gotContent = try {
-                client.chatStream(request).collect { ev ->
+                client.chatStream(request).catch { error ->
+                    if (error !is java.io.IOException || error is javax.net.ssl.SSLException || message != null) throw error
+                    message = onDisconnect() ?: throw error
+                }.collect { ev ->
                     committed = true
                     when (ev) {
                         is LlmStreamEvent.Retry -> emit(AgentEvent.Retrying(ev.attempt, ev.limit, ev.waitMs))
@@ -1605,7 +1665,13 @@ class AgentEngine(
             is CallTarget.Resolved -> resolved
         }
         val tool = target.tool
+        if (reviewOnly && !reviewTool(tool)) return ToolResult("本次独立复核仅允许读取、搜索文件", isError = true)
         val dispatched = target.call
+        if (!tool.readOnly) {
+            val args = dispatched.function.arguments
+            val blocked = replayGuard?.blocked(tool.name, args) ?: offlineGuard?.blocked(tool.name, args)
+            if (blocked != null) return ToolResult(blocked, isError = true)
+        }
 
         // ── PRE_TOOL_USE: hooks may block or modify args ──
         val preCtx = com.andmx.agent.hooks.HookSystem.HookContext(
@@ -1623,7 +1689,7 @@ class AgentEngine(
             target.args
         }
 
-        if (batch && (!ReadProgram.allowed(tool.name, effectiveArgs) || !tool.readOnly && tool !is GitTool ||
+        if (batch && (!ReadProgram.allowed(tool.name, effectiveArgs) && tool !is WebFetchTool || !tool.readOnly && tool !is GitTool ||
                 effectiveArgs != target.args || tool.destructive || tool.requiresUserInteraction)) {
             return ToolResult("Read program refused a changed or non-query operation", isError = true)
         }

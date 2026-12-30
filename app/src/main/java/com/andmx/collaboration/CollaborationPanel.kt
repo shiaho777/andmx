@@ -114,6 +114,9 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
     val projectsWithTasks = visible.map { externalProject(it.target) }.distinct()
     val projectFilter = filter.takeIf { it in projectsWithTasks }.orEmpty()
     var comparing by remember { mutableStateOf("") }
+    val authorized by board.authorized.collectAsState()
+    var pendingPlan by remember { mutableStateOf<Pair<List<Assignment>, List<Assignment>>?>(null) }
+    var planError by remember { mutableStateOf("") }
     var remove by remember { mutableStateOf("") }
     val count = approvals.size + tasks.sumOf { it.snapshot.approvals.size }
     val open: (Long) -> Unit = { id -> dismiss(); vm.switchToConversation(id) }
@@ -204,6 +207,15 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                                         draft = ""
                                         tab = 2
                                     }) { Text("复用分工") }
+                                    if (group in authorized) {
+                                        TextAction(onClick = { board.pause(group) }) { Text("暂停后续派发") }
+                                    } else if (members.all { it.target.local && (!it.started || it.snapshot.phase == "done") } && members.any { !it.started }) {
+                                        TextAction(onClick = {
+                                            runCatching { scheduleGroup(members, config.settings, config.providers) }
+                                                .onSuccess { pendingPlan = members to it }
+                                                .onFailure { planError = it.message ?: "请先处理待确认问题" }
+                                        }) { Text(if (members.any { it.scheduled }) "继续派发" else "自动执行并验收") }
+                                    }
                                     val owner = members.first().leader
                                     if (owner > 0 && owner != current) {
                                         TextAction(onClick = { open(owner) }) { Text("主会话 #$owner") }
@@ -227,6 +239,26 @@ internal fun CollaborationPanel(vm: ChatViewModel, onRemote: () -> Unit, dismiss
                     }
                 }
             }
+        }
+        if (planError.isNotEmpty()) AlertDialog(
+            onDismissRequest = { planError = "" }, text = { Text(planError) },
+            confirmButton = { TextAction(onClick = { planError = "" }) { Text("知道了") } },
+        )
+        pendingPlan?.let { (before, plan) ->
+            AlertDialog(
+                onDismissRequest = { pendingPlan = null }, title = { Text("仅派发本组待执行任务？") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text("前置任务完成后将把结果和交付记录发送给复核模型。复核仅可读取和搜索文件。审批仍需按当前设置处理，最终采纳由你决定。")
+                        plan.forEach {
+                            Text("\n${it.role}  ${it.target.project}\n${it.target.provider} / ${it.target.model}")
+                            Detail(if (it.started) it.handoff() else it.prompt)
+                        }
+                    }
+                },
+                confirmButton = { TextAction(onClick = { board.schedule(before, plan); pendingPlan = null }) { Text("确认派发") } },
+                dismissButton = { TextAction(onClick = { pendingPlan = null }) { Text("取消") } },
+            )
         }
         if (remove.isNotBlank()) AlertDialog(
             onDismissRequest = { remove = "" }, title = { Text("移除本机看板记录？") },

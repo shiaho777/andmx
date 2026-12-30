@@ -15,6 +15,7 @@ data class QueuedMessage(
     val goalCommand: Boolean = false,
     val requestId: String = "",
     val versionKey: String? = null,
+    val authored: String = "",
 ) {
     fun identified() = if (requestId.isBlank()) copy(requestId = java.util.UUID.randomUUID().toString()) else this
 

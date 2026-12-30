@@ -25,6 +25,33 @@ class JsReplRuntimeTest {
         JsReplRuntime.dispose("test-session-2")
     }
 
+    @Test fun programRunsBranchesAndCommitsOnlySuccessfulState() = runBlocking {
+        val repo = com.andmx.data.ConversationRepository(context)
+        val id = repo.createConversation("/root", "program test")
+        try {
+            kotlinx.coroutines.withTimeout(30000) {
+                val calls = java.util.concurrent.ConcurrentLinkedQueue<String>()
+                fun program() = ProgramTool(context, id) {
+                    calls.add(it.function.name)
+                    ToolResult(if (it.function.name == "Glob") "file" else "line")
+                }
+                fun input(body: String) = json.parseToJsonElement(body).jsonObject
+                val source = """{"code":"let n=load('n')||0; if(await tool('Glob',{})){const rows=await Promise.all([1,2].map(i=>tool('Read',{i}))); for(const r of rows) if(r==='line') n++;} store('n',n); return n","save":"scan"}"""
+                assertEquals("2", program().execute(input(source)).output)
+                assertTrue(program().execute(input("""{"code":"store('n',90);throw Error('cancel')"}""")).isError)
+                assertEquals("4", program().execute(input("""{"run":"scan"}""")).output)
+                val denied = runCatching { program().execute(input("""{"code":"return await tool('Write',{})"}""")) }
+                assertTrue(denied.isFailure || denied.getOrThrow().isError)
+                assertEquals(listOf("Glob", "Read", "Read", "Glob", "Read", "Read"), calls.toList())
+                assertEquals(null, kotlinx.coroutines.withTimeoutOrNull(400) {
+                    program().execute(input("""{"code":"await new Promise(()=>{})"}"""))
+                })
+            }
+        } finally {
+            repo.delete(id)
+        }
+    }
+
     @Test
     fun evalCapturesConsoleLogs() = runBlocking {
         val out = JsReplRuntime.eval("test-session", context, "console.log('hi'); 40+2", 10_000)
