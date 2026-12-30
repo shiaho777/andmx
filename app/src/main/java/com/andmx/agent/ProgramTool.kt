@@ -83,7 +83,21 @@ internal class ProgramTool(
         var worker: WorkflowWebView? = null
         try {
             val vm = withContext(Dispatchers.Main.immediate) {
-                WorkflowWebView(context) {}.also { worker = it; it.view.settings.allowFileAccess = false }
+                WorkflowWebView(context) {}.also {
+                    worker = it
+                    it.view.settings.allowFileAccess = false
+                    it.view.loadDataWithBaseURL(
+                        "https://${java.util.UUID.randomUUID()}.invalid/",
+                        """<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; worker-src blob:; script-src 'unsafe-eval'; connect-src 'none'"><body id="program">""",
+                        "text/html", "utf-8", null,
+                    )
+                }
+            }
+            withTimeout(5000) {
+                while (vm.evaluate("document.body?.id === 'program'") != "true") {
+                    check(!vm.closed) { "Worker closed during startup" }
+                    delay(12)
+                }
             }
             val code = JsonPrimitive(source)
             check(vm.evaluate("$driver($code,$input," + state.values + ")") == "true") { "Worker unavailable" }

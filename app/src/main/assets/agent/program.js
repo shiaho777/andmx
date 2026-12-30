@@ -1,8 +1,4 @@
 (function (body, input, seed) {
-    const policy = document.createElement('meta')
-    policy.httpEquiv = 'Content-Security-Policy'
-    policy.content = "default-src 'none'; worker-src blob:; script-src 'unsafe-eval'; connect-src 'none'"
-    document.head.appendChild(policy)
     function run() {
         let serial = 0
         const pending = new Map()
@@ -53,11 +49,12 @@
                 send({error: String(e).slice(0, 512)})
             }
         }
+        send({ready: true})
     }
     const src = URL.createObjectURL(new Blob(['(' + run.toString() + ')()'], {type: 'text/javascript'}))
     const worker = new Worker(src)
-    URL.revokeObjectURL(src)
     const queue = []
+    let ready = false
     function stop(error) {
         worker.terminate()
         queue.splice(0, queue.length, {error})
@@ -65,14 +62,21 @@
     worker.onerror = e => stop(String(e.message || 'Worker unavailable'))
     worker.onmessage = ({data}) => {
         try {
+            if (!ready && data.ready) {
+                ready = true
+                URL.revokeObjectURL(src)
+                worker.postMessage({body, input, seed})
+                return
+            }
             if (queue.length >= 25 || JSON.stringify(data).length > (data.done ? 85000 : 8192)) stop('Program data limit')
             else queue.push(data)
         } catch (e) { stop('Invalid program result') }
     }
+    const started = performance.now()
     window.pollProgram = rows => {
+        if (!ready && !queue.length && performance.now() - started > 5000) stop('Worker startup timed out')
         if (rows.length) worker.postMessage(rows)
         return queue.splice(0)
     }
-    worker.postMessage({body, input, seed})
     return true
 })
